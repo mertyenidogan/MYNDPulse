@@ -48,7 +48,11 @@ export interface Rev extends Rec { k: 'rev'; prop: string; no: number; note: str
 export interface Kopru extends Rec { k: 'kopru'; ad: string; servis: ('claude' | 'chatgpt')[]; at: number }
 /** Bir cihazın köprülü bilgisayara bıraktığı AI isteği; içerik blob, yanıt metni kaydın içinde döner */
 export interface AiIstek extends Rec { k: 'istek'; servis: 'claude' | 'chatgpt'; ozet: string; icerik: string; /** proje, pafta, öneri */ yer: [string, string, string]; cihaz: string; at: number; hal: 'bekliyor' | 'calisiyor' | 'bitti' | 'hata'; alan?: string; alindi?: number; yanit?: string }
-export type WsRec = Folder | Project | Sheet | BaseRec | Prop | Rev | Kopru | AiIstek;
+/** Paftanın kesiti: n yanında kalan kaldırılır. Bütün önerilerde ortaktır. */
+export interface KesitRec extends Rec { k: 'kesit'; sheet: string; ad: string; o: XYZ; n: XYZ; der?: number }
+/** Kayıtlı 3B bakış: kamera ve o anda açık kesitler */
+export interface BakisRec extends Rec { k: 'bakis'; sheet: string; ad: string; at: number; t: XYZ; yaw: number; pitch: number; r: number; fov: number; goz?: 1; kesit?: string[]; dilim?: 0 | 1; tam?: 0 | 1 }
+export type WsRec = Folder | Project | Sheet | BaseRec | Prop | Rev | Kopru | AiIstek | KesitRec | BakisRec;
 
 /* ---- Öneri içeriği (docId = "p-<öneri>") ---- */
 interface ElBase extends Rec {
@@ -111,6 +115,8 @@ export interface BColumn { guid: string; outline: XY[] }
 export interface BAxis { name: string; a: XY; b: XY }
 export interface BPoly { l: string; p: number[]; closed?: 1; col?: string }
 export interface BText { at: XY; t: string; h: number; r?: number }
+/** BIM'de tanımlı kesit ya da görünüş çizgisi; look: baktığı yön */
+export interface BSection { guid: string; name: string; kind?: 'elevation'; a: XY; b: XY; look: XY; depth?: number }
 export interface BImage { hash: string; x: number; y: number; w: number; h: number }
 export interface BaseModel {
   v: 1;
@@ -118,9 +124,9 @@ export interface BaseModel {
   level: { guid?: string; name: string; elevation?: number; height?: number };
   walls: BWall[]; openings: BOpening[]; columns: BColumn[]; stairs: BStair[];
   rooms: BRoom[]; furniture: BFurn[]; axes: BAxis[];
-  lines: BPoly[]; texts: BText[]; images: BImage[];
+  lines: BPoly[]; texts: BText[]; images: BImage[]; sections?: BSection[];
   /** yalnız ekranda: karşıdan bakılan yüzeyin görünüşü, arkadan öne boyanır */
-  gor?: { parca: { p: XY[]; t: 'kesit' | 'yuz'; /** elle çizilmiş figür */ govde?: XY[][]; iz?: { p: XY[]; w: number; o: number }[] }[]; cizgi: [XY, XY][] };
+  gor?: { parca: { p: XY[]; t: 'kesit' | 'yuz' | 'cam'; /** elle çizilmiş figür */ govde?: XY[][]; iz?: { p: XY[]; w: number; o: number }[] }[]; cizgi: [XY, XY][]; /** dış çizgi ve zemin */ kalin?: [XY, XY][]; /** geride kalan, ince çizgiler */ ince?: [XY, XY][] };
 }
 export const emptyBase = (name: string, app: string): BaseModel => ({
   v: 1, src: { app }, level: { name }, walls: [], openings: [], columns: [], stairs: [],

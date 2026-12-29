@@ -1,6 +1,6 @@
 /** Plan çizimi. Ekran, PNG ve PDF aynı işlevleri kullanır. */
 import { merdivenBilgi, merdivenPlan } from '../core/merdiven';
-import type { BaseModel, Box, Dim, El, Furn, Img, Stroke, Wall, XY } from '../core/types';
+import type { BaseModel, Box, BSection, Dim, El, Furn, Img, Stroke, Wall, XY } from '../core/types';
 import { area, boxGrow, boxHit, boxOf, boxUnion, centroid, dist, inPoly, m2, NOBOX, normDeg, offsetPath, rad, rot, unpackStroke, type PP } from '../core/geom';
 import { item, sembol, type Prim } from '../core/tefris';
 import { boxOk } from '../core/geom';
@@ -137,12 +137,16 @@ export function drawDim(d: Draw, a: XY, b: XY, off: number, col?: string) {
 /** Elle çizilmiş ağaç ve insan */
 function figurCiz({ c, t, z }: Draw, govde: XY[][], iz: { p: XY[]; w: number; o: number }[]) { c.save(); c.lineCap = c.lineJoin = 'round'; c.fillStyle = t.bg; c.globalAlpha *= 0.86; for (const g of govde) c.fill(polyPath(g, true)); c.strokeStyle = t.ink; for (const l of iz) { c.save(); c.globalAlpha *= l.o; c.lineWidth = Math.max(l.w * 1.1 / z, l.w * 0.9); c.stroke(polyPath(l.p, false)); c.restore(); } c.restore(); }
 
-export interface BaseVis { duvar?: boolean; tefris?: boolean; mekan?: boolean; cizgi?: boolean; aks?: boolean; yazi?: boolean }
+export interface BaseVis { duvar?: boolean; tefris?: boolean; mekan?: boolean; cizgi?: boolean; aks?: boolean; yazi?: boolean; kesit?: boolean }
+/** Planda kesit çizgisi: uçlarında baktığı yönü gösteren ok ve harfi */
+export function kesitIzi(d: Draw, l: BSection[], col = d.t.soft) {
+  const { c, z } = d, r = Math.max(14, Math.min(10 / z, 34)); c.save(); c.strokeStyle = c.fillStyle = col; for (const s of l) { const L = dist(s.a, s.b) || 1, ux = (s.b[0] - s.a[0]) / L, uy = (s.b[1] - s.a[1]) / L; c.lineWidth = 0.8 / z; c.globalAlpha = 0.55; c.setLineDash([16 / z, 5 / z, 3 / z, 5 / z]); c.beginPath(); c.moveTo(...s.a); c.lineTo(...s.b); c.stroke(); c.setLineDash([]); c.globalAlpha = 1; for (const [p, k] of [[s.a, 1], [s.b, -1]] as [XY, number][]) { c.lineWidth = 2.4 / z; c.beginPath(); c.moveTo(p[0], p[1]); c.lineTo(p[0] + ux * k * r * 1.6, p[1] + uy * k * r * 1.6); c.stroke(); c.beginPath(); c.moveTo(p[0], p[1]); c.lineTo(p[0] + ux * k * r * 0.9, p[1] + uy * k * r * 0.9); c.lineTo(p[0] + ux * k * r * 0.45 + s.look[0] * r * 0.8, p[1] + uy * k * r * 0.45 + s.look[1] * r * 0.8); c.closePath(); c.fill(); const y = r * (0.55 + 0.3 * s.name.length); text(d, s.name, [p[0] - ux * k * y, p[1] - uy * k * r * 0.9], r * 1.05, { col, w: 600 }); } } c.restore();
+}
 const baseCache = new WeakMap<BaseModel, { walls: Path2D; cols: Path2D; layers: { col: string; p: Path2D; b: Box }[] }>();
 export function drawBase(d: Draw, m: BaseModel, vis: BaseVis = {}, view?: Box) {
   const { c, t, z } = d; let k = baseCache.get(m);
   // Karşıdan bakılan yüzey: yüzün kendi çizgileri, sonra önündekiler uzaktan yakına
-  if (m.gor) { c.lineJoin = 'round'; c.strokeStyle = t.soft; c.lineWidth = 1.2 / z; c.beginPath(); for (const [a, b] of m.gor.cizgi) { c.moveTo(a[0], a[1]); c.lineTo(b[0], b[1]); } c.stroke(); c.strokeStyle = t.faint; c.lineWidth = 1 / z; for (const q of m.gor.parca) { if (q.iz) { figurCiz(d, q.govde!, q.iz); continue; } const p = polyPath(q.p, true); c.fillStyle = q.t === 'kesit' ? t.wall : t.bg; c.fill(p); if (q.t === 'yuz') { c.strokeStyle = t.faint; c.lineWidth = 1 / z; c.stroke(p); } } return; }
+  if (m.gor) { c.lineJoin = 'round'; c.strokeStyle = t.soft; c.lineWidth = 1.2 / z; c.beginPath(); for (const [a, b] of m.gor.cizgi) { c.moveTo(a[0], a[1]); c.lineTo(b[0], b[1]); } c.stroke(); if (m.gor.kalin) { c.lineCap = 'round'; c.strokeStyle = t.wall; c.lineWidth = 2.4 / z; c.beginPath(); for (const [a, b] of m.gor.kalin) { c.moveTo(a[0], a[1]); c.lineTo(b[0], b[1]); } c.stroke(); c.lineCap = 'butt'; } c.strokeStyle = t.faint; c.lineWidth = 1 / z; if (m.gor.ince) { c.beginPath(); for (const [a, b] of m.gor.ince) { c.moveTo(a[0], a[1]); c.lineTo(b[0], b[1]); } c.stroke(); } for (const q of m.gor.parca) { if (q.iz) { figurCiz(d, q.govde!, q.iz); continue; } const p = polyPath(q.p, true); c.fillStyle = q.t === 'kesit' ? t.wall : t.bg; if (q.t !== 'cam' || !m.gor.ince) c.fill(p); if (q.t === 'cam') { c.save(); c.globalAlpha *= 0.13; c.fillStyle = '#4C8FBF'; c.fill(p); c.restore(); } if (q.t !== 'kesit' && !m.gor.ince) { c.strokeStyle = t.faint; c.lineWidth = 1 / z; c.stroke(p); } } return; }
   if (!k) {
     const walls = new Path2D(), cols = new Path2D(), ly: { col: string; p: Path2D; b: Box }[] = [], open = new Map<string, { col: string; p: Path2D; b: Box; n: number }>();
     for (const w of m.walls) walls.addPath(w.outline ? polyPath(w.outline, true) : polyPath([...offsetPath([w.a, w.b], w.t / 2), ...offsetPath([w.a, w.b], -w.t / 2).reverse()], true));
@@ -154,6 +158,7 @@ export function drawBase(d: Draw, m: BaseModel, vis: BaseVis = {}, view?: Box) {
   for (const i of m.images) { const im = d.img(i.hash); if (im && (!view || boxHit([i.x, i.y, i.x + i.w, i.y + i.h], view))) { c.save(); if (t.koyu) c.filter = 'invert(1) hue-rotate(180deg)'; c.translate(i.x, i.y + i.h); c.scale(1, -1); c.drawImage(im, 0, 0, i.w, i.h); c.restore(); } }
   if (vis.cizgi !== false) { c.lineWidth = 1 / z; c.lineJoin = 'round'; for (const l of k.layers) if (!view || boxHit(l.b, view)) { c.strokeStyle = l.col ? murekkep(l.col, t) : t.soft; c.stroke(l.p); } }
   if (vis.aks !== false && m.axes.length) { c.strokeStyle = t.faint; c.lineWidth = 0.9 / z; c.setLineDash([24 / z, 5 / z, 3 / z, 5 / z]); const r = Math.max(18, Math.min(11 / z, 40)); for (const a of m.axes) { const L = dist(a.a, a.b) || 1, ux = (a.a[0] - a.b[0]) / L, uy = (a.a[1] - a.b[1]) / L; c.beginPath(); c.moveTo(a.a[0], a.a[1]); c.lineTo(a.b[0], a.b[1]); c.stroke(); const p: XY = [a.a[0] + ux * r, a.a[1] + uy * r]; c.save(); c.setLineDash([]); c.beginPath(); c.arc(p[0], p[1], r, 0, 7); c.fillStyle = t.bg; c.fill(); c.stroke(); c.restore(); text(d, a.name, p, r * 1.05, { col: t.soft, w: 600 }); } c.setLineDash([]); }
+  if (vis.aks !== false && vis.kesit !== false && m.sections?.length) kesitIzi(d, m.sections);
   if (vis.duvar !== false) {
     c.fillStyle = t.wall; c.fill(k.walls); c.fill(k.cols);
     for (const o of m.openings) drawFurn(d, { f: o.kind === 'window' ? 'pencere' : o.leaf === 'double' ? 'kapi-cift' : o.leaf === 'sliding' ? 'kapi-surme' : 'kapi', at: o.at, r: o.angle + (o.side === -1 ? 0 : 180), w: o.width, d: o.depth + 0.6, mx: (o.hinge === 'right') !== (o.side !== -1) ? 1 : undefined });

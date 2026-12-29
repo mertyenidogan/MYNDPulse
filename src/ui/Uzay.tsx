@@ -1,0 +1,29 @@
+/** 3B'nin iki kartı: kesit ve görünüşler, kamera ve kayıtlı bakışlar. Buzlu cam; tuvale dokununca kapanır. */
+import { useState } from 'preact/hooks';
+import type { BakisRec } from '../core/types';
+import { EKSEN_RENK, kesitOlcu, type Eksen } from '../core/kesit';
+import type { UcEditor } from '../uc/uc';
+import { Anahtar, IB, Sor, titre, useApp } from './parca';
+
+const Dugme = ({ ad, on, cls = '', renk, children }: { ad: string; on: () => void; cls?: string; renk?: string; children: any }) => <button type="button" class={'uz-d ' + cls} aria-label={ad} title={ad} style={renk ? { '--r': renk } : undefined} onClick={() => { titre(); on(); }}>{children}</button>;
+
+export function KesitKart({ uc }: { uc: UcEditor }) {
+  const a = useApp(), l = a.kesitler, acik = a.acikKesitler;
+  return <div class="uz-ic"><h4>Görünüş</h4><div class="uz-s">{a.cepheler.map((c) => <Dugme key={c.ref} ad={c.ad} on={() => uc.cepheAc(c)}>{c.kisa}</Dugme>)}</div>
+    <h4>Kesit</h4><div class="uz-s">{(['x', 'y', 'z'] as Eksen[]).map((e) => <Dugme key={e} cls="ek" renk={EKSEN_RENK[e]} ad={e === 'z' ? 'Yatay kesit ekle' : `${e.toUpperCase()} yönüne dik kesit ekle`} on={() => uc.kesitEkle(e)}><i>+</i>{e.toUpperCase()}</Dugme>)}<Dugme cls="genis" ad="Bize bakan köşeyi pasta dilimi gibi aç" on={() => uc.pasta()}>Pasta dilimi</Dugme></div>
+    <ul class="uz-l">{l.map((k) => { const on = a.kesitAcikMi(k.id), sabit = k.bim || k.id === 'boy' || k.id === 'en'; return <li key={k.id} class={on ? 'acik' : ''}>
+      {k.gor ? <span class="uz-ad"><b>{k.ad}</b><small>BIM görünüşü</small></span> : <button type="button" class="uz-ad" aria-pressed={on} aria-label={`${k.ad} kesitini ${on ? 'kapat' : 'aç'}`} onClick={() => { titre(); uc.kesitGoster(k.id); }}><i class="uz-n" /><b>{k.ad.length > 3 ? k.ad : 'Kesit ' + k.ad}</b><small>{k.bim ? 'BIM' : kesitOlcu(k)}</small></button>}
+      {!k.bim && on && <IB ikon="donus" b={16} ad={`${k.ad}: öbür yandan bak`} on={() => uc.kesitCevir(k.id)} />}<IB ikon="goz" b={18} ad={`${k.ad}: karşıdan bak ve çiz`} on={() => uc.kesitKarsi(k.id)} />{sabit ? (a.kesitOynak(k.id) && <IB ikon="gerial" b={15} ad={`${k.ad}: hazır yerine al`} on={() => uc.kesitSil(k.id)} />) : <IB ikon="sil" b={16} cls="kir" ad={`${k.ad} kesitini sil`} on={() => uc.kesitSil(k.id)} />}</li>; })}</ul>
+    {acik.length > 1 && <Anahtar ad="Yalnız kesişen dilimi aç" acik={a.prefs.dilim} on={(v) => uc.dilimVer(v)} />}</div>;
+}
+
+/** Kaydırıcının yolu: dar açılar daha geniş yer tutar */
+const KIN = 1.6, yol = (a: number) => Math.max(0, (a - 4) / 96) ** (1 / KIN), acisi = (y: number) => Math.round((4 + 96 * Math.pow(y, KIN)) * 10) / 10;
+export function AciKart({ uc }: { uc: UcEditor }) {
+  const a = useApp(), [ad, setAd] = useState<BakisRec | null>(null), goz = uc.bakis === 'goz', aci = uc.aci, mm = Math.round(12 / Math.tan((aci * Math.PI) / 360));
+  return <div class="uz-ic"><label class="uz-k"><span>Görüş açısı<em>{!goz && aci <= 5 ? 'Paralel' : `${Math.round(aci)}°  ${mm} mm`}</em></span><input type="range" min="0" max="1" step="0.005" aria-label="Görüş açısı" value={yol(aci)} onInput={(e) => { const v = acisi(+e.currentTarget.value); uc.aciVer(goz ? Math.max(20, v) : v); }} /></label>
+    {goz && <label class="uz-k"><span>Göz yüksekliği<em>{a.prefs.goz} cm</em></span><input type="range" min="40" max="400" step="5" aria-label="Göz yüksekliği" value={a.prefs.goz} onInput={(e) => uc.gozVer(+e.currentTarget.value)} /></label>}
+    <div class="uz-bas"><h4>Bakışlar</h4><Dugme ad="Şu anki bakışı kaydet" on={() => uc.bakisKaydet()}>Kaydet</Dugme></div>
+    {a.bakislar.length ? <ul class="uz-l">{a.bakislar.map((b) => <li key={b.id}><button type="button" class="uz-ad" onClick={() => { titre(); uc.bakisGit(b); }}><b>{b.ad}</b><small>{b.goz ? 'göz hizası' : b.kesit?.length ? `${b.kesit.length} kesit` : ''}</small></button><IB ikon="kalem" b={15} ad={`${b.ad}: adını değiştir`} on={() => setAd(b)} /><IB ikon="sil" b={16} cls="kir" ad={`${b.ad} bakışını sil`} on={() => a.bakisSil(b)} /></li>)}</ul> : <p class="uz-bos">Beğendiğin açıyı kaydet; açık kesitleriyle geri gelir.</p>}
+    {ad && <Sor ad="Bakışın adı" etiket="Ad" deger={ad.ad} kapat={() => setAd(null)} on={(v) => { a.bakisYaz({ ...ad, ad: v.slice(0, 40) }); }} />}</div>;
+}

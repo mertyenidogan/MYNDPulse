@@ -19,6 +19,7 @@ MYND BIM ◀──  <KOD>_<PAFTA>_<ÖNERİ>.bim.json       ── Eskiz: onaylan
   "units": "cm",
   "source": { "app": "MYND BIM", "file": "PROJE.mynd", "revision": "R07", "exportedAt": "2026-12-01T09:00:00Z" },
   "project": { "name": "Örnek konut", "code": "ORNEK-01", "guid": "…" },
+  "sections": [{ "guid": "…", "name": "A", "a": [-60, 640], "b": [1260, 640], "look": [0, 1] }],
   "levels": [{
     "guid": "…", "name": "Zemin kat", "elevation": 0, "height": 300,
     "walls":     [{ "guid": "…", "a": [0, 0], "b": [1200, 0], "thickness": 20, "type": "Dış duvar 20" }],
@@ -43,7 +44,22 @@ Zorunlu kurallar:
 | Boşluk | `at` duvar eksenindeki orta nokta. `hinge`: `left` a ucuna, `right` b ucuna yakın kasa. `side`: a’dan b’ye bakarken sola açılan `1`, sağa açılan `-1`. `sill` bitmiş döşemeden parapet, `height` boşluğun kendi yüksekliği; 3B görünüm bunlarla açılır, yoksa tipik değer kullanılır. |
 | Tefriş | `at` nesnenin ortası; açı 0 iken arkası +y, önü -y. `type` BIM’deki aile adı olabilir; Türkçe adlar kütüphaneyle eşlenir, eşleşmeyen nesne kendi ölçüsünde adıyla çizilir. |
 
-İsteğe bağlı: `stairs`, `lines`, `texts`, `underlays`, `solids`. Ayrıntılar şemada.
+İsteğe bağlı: `sections`, `stairs`, `lines`, `texts`, `underlays`, `solids`. Ayrıntılar şemada.
+
+### Kesit ve görünüşler: `sections`
+
+BIM’de tanımlı kesitler paketin en üstünde, `levels` ile yan yana verilir ve her katın eskizinde görünür. Tek kata özel olanlar o katın içinde de `sections` olarak yazılabilir.
+
+| Alan | Kural |
+| --- | --- |
+| `guid` | Kesitin değişmeyen kimliği. Kesitin üstüne çizilen eskiz buna bağlanır; kesit BIM’de kayarsa çizim onunla gider. |
+| `name` | Kısa ad: `A`, `B-B`. |
+| `kind` | `section` (varsayılan) ya da yapıyı kesmeyen dış görünüş için `elevation`. |
+| `a`, `b` | Kesit çizgisinin plandaki iki ucu. |
+| `look` | Bakış yönü, `[x, y]`. Uzunluğu önemsizdir. |
+| `depth` | Görünen derinlik. Verilmezse arkadaki her şey görünür. |
+
+Kırıklı kesitte en uzun parça verilir; eskiz tek düzlemle keser. Eskizde bu kesitlerin yeri ve yönü değiştirilemez, kopyası alınıp o oynatılır.
 
 ### 3B yapı: `solids`
 
@@ -121,7 +137,7 @@ Ne olur:
 
 | Alan | Anlamı |
 | --- | --- |
-| `guid` | Yüzün ait olduğu BIM nesnesi. Eskizde eklenen nesnenin yüzüyse yerine `element` gelir; serbest düzlemde ikisi de yoktur. |
+| `guid` | Yüzün ait olduğu BIM nesnesi; çizim BIM’de tanımlı bir kesitin üstündeyse kesitin kimliği. Eskizde eklenen nesnenin yüzüyse yerine `element` gelir; serbest düzlemde, görünüşte ve eskizde açılan kesitte ikisi de yoktur. |
 | `face` | Duvarda `a`: a’dan b’ye bakarken sağdaki yüz, `b`: soldaki yüz, `u0`/`u1` uçlar, `ust` üstü. Ardından gelen `o:<kimlik>` boşluğun kendi yüzüdür. |
 | `lost` | `true` ise yüz artık yoktur (nesne silinmiş ya da bölünmüş); çizim uzayda çizildiği yerdedir, `guid` eski kimliktir. |
 | `origin`, `u`, `v` | Yüzün düzlemi. Nokta = `origin` + `points[0]`·`u` + `points[1]`·`v`. |

@@ -13,6 +13,30 @@
   "code": "ORNEK-01",
   "guid": "ORNEK-P1"
  },
+ "sections": [
+  {
+   "guid": "ORNEK-S01",
+   "name": "A",
+   "a": [-60, 640],
+   "b": [1260, 640],
+   "look": [0, 1]
+  },
+  {
+   "guid": "ORNEK-S02",
+   "name": "B",
+   "a": [280, -60],
+   "b": [280, 960],
+   "look": [-1, 0]
+  },
+  {
+   "guid": "ORNEK-S03",
+   "name": "Giriş cephesi",
+   "kind": "elevation",
+   "a": [1300, -60],
+   "b": [1300, 960],
+   "look": [-1, 0]
+  }
+ ],
  "levels": [
   {
    "guid": "ORNEK-L1",

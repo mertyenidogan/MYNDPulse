@@ -182,7 +182,7 @@ export function modelKur(base: BaseModel | null, els: El[], ay: ModelAyar): Mode
       const en: XY[] = [[0, -h], [o.s1 - o.s0, -h], [o.s1 - o.s0, h], [0, h]], bo = P(o.s0, 0); if (!ac) { const d = duzlemKur([0, 0, -1], [bo[0], bo[1], z1], [x, y]); ekle(id + '|ust', w.ad, 'duvar', d, [ccw(en.map(([a, b]): XY => [a, -b]))]); } if (o.z0 > 0) ekle(id + '|alt', w.ad, 'duvar', duzlemKur([0, 0, 1], [bo[0], bo[1], o.z0], [x, y]), [en]);
       for (const q of [-h, h]) { const a = P(o.s0, q), b = P(o.s1, q); ciz([...a, o.z0], [...a, z1], 'duvar', w.id); ciz([...b, o.z0], [...b, z1], 'duvar', w.id); if (!ac) ciz([...a, z1], [...b, z1], 'duvar', w.id); ciz([...a, o.z0], [...b, o.z0], 'duvar', w.id); }
       for (const [p, q] of [[P(o.s0, -h), A], [B, P(o.s1, h)]]) { ciz([...p, o.z0], [...q, o.z0], 'duvar', w.id); ciz([...p, z1], [...q, z1], 'duvar', w.id); }
-      if (o.b.tur === 'pencere') { const a = P(o.s0, 0), b = P(o.s1, 0), n = Math.max(1, Math.round((o.s1 - o.s0) / 75)); ekle(id + '|cam', w.ad, 'cam', duzlemKur([y, -x, 0], [a[0], a[1], 0]), [[[0, o.z0], [o.s1 - o.s0, o.z0], [o.s1 - o.s0, z1], [0, z1]]], { bos: 1 }); ciz([...a, o.z0], [...b, o.z0], 'cam', w.id); if (!ac) ciz([...a, z1], [...b, z1], 'cam', w.id); for (let i = 0; i <= n; i++) { const p = P(o.s0 + ((o.s1 - o.s0) * i) / n, 0); ciz([...p, o.z0], [...p, z1], 'cam', w.id); } }
+      if (o.b.tur === 'pencere') { const a = P(o.s0, 0), b = P(o.s1, 0), n = Math.max(1, Math.round((o.s1 - o.s0) / 75)); ekle(id + '|cam', w.ad, 'cam', duzlemKur([y, -x, 0], [a[0], a[1], 0]), [[[0, o.z0], [o.s1 - o.s0, o.z0], [o.s1 - o.s0, z1], [0, z1]]], { bos: 1 }); ciz([...a, o.z0], [...b, o.z0], 'cam', w.id); if (!ac) ciz([...a, z1], [...b, z1], 'cam', w.id); for (let i = 0; i <= n; i++) { const p = P(o.s0 + ((o.s1 - o.s0) * i) / n, 0); ciz([...p, o.z0], [...p, z1], 'cam', w.id); if (i) kati.push({ p: [P(o.s0 + ((o.s1 - o.s0) * (i - 1)) / n, -1.5), P(o.s0 + ((o.s1 - o.s0) * i) / n, -1.5), P(o.s0 + ((o.s1 - o.s0) * i) / n, 1.5), P(o.s0 + ((o.s1 - o.s0) * (i - 1)) / n, 1.5)], z0: o.z0, z1, s: 'cam' }); } }
     }
   }
   /* --- kolonlar duvarla kaynaşır --- */
@@ -276,7 +276,7 @@ export function yuzeyBul(m: Model | null, kayit: Map<string, Yuzey>, ref: string
 }
 
 /* ---- görünüş ---- */
-export interface GorunusParca { p: XY[]; t: 'kesit' | 'yuz'; govde?: XY[][]; iz?: Iz[] }
+export interface GorunusParca { p: XY[]; t: 'kesit' | 'yuz' | 'cam'; govde?: XY[][]; iz?: Iz[] }
 /** Yüzeye karşıdan bakış: önce uzaktaki, sonra yakındaki; kesilen duvarlar dolu. on: düzlemin önünde gösterilen derinlik, arka: ardında */
 export function gorunusCiz(m: Model, d: Duzlem, on: number, arka: number): { parca: GorunusParca[]; cizgi: [XY, XY][] } {
   const n = normal(d), parca: (GorunusParca & { q: number })[] = [], cizgi: [XY, XY][] = [], S = (p: XY): XY => { const w: XYZ = [p[0], p[1], 0]; return [V.ic(V.cik(w, d.o), d.u), V.ic(V.cik(w, d.o), n)]; };
@@ -284,8 +284,8 @@ export function gorunusCiz(m: Model, d: Duzlem, on: number, arka: number): { par
     const p = k.p.map(S), q0 = Math.min(...p.map((a) => a[1])), q1 = Math.max(...p.map((a) => a[1])); if (q1 <= 0.5 && !arka) continue; if (q0 >= on + (on ? 0 : 0.01) || q1 <= -arka) continue;
     const kes = (y: number, ust: boolean, l: XY[]) => l.flatMap((a, i): XY[] => { const b = l[(i + 1) % l.length], A = ust ? a[1] <= y : a[1] >= y, B = ust ? b[1] <= y : b[1] >= y, o: XY[] = A ? [a] : []; if (A !== B) { const t = (y - a[1]) / (b[1] - a[1]); o.push([a[0] + (b[0] - a[0]) * t, y]); } return o; });
     const s = kes(-arka + (arka ? 0 : 0.5), false, kes(on, true, p)); if (s.length < 2) continue; const xs = s.map((a) => a[0]), x0 = Math.min(...xs), x1 = Math.max(...xs), dik = (a: number, b: number): XY[] => [[a, k.z0], [b, k.z0], [b, k.z1], [a, k.z1]]; if (x1 - x0 < 0.5) continue;
-    if (q1 > on + 0.01 && k.s !== 'kapi') { const c = s.filter((a) => Math.abs(a[1] - on) < 0.01).map((a) => a[0]); if (c.length > 1) { parca.push({ p: dik(Math.min(...c), Math.max(...c)), t: k.s === 'duvar' ? 'kesit' : 'yuz', q: on + 1 }); if (k.s === 'duvar') continue; } }
-    parca.push({ p: dik(x0, x1), t: 'yuz', q: Math.min(on, q1) });
+    if (q1 > on + 0.01 && k.s !== 'kapi' && k.s !== 'cam') { const c = s.filter((a) => Math.abs(a[1] - on) < 0.01).map((a) => a[0]); if (c.length > 1) { parca.push({ p: dik(Math.min(...c), Math.max(...c)), t: k.s === 'duvar' ? 'kesit' : 'yuz', q: on + 1 }); if (k.s === 'duvar') continue; } }
+    parca.push({ p: dik(x0, x1), t: k.s === 'cam' ? 'cam' : 'yuz', q: Math.min(on, q1) });
   }
   if (Math.abs(n[2]) < 0.01) for (const f of m.figur) { const [u, q] = S([f.at[0], f.at[1]]); if (q <= 0.5 - arka || q >= on) continue; const E = eskizNesne(f.tur, f.w, f.h, f.s), k = (l: XY[]) => l.map(([x, y]): XY => [u + x, f.at[2] + y]); parca.push({ p: k([[-f.w / 2, 0], [f.w / 2, 0], [f.w / 2, f.h], [-f.w / 2, f.h]]), t: 'yuz', q, govde: E.govde.map(k), iz: E.cizgi.map((c) => ({ ...c, p: k(c.p) })) }); }
   for (const e of m.kenar) if (e.s !== 'cam' && Math.abs(uzaklik(d, e.a)) < 0.6 && Math.abs(uzaklik(d, e.b)) < 0.6) { const a = duzleme(d, e.a), b = duzleme(d, e.b); if (dist(a, b) > 0.1) cizgi.push([a, b]); }
@@ -298,7 +298,7 @@ export const modelKutusu = (m: Model): Box => (boxOk(m.kutu) ? m.kutu : [-300, -
 /** Işının ilk değdiği yüz. Arkadan bakılan yüz ve sandalye ayağı gibi küçük parçalar geçilir; pencere boşluğu duvarın yüzüdür. */
 export function isabet(m: Model, o: XYZ, y: XYZ): { yuz: Yuz; t: number; p: XY } | null {
   let en: { yuz: Yuz; t: number; p: XY } | null = null;
-  for (const f of m.yuz) { if (f.bos || f.s === 'kesit') continue; const n = normal(f.d), c = V.ic(n, y); if (c > -1e-4) continue; const t = V.ic(V.cik(f.d.o, o), n) / c; if (t <= 0 || (en && t >= en.t)) continue; const p = duzleme(f.d, V.art(o, y, t)); if (f.parca.some((k) => icinde(p, k))) en = { yuz: f, t, p }; }
+  for (const f of m.yuz) { if (f.bos || (f.s === 'kesit' && !f.key.startsWith('k:'))) continue; const n = normal(f.d), c = V.ic(n, y); if (c > -1e-4) continue; const t = V.ic(V.cik(f.d.o, o), n) / c; if (t <= 0 || (en && t >= en.t)) continue; const p = duzleme(f.d, V.art(o, y, t)); if (f.parca.some((k) => icinde(p, k))) en = { yuz: f, t, p }; }
   return en;
 }
 /** Dışbükey, saat yönünün tersine çokgen; kenarı da içeridedir */
@@ -315,7 +315,7 @@ export function yuzeyOzetleri(m: Model | null, yuz: Iterable<Yuzey>, els: El[], 
   const l = [...yuz], out: YuzeyOzet[] = []; let L = 6; while (L < 24 && new Set(l.map((y) => y.id.slice(0, L))).size < l.length) L += 2;
   for (const y of l) {
     const e = els.filter((x) => x.yz === y.id); if (!e.length) continue; const d = yuzeyDuzlemi(m, y), n = normal(d), f = bugunkuYuz(m, y), [kim, ...kalan] = (f?.key ?? y.ref).split('|'), q = e.map((x) => (x.k === 'stroke' ? [x.p[0] / (x.u ?? 10), x.p[1] / (x.u ?? 10)] : 'p' in x ? x.p[0] : x.k === 'dim' ? x.a : x.at) as XY)[0], w = V.art(uzaya(d, q), n, 25);
-    out.push({ no: y.id.slice(0, L), id: y.id, ad: y.ad, ...(kim.startsWith('b:') ? { guid: kim.slice(2) } : kim.startsWith('e:') ? { nesne: kim.slice(2) } : {}), yuz: kalan.join('|') || (kim.startsWith('s:') ? 'serbest' : kim), ...(f || kim === 'zemin' || kim.startsWith('s:') ? {} : { kopuk: 1 as const }), kay: y.d ?? 0, mekan: oda([w[0], w[1]]), bak: n[2] > 0.7 ? 'yukarı' : n[2] < -0.7 ? 'aşağı' : 'planda ' + YON.reduce((a, b) => (b[1][0] * n[0] + b[1][1] * n[1] > a[1][0] * n[0] + a[1][1] * n[1] ? b : a))[0], d, els: e });
+    out.push({ no: y.id.slice(0, L), id: y.id, ad: y.ad, ...(kim.startsWith('b:') ? { guid: kim.slice(2) } : kim.startsWith('k:b.') ? { guid: kim.slice(4).replace(/~$/, '') } : kim.startsWith('e:') ? { nesne: kim.slice(2) } : {}), yuz: kalan.join('|') || (kim.startsWith('s:') ? 'serbest' : kim.startsWith('k:') ? 'kesit' : kim.startsWith('g:') ? 'görünüş' : kim), ...(f || kim === 'zemin' || kim.startsWith('s:') ? {} : { kopuk: 1 as const }), kay: y.d ?? 0, mekan: oda([w[0], w[1]]), bak: n[2] > 0.7 ? 'yukarı' : n[2] < -0.7 ? 'aşağı' : 'planda ' + YON.reduce((a, b) => (b[1][0] * n[0] + b[1][1] * n[1] > a[1][0] * n[0] + a[1][1] * n[1] ? b : a))[0], d, els: e });
   }
   return out;
 }

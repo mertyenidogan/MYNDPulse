@@ -8,7 +8,7 @@ import { merdivenBilgi, merdivenCek, merdivenPlan } from '../core/merdiven';
 import { item } from '../core/tefris';
 import { snapIntoWall, snapToWall, wallAxes } from '../core/base';
 import { Camera } from './camera';
-import { dimPts, drawBase, drawDim, drawEl, drawEls, drawFurn, drawGrid, elBox, elsBox, furnCorners, imgCorners, KAGIT, murekkep, strokePts, wallPoly, type Draw } from './render';
+import { dimPts, drawBase, drawDim, drawEl, drawEls, drawFurn, drawGrid, elBox, elsBox, furnCorners, imgCorners, KAGIT, kesitIzi, murekkep, strokePts, wallPoly, type Draw } from './render';
 import { CanliCizgi, BasincOku, ortu, uc, type Mod } from './murekkep';
 
 const MAVI = '#2563EB', UYARI = '#D7262B', /** uç tuvalinin kenarı, piksel */ UC = 200;
@@ -134,7 +134,7 @@ export class Editor {
     if (app.prefs.showGrid) drawGrid(d, v, app.prefs.grid, app.prefs.gridTip, cam, D); const s = app.kagit ? undefined : app.sheet; c.save(); this.kirp(c);
     const ops = new Map(app.layers.map((l) => [l.id, l.op])), sira = new Map(app.layers.map((l, i) => [l.id, i])), els = app.visible(), gizli = this.hidden();
     for (const e of els) if (e.k === 'img' && !gizli.has(e.id)) { c.globalAlpha = ops.get(e.L) ?? 1; drawEl(d, e, v); } c.globalAlpha = 1;
-    if (app.altlik) { c.globalAlpha = app.prefs.baseOp; drawBase(d, app.altlik, app.prefs.baseVis, v); c.globalAlpha = 1; }
+    if (app.altlik) { c.globalAlpha = app.prefs.baseOp; drawBase(d, app.altlik, app.prefs.baseVis, v); c.globalAlpha = 1; } if (!app.kagit) { const l = app.kesitIzleri; if (l.length) kesitIzi(d, l, MAVI); }
     if (app.ghost) { c.save(); c.globalAlpha = 0.32; for (const e of app.golge) if (e.k === 'furn') drawFurn(d, e, { col: MAVI }); else if (e.k !== 'img') drawEl(d, e, v); c.restore(); }
     drawEls(d, els, { base: app.prefs.baseVis.mekan ? app.altlik : null, hepsi: app.planTum, op: (l) => ops.get(l) ?? 1, sira: (l) => sira.get(l) ?? 99, view: v, gizli }); c.restore();
     if (s?.box) { c.strokeStyle = d.t.faint; c.lineWidth = 1 / cam.z; c.setLineDash([10 / cam.z, 6 / cam.z]); c.strokeRect(s.box[0], s.box[1], s.box[2] - s.box[0], s.box[3] - s.box[1]); c.setLineDash([]); } c.restore();

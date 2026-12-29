@@ -2,7 +2,7 @@
 import { Repo } from './core/repo';
 import { openLocal, type BlobRow } from './core/local';
 import { nextLetter, revLabels, rid, cmpClock } from './core/merge';
-import type { AiIstek, BaseModel, BaseRec, Box, El, Folder, Furn, Kopru, LayerRec, Project, Prop, PropRec, PropStatus, Rec, Rev, Sheet, XY, XYZ, Yuzey } from './core/types';
+import type { AiIstek, BakisRec, BaseModel, BaseRec, Box, El, Folder, Furn, BSection, KesitRec, Kopru, LayerRec, Project, Prop, PropRec, PropStatus, Rec, Rev, Sheet, XY, XYZ, Yuzey } from './core/types';
 import { emptyBase, isEl } from './core/types';
 import { acikta, katKur, siradakiAd, type HamKatman, type Kat, type Layer } from './core/katman';
 import { cevir, merdivenYeni, type Uye } from './core/aile';
@@ -15,17 +15,19 @@ import { applyAi, odaBul, type AiProposal } from './core/ai';
 import { baseBox, snapPoints, SnapIndex, wallAxes, wallFaces, type Seg } from './core/base';
 import { boxOf, boxOk, boxUnion, boxGrow, r1 } from './core/geom';
 import { bugunkuYuz, gorunusCiz, modelKur, otele, yuzeyBul, yuzeyDuzlemi, yuzeyOzetleri, type Duzlem, type Model } from './core/hacim';
+import { cizimYuzu, kesitliModel, kesitRef, type Cephe, type Kesit } from './core/kesit';
+import { gorunusTam } from './core/gorunus';
 import { elsBox, type Kagit } from './canvas/render';
 import type { Basinc } from './canvas/murekkep';
 import type { Sync, SyncState } from './sync/engine';
 
 export type ToolId = 'sec' | 'el' | 'kalem' | 'kursun' | 'kara' | 'komur' | 'firca' | 'kece' | 'sulu' | 'fosfor' | 'cizgi' | 'duvar' | 'alan' | 'dikdortgen' | 'olcu' | 'not' | 'silgi' | 'tefris' | 'kalibre';
 export interface Prefs {
-  tool: ToolId; col: string; w: Record<string, number>; wallT: number; paper: Kagit; /** adım, cm; 0: serbest */ grid: number; /** son girilen merdiven yüksekliği */ merH: number; /** çizilenlere yapış */ snap: boolean; /** altlık planına da yapış */ snapBase: boolean; /** yalnız yatay ve düşey */ dik: boolean; showGrid: boolean; gridTip: 'nokta' | 'cizgi'; /** simgelerin altında ad */ yazili: boolean; /** kadran ve düğmelerde hafif titreşim */ titre: boolean; /** silgi çizgiyi bölmez, dokunduğu nesneyi bütün siler */ silNesne: boolean; /** silgi yalnız aktif katmandakini siler */ kapSil: boolean; /** seçim yalnız aktif katmandakini tutar */ kapSec: boolean; /** seçim kutu değil, elle çizilen kementtir */ kement: boolean; /** kalemin yazdığı katman */ kat: string; /** altlığın saydamlığı */ baseOp: number; /** altlık planı görünür */ baseGor: boolean; /** başlık başına son araç */ son: Record<string, ToolId>; /** her kalem kendi rengini hatırlar */ renk: Partial<Record<ToolId, string>>; /** kullanıcının kendi renkleri */ ozel: string[]; /** parmak tuvali yalnız kaydırır ya da kalem gibi çizer */ parmak: 'kaydir' | 'ciz'; /** kalem basıncının eğrisi */ basinc: Basinc; /** “parmak kaydırır” bir kez söylendi */ parmakSoy: boolean; /** 3B'de duvarlar tam boy; değilse 120 cm'de kesik */ tamDuvar: boolean; /** 3B'nin nasıl çalıştığı bir kez söylendi */ ucSoy: boolean;
+  tool: ToolId; col: string; w: Record<string, number>; wallT: number; paper: Kagit; /** adım, cm; 0: serbest */ grid: number; /** son girilen merdiven yüksekliği */ merH: number; /** çizilenlere yapış */ snap: boolean; /** altlık planına da yapış */ snapBase: boolean; /** yalnız yatay ve düşey */ dik: boolean; showGrid: boolean; gridTip: 'nokta' | 'cizgi'; /** simgelerin altında ad */ yazili: boolean; /** kadran ve düğmelerde hafif titreşim */ titre: boolean; /** silgi çizgiyi bölmez, dokunduğu nesneyi bütün siler */ silNesne: boolean; /** silgi yalnız aktif katmandakini siler */ kapSil: boolean; /** seçim yalnız aktif katmandakini tutar */ kapSec: boolean; /** seçim kutu değil, elle çizilen kementtir */ kement: boolean; /** açık kesitler: pafta:kesit */ kesitAcik: string[]; /** açık kesitler yalnız kesiştikleri dilimi kaldırır */ dilim: boolean; /** dış bakışın ve göz hizasının düşey görüş açısı, derece */ aci: number; icAci: number; /** göz yüksekliği, cm */ goz: number; /** kalemin tutacağı yönü seçen X-Y-Z okları görünür */ yon: boolean; /** kalemin yazdığı katman */ kat: string; /** altlığın saydamlığı */ baseOp: number; /** altlık planı görünür */ baseGor: boolean; /** başlık başına son araç */ son: Record<string, ToolId>; /** her kalem kendi rengini hatırlar */ renk: Partial<Record<ToolId, string>>; /** kullanıcının kendi renkleri */ ozel: string[]; /** parmak tuvali yalnız kaydırır ya da kalem gibi çizer */ parmak: 'kaydir' | 'ciz'; /** kalem basıncının eğrisi */ basinc: Basinc; /** “parmak kaydırır” bir kez söylendi */ parmakSoy: boolean; /** 3B'de duvarlar tam boy; değilse 120 cm'de kesik */ tamDuvar: boolean; /** 3B'nin nasıl çalıştığı bir kez söylendi */ ucSoy: boolean;
   route: { project?: string; sheet?: string; prop?: string }; fav: string[]; ad: string; sag: boolean; dash: boolean; baseVis: { tefris: boolean; mekan: boolean; cizgi: boolean; aks: boolean; yazi: boolean; duvar: boolean };
 }
 const PREFS: Prefs = {
-  tool: 'kalem', col: '#D7262B', w: { kalem: 3, kursun: 2.6, kara: 6, komur: 16, firca: 7, kece: 18, sulu: 34, fosfor: 16, cizgi: 2.4, silgi: 22 }, wallT: 10, paper: 'beyaz', grid: 5, merH: 300, snap: true, snapBase: true, dik: false, showGrid: true, gridTip: 'nokta', yazili: false, titre: true, silNesne: false, kapSil: false, kapSec: false, kement: false, kat: 'eskiz', baseOp: 1, baseGor: true, son: {}, renk: { kalem: '#D7262B', kursun: '#1E1E1E', kara: '#1E1E1E', komur: '#1E1E1E', firca: '#1E1E1E', kece: '#AEB8C1', sulu: '#7FB4CC', fosfor: '#F2C230' }, ozel: [], parmak: 'kaydir', basinc: 'normal', parmakSoy: false, tamDuvar: false, ucSoy: false, route: {}, fav: ['koltuk-uclu', 'masa-6', 'yatak-cift', 'gardirop', 'klozet', 'lavabo'], ad: '', sag: false, dash: false,
+  tool: 'kalem', col: '#D7262B', w: { kalem: 3, kursun: 2.6, kara: 6, komur: 16, firca: 7, kece: 18, sulu: 34, fosfor: 16, cizgi: 2.4, silgi: 22 }, wallT: 10, paper: 'beyaz', grid: 5, merH: 300, snap: true, snapBase: true, dik: false, showGrid: true, gridTip: 'nokta', yazili: false, titre: true, silNesne: false, kapSil: false, kapSec: false, kement: false, kesitAcik: [], dilim: false, aci: 38, icAci: 60, goz: 160, yon: false, kat: 'eskiz', baseOp: 1, baseGor: true, son: {}, renk: { kalem: '#D7262B', kursun: '#1E1E1E', kara: '#1E1E1E', komur: '#1E1E1E', firca: '#1E1E1E', kece: '#AEB8C1', sulu: '#7FB4CC', fosfor: '#F2C230' }, ozel: [], parmak: 'kaydir', basinc: 'normal', parmakSoy: false, tamDuvar: false, ucSoy: false, route: {}, fav: ['koltuk-uclu', 'masa-6', 'yatak-cift', 'gardirop', 'klozet', 'lavabo'], ad: '', sag: false, dash: false,
   baseVis: { tefris: false, mekan: true, cizgi: true, aks: true, yazi: true, duvar: true },
 };
 const loadPrefs = (): Prefs => { try { const p = JSON.parse(localStorage.getItem('mynd-eskiz-tercih') ?? '{}'); return { ...PREFS, ...(p.pen === 'off' ? { parmak: 'ciz' } : {}), ...p, w: { ...PREFS.w, ...p.w }, renk: { ...PREFS.renk, ...p.renk }, baseVis: { ...PREFS.baseVis, ...p.baseVis } }; } catch { return structuredClone(PREFS); } };
@@ -45,6 +47,8 @@ const byO = (a: { o: number; id: string }, b: { o: number; id: string }) => a.o 
 const imgLoad = async (b: BlobRow) => { const u = URL.createObjectURL(new Blob([b.data], { type: b.type })); try { const i = new Image(); i.src = u; await i.decode(); return i; } finally { setTimeout(() => URL.revokeObjectURL(u), 30_000); } };
 export const dataUrlBytes = (d: string): { type: string; data: ArrayBuffer } => { const [h, b] = d.split(','), s = atob(b), u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); return { type: /data:([^;]+)/.exec(h)?.[1] ?? 'image/png', data: u.buffer }; };
 
+/** Kesit ve görünüşleri de taşıyan 3B model */
+export type KesitliModel = Model & { kesit: Kesit[]; cephe: Cephe[] };
 const OZET = /"hash":"([0-9a-f]{40})"/g;
 export class App {
   repo!: Repo; sync: Sync | null = null; syncState: SyncState = { hal: 'kapali', bekleyen: 0 };
@@ -60,7 +64,7 @@ export class App {
   private hist = new Map<string, { undo: Rec[][][]; redo: Rec[][][] }>(); private images = new Map<string, CanvasImageSource | null | 'bekle'>();
   private geo: { faces: Seg[]; axes: { a: XY; b: XY; t: number }[]; snap: SnapIndex } | null = null; private geoKey: unknown[] = [];
   private yak: { faces: Seg[]; axes: { a: XY; b: XY; t: number }[]; snap: SnapIndex } | null = null; private yakKey: unknown[] = [];
-  private revEls = new Map<string, RevIc>(); private aday = new Map<string, Yuzey>(); private modN = 0; private kutY = ''; private modeller = new Map<number, { k: unknown[]; m: Model }>(); private gor: { k: unknown[]; m: BaseModel } | null = null; private sho: { k: unknown[]; e: El[] } | null = null;
+  private revEls = new Map<string, RevIc>(); private aday = new Map<string, Yuzey>(); private modN = 0; private kutY = ''; private modeller = new Map<number, { k: unknown[]; m: Model; ek: string; b: unknown; s: KesitliModel }>(); private gor: { k: unknown[]; m: BaseModel } | null = null; private sho: { k: unknown[]; e: El[] } | null = null;
 
   /* ---- bildirim ---- */
   on = (f: () => void) => { this.subs.add(f); return () => void this.subs.delete(f); };
@@ -97,7 +101,7 @@ export class App {
   private onChange(doc: string, recs: Rec[], origin: string) {
     if (doc === 'ws') {
       this.harfler = null;
-      const p = this.prefs.route; if (origin !== 'local' && recs.some((r) => r.id === p.prop || r.id === p.sheet || r.id === p.project || r.k === 'base' || (r as any).sheet === p.sheet)) void this.go(p.project, p.sheet, p.prop, true);
+      const p = this.prefs.route; if (origin !== 'local' && recs.some((r) => r.k === 'kesit' && (r as KesitRec).sheet === p.sheet)) this.changed('icerik'); if (origin !== 'local' && recs.some((r) => r.id === p.prop || r.id === p.sheet || r.id === p.project || r.k === 'base' || (r as any).sheet === p.sheet)) void this.go(p.project, p.sheet, p.prop, true);
     } else if (this.prop && doc === docOf(this.prop.id)) { if (this.hafif && recs.length === 1 && isEl(recs[0])) this.ekle(recs[0] as unknown as El); else this.refresh(); }
     this.changed();
   }
@@ -286,10 +290,33 @@ export class App {
 
   /* ---- yüzeyler ---- */
   /** Planın 3B karşılığı. kes: duvarların kesildiği yükseklik, 0 tam boy */
-  model(kes = 0): Model {
-    const { baseGor, baseVis: v } = this.prefs, b = baseGor ? this.base : null, k = [b, this.modN, this.viewRev, this.katH, v.duvar, v.tefris, v.mekan], e = this.modeller.get(kes); if (e && k.every((x, i) => x === e.k[i])) return e.m;
-    const m = modelKur(b && { ...b, ...(v.duvar ? {} : { walls: [], columns: [], openings: [], stairs: [] }) }, this.gorunen().filter((x) => !x.yz || x.k === 'area'), { h: this.katH, kes, tefris: v.tefris, yuzeyler: this.yuzler.values() }); this.modeller.set(kes, { k, m }); return m;
+  model(kes = 0): KesitliModel {
+    const { baseGor, baseVis: v } = this.prefs, b = baseGor ? this.base : null, k = [b, this.modN, this.viewRev, this.katH, v.duvar, v.tefris, v.mekan], e = this.modeller.get(kes), l = this.kesitKayit, ek = l.map((q) => q.id + q.c.join()).join('|'), ayni = !!e && k.every((x, i) => x === e.k[i]); if (e && ayni && e.ek === ek && e.b === this.base) return e.s;
+    const m = ayni ? e!.m : modelKur(b && { ...b, ...(v.duvar ? {} : { walls: [], columns: [], openings: [], stairs: [] }) }, this.gorunen().filter((x) => !x.yz || x.k === 'area'), { h: this.katH, kes, tefris: v.tefris, yuzeyler: this.yuzler.values() }), s = kesitliModel(m, this.base, l); this.modeller.set(kes, { k, m, ek, b: this.base, s }); return s;
   }
+
+  /* ---- kesitler ve görünüşler ---- */
+  private get kesitKayit() { const s = this.prefs.route.sheet; return live<KesitRec>(this.ws, 'kesit').filter((k) => k.sheet === s).sort((a, b) => a.ad.localeCompare(b.ad, 'tr') || (a.id < b.id ? -1 : 1)); }
+  /** Paftanın bütün kesitleri: BIM'de tanımlılar, hazır iki kesit ve çizilenler */
+  get kesitler(): Kesit[] { return this.model(0).kesit; }
+  get cepheler(): Cephe[] { return this.model(0).cephe; }
+  /** Modeli şu an kesenler */
+  get acikKesitler(): Kesit[] { const v = this.prefs.kesitAcik; return v.length ? this.kesitler.filter((k) => !k.gor && v.includes(this.kesAnah(k.id))) : []; }
+  /** Açık kesitlerin plandaki çizgisi. 3B modeli kurulmaz: plan çizimi hızlı kalsın */
+  get kesitIzleri(): BSection[] { if (!this.prefs.kesitAcik.length) return []; const B = this.planKutu(); return this.kesitKayit.filter((k) => Math.abs(k.n[2]) < 0.7 && this.kesitAcikMi(k.id.split(':').at(-1)!)).map((k) => { const u: XY = [-k.n[1], k.n[0]], s = [[B[0], B[1]], [B[2], B[1]], [B[2], B[3]], [B[0], B[3]]].map((p) => p[0] * u[0] + p[1] * u[1]), c = k.o[0] * k.n[0] + k.o[1] * k.n[1], P = (t: number): XY => [k.n[0] * c + u[0] * t, k.n[1] * c + u[1] * t]; return { guid: k.id, name: k.ad, a: P(Math.min(...s) + 20), b: P(Math.max(...s) - 20), look: [-k.n[0], -k.n[1]] }; }); }
+  /** Hazır kesitlerin adı her paftada aynıdır: açık olanlar pafta ile birlikte tutulur */
+  private kesAnah = (id: string) => (this.prefs.route.sheet ?? '') + ':' + id;
+  kesitAc(id: string, v = !this.kesitAcikMi(id)) { const k = this.kesAnah(id), l = this.prefs.kesitAcik.filter((x) => x !== k); this.setPrefs({ kesitAcik: v ? [...l, k].slice(-60) : l }, 'icerik'); }
+  kesitAcikMi(id: string) { return this.prefs.kesitAcik.includes(this.kesAnah(id)); }
+  /** Kesiti yazar; hazır kesit yerinden oynatılınca kaydı olur */
+  kesitYaz(k: Omit<Kesit, 'id'> & { id?: string }): string { const s = this.prefs.route.sheet; if (!s) return ''; const id = k.id ?? rid(), R = (p: XYZ): XYZ => p.map((q) => Math.round(q * 1e5) / 1e5 || 0) as XYZ; this.put([{ id: ['boy', 'en'].includes(id) ? s + ':' + id : id, k: 'kesit', sheet: s, ad: k.ad, o: R(k.o), n: R(k.n), ...(k.der ? { der: k.der } : {}) }]); this.changed('icerik'); return id; }
+  kesitSil(id: string) { const r = this.kesitKayit.find((k) => k.id === id || k.id.endsWith(':' + id)); if (!r) return; this.kesitAc(id, false); this.put([{ ...r, x: 1 }]); this.changed('icerik'); if (r.id === id) this.toast(`Kesit ${r.ad} silindi.`, undefined, { ad: 'Geri al', f: () => { this.restore(r.id); this.changed('icerik'); } }); }
+  /** Hazır kesit yerinden oynatılmış mı */
+  kesitOynak(id: string) { return this.kesitKayit.some((k) => k.id.endsWith(':' + id)); }
+  /** Kayıtlı bakışlar */
+  get bakislar(): BakisRec[] { const s = this.prefs.route.sheet; return live<BakisRec>(this.ws, 'bakis').filter((k) => k.sheet === s).sort((a, b) => a.at - b.at || (a.id < b.id ? -1 : 1)); }
+  bakisYaz(b: Omit<BakisRec, 'c' | 'k' | 'sheet' | 'id'> & { id?: string }): string { const s = this.prefs.route.sheet; if (!s) return ''; const id = b.id ?? rid(); this.put([{ ...b, id, k: 'bakis', sheet: s }]); this.changed(); return id; }
+  bakisSil(b: BakisRec) { this.put([{ ...b, x: 1 }]); this.changed(); this.toast(`${b.ad} silindi.`, undefined, { ad: 'Geri al', f: () => { this.restore(b.id); this.changed(); } }); }
   yuzey(id: string | null | undefined): Yuzey | undefined { return id ? this.yuzler.get(id) ?? this.aday.get(id) : undefined; }
   /** Yüzeyi tanıtır; kaydı ilk çizgiyle yazılır, bakılıp geçilen yüzey iz bırakmaz. Aynı yüz ve kaydırma her cihazda aynı kimliği alır. */
   yuzeyAday(ref: string, ad: string, d: Duzlem, kay = 0, en?: number): string { const { id, ref: r } = yuzeyBul(this.model(0), this.yuzler, ref, kay); if (!this.yuzler.has(id)) { const R = (a: XYZ): XYZ => a.map((q) => Math.round(q * 1e6) / 1e6) as XYZ; this.aday.set(id, { id, k: 'yuzey', c: [0, ''], ad, ref: r, o: R(d.o), u: R(d.u), v: R(d.v), ...(kay ? { d: kay } : {}), ...(en !== undefined ? { en: r1(en) } : {}) }); } return id; }
@@ -304,10 +331,13 @@ export class App {
   /** Karşıdan bakılan yüzeyin çevresi: boşluklar, döşeme ve tavan, önündeki eşya, kesilen duvarlar */
   get gorunus(): BaseModel | null { const y = this.yuzey(this.kagit); if (!y) return null; const m = this.model(0), k = [y, m]; if (this.gor && k.every((v, i) => v === this.gor!.k[i])) return this.gor.m; const b = this.gorunusu(y); this.gor = { k, m: b }; return b; }
   gorunusu(y: Yuzey): BaseModel {
-    const m = this.model(0);     const yuz = m.bul.has(y.ref), D = yuzeyDuzlemi(m, y), g = gorunusCiz(m, D, yuz ? 130 : 0, yuz ? Math.max(0, y.d ?? 0) : 800); /* kaydırılmış yüzeyde asıl duvar arkada görünür */ if (yuz && y.d) g.cizgi.push(...gorunusCiz(m, otele(D, -y.d), 0, 0).cizgi); const b: BaseModel = { ...emptyBase(y.ad, 'MYND Eskiz'), gor: g, lines: [...g.parca.map((q) => ({ l: q.t, p: q.p.flat(), closed: 1 as const })), ...g.cizgi.map((q) => ({ l: 'yuz', p: q.flat() }))] }; return b;
+    const m = this.model(0), yuz = m.bul.has(y.ref) && !cizimYuzu(y.ref), D = yuzeyDuzlemi(m, y);
+    // Kesit, dış görünüş ve havada duran düzlem: arkasında görünen her şey, gizli çizgiler ayıklanmış
+    if (!yuz) { const k = m.kesit.find((q) => kesitRef(q) === y.ref), g = gorunusTam(m, D, { der: k?.der, kes: !y.ref.startsWith('g:') || !!y.d }); return { ...emptyBase(y.ad, 'MYND Eskiz'), gor: g, lines: [...g.parca.filter((q) => q.t === 'kesit').map((q) => ({ l: q.t, p: q.p.flat(), closed: 1 as const })), ...[...g.kalin, ...g.cizgi, ...g.ince].map((q) => ({ l: 'yuz', p: q.flat() }))] }; }
+    const g = gorunusCiz(m, D, 130, Math.max(0, y.d ?? 0)); /* kaydırılmış yüzeyde asıl duvar arkada görünür */ if (yuz && y.d) g.cizgi.push(...gorunusCiz(m, otele(D, -y.d), 0, 0).cizgi); const b: BaseModel = { ...emptyBase(y.ad, 'MYND Eskiz'), gor: g, lines: [...g.parca.map((q) => ({ l: q.t, p: q.p.flat(), closed: 1 as const })), ...g.cizgi.map((q) => ({ l: 'yuz', p: q.flat() }))] }; return b;
   }
   /** Yüzeylere çizilenler; hepsi: gizli katmanlar da. Yüzler, ekranda gizli duvar ve tefrişle birlikte aranır. */
-  yuzeyOzeti(hepsi = false) { const l = (hepsi ? this.gecerli : this.gorunen()).filter((e) => e.yz), { baseGor: g, baseVis: v } = this.prefs; return l.length ? yuzeyOzetleri(g && v.duvar && v.tefris && this.gruplar.every((x) => x.vis && x.yaprak.every((q) => q.acik || x.tek)) ? this.model(0) : modelKur(this.base, this.gecerli.filter((x) => !x.yz || x.k === 'area'), { h: this.katH, kes: 0, tefris: true, yuzeyler: this.yuzler.values() }), this.yuzler.values(), l, (p) => odaBul(this.base, p)) : []; }
+  yuzeyOzeti(hepsi = false) { const l = (hepsi ? this.gecerli : this.gorunen()).filter((e) => e.yz), { baseGor: g, baseVis: v } = this.prefs; return l.length ? yuzeyOzetleri(g && v.duvar && v.tefris && this.gruplar.every((x) => x.vis && x.yaprak.every((q) => q.acik || x.tek)) ? this.model(0) : kesitliModel(modelKur(this.base, this.gecerli.filter((x) => !x.yz || x.k === 'area'), { h: this.katH, kes: 0, tefris: true, yuzeyler: this.yuzler.values() }), this.base, this.kesitKayit), this.yuzler.values(), l, (p) => odaBul(this.base, p)) : []; }
   /** Yakalamanın baktığı yerler: görünen çizimler ve açıksa altlığın görünen parçaları */
   get yakalama() {
     const { snapBase, baseVis: v } = this.prefs, k = [this.altlik, this.geoN, snapBase, v]; if (this.yak && k.every((x, i) => x === this.yakKey[i])) return this.yak; this.yakKey = k;
@@ -316,7 +346,7 @@ export class App {
   /** Kalem, çizgi ve alanın yazıldığı katman: silinmiş ya da başka öneride kalmış katman yerine Eskiz */
   get cizKat() { const k = this.layers.find((l) => l.id === this.prefs.kat)?.grup; return this.yazKat(k && !SABIT.includes(k) ? k : 'eskiz'); }
   /** Paftanın açılış alanı */
-  home(): Box { if (this.kagit) { const g = this.gorunus?.gor, e = elsBox(this.shown), q = g ? boxOf([...g.parca.flatMap((x) => x.p), ...g.cizgi.flat()]) : e, y = this.yuzey(this.kagit), r = y && bugunkuYuz(this.model(0), y)?.key, f = r ? this.model(0).yuz.filter((x) => x.key === r).flatMap((x) => x.parca.flat()) : undefined, k = f?.length ? boxOf(f) : boxOk(q) ? q : e, t = boxOk(e) ? (boxOk(k) ? boxUnion(k, e) : e) : k; return boxOk(t) ? boxGrow(t, 40) : [-200, -20, 200, 320]; }
+  home(): Box { if (this.kagit) { const g = this.gorunus?.gor, e = elsBox(this.shown), q = g ? boxOf([...g.parca.flatMap((x) => x.p), ...(g.kalin ?? []).flat(), ...g.cizgi.flat()]) : e, y = this.yuzey(this.kagit), r = y && bugunkuYuz(this.model(0), y)?.key, f = r ? this.model(0).yuz.filter((x) => x.key === r).flatMap((x) => x.parca.flat()) : undefined, k = f?.length ? boxOf(f) : boxOk(q) ? q : e, t = boxOk(e) ? (boxOk(k) ? boxUnion(k, e) : e) : k; return boxOk(t) ? boxGrow(t, 40) : [-200, -20, 200, 320]; }
     let b = this.sheet?.box; if (b && boxOk(b)) return b; b = this.base ? baseBox(this.base) : elsBox(this.shown); if (this.base && this.shown.length) { const e = elsBox(this.shown); if (boxOk(e)) b = boxOk(b) ? boxUnion(b, e) : e; } return boxOk(b) ? boxGrow(b, Math.max(20, (b[2] - b[0]) * 0.02)) : [-300, -200, 300, 200]; }
 
   private planKutu(): Box { const k = this.kagit; this.kagit = null; try { return this.home(); } finally { this.kagit = k; } }

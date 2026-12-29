@@ -4,7 +4,7 @@
  */
 import { merdivenOzet, merdivenPlan } from './merdiven';
 import { primPath } from './dxf';
-import type { BaseModel, BAxis, BColumn, BFurn, BOpening, BPoly, BRoom, BStair, BText, BWall, El, Furn, Merdiven, Note, Wall, Area, XY } from './types';
+import type { BaseModel, BAxis, BColumn, BFurn, BOpening, BPoly, BRoom, BSection, BStair, BText, BWall, El, Furn, Merdiven, Note, Wall, Area, XY } from './types';
 import { emptyBase } from './types';
 import { area, dist, normDeg, r1, rot, simplify, unpackStroke } from './geom';
 import { uzaya, type YuzeyOzet } from './hacim';
@@ -47,6 +47,12 @@ export function parseBim(j: unknown): BimImport {
   const S = (p: XY): XY => [p[0] * k, p[1] * k], SR = (p: XY[]) => p.map(S);
   const warnings: string[] = [];
   const pr = (o.project ?? {}) as J, src = (o.source ?? {}) as J;
+  /** Kesit ve görünüş çizgisi: bakış yönünün yalnız hangi yana olduğu önemlidir, çizgiye dik alınır */
+  const kesitler = (l: unknown, kotu: () => void): BSection[] => list(l).flatMap((q, i) => {
+    const a = xy(q.a), b = xy(q.b), y = xy(q.look), L = a && b ? dist(a, b) : 0; if (!a || !b || L * k < 1) { kotu(); return []; } const n: XY = [-(b[1] - a[1]) / L, (b[0] - a[0]) / L], c = y ? n[0] * y[0] + n[1] * y[1] : 1; if (Math.abs(c) < 1e-6) { kotu(); return []; }
+    return [{ guid: str(q.guid) || `kesit-${i}`, name: str(q.name, 'Kesit').slice(0, 40), ...(q.kind === 'elevation' ? { kind: 'elevation' as const } : {}), a: S(a), b: S(b), look: n.map((v) => (c > 0 ? v : -v) || 0) as XY, ...(num(q.depth) && q.depth > 0 ? { depth: q.depth * k } : {}) }];
+  });
+  let kotuKesit = 0; const ortak = kesitler(o.sections, () => kotuKesit++); if (kotuKesit) warnings.push(`Çizgisi ya da bakış yönü eksik ${kotuKesit} kesit alınmadı.`);
   const levels = list(o.levels).map((lv, li) => {
     const m = emptyBase(str(lv.name, `Kat ${li + 1}`), str(src.app, 'MYND BIM'));
     m.src.file = str(src.file) || undefined; m.src.rev = str(src.revision) || undefined; m.src.at = str(src.exportedAt) || undefined;
@@ -100,6 +106,7 @@ export function parseBim(j: unknown): BimImport {
       });
     }
     for (const q of list(lv.texts)) need(xy(q.at), (at) => m.texts.push({ at: S(at), t: str(q.text), h: num(q.height) ? q.height * k : 15, r: num(q.angle) ? q.angle : undefined } satisfies BText));
+    const kendi = kesitler(lv.sections, () => atlanan++), hepsi = [...kendi, ...ortak.filter((s) => !kendi.some((q) => q.guid === s.guid))]; if (hepsi.length) m.sections = hepsi;
     const images = list(lv.underlays).flatMap((q) => {
       const at = xy(q.at);
       return at && num(q.width) && num(q.height) && typeof q.data === 'string' && /^data:image\/(png|jpeg|webp);base64,/.test(q.data)

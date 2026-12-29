@@ -92,7 +92,9 @@ export class Sahne {
   yaprakKoy(l: Yaprak[]) {
     const v = new Set(l.map((y) => y.id)); for (const [id, g] of this.yapraklar) if (!v.has(id)) { this.birakYaprak(g); this.yapraklar.delete(id); }
     for (const y of l) {
-      const g = this.yapraklar.get(y.id); if (!g) { this.yapraklar.set(y.id, { y, genel: null, ince: null, hasar: null }); continue; } const yer = JSON.stringify([g.y.kutu, g.y.d]) === JSON.stringify([y.kutu, y.d]); if (yer && g.y.imza === y.imza) continue;
+      const g = this.yapraklar.get(y.id); if (!g) { this.yapraklar.set(y.id, { y, genel: null, ince: null, hasar: null }); continue; } const dz = JSON.stringify(g.y.d) === JSON.stringify(y.d), yer = dz && g.y.kutu.every((v, i) => v === y.kutu[i]); if (yer && g.y.imza === y.imza) continue;
+      // Kesit sürüklenirken resim aynı kalır, yalnız yeri değişir
+      if (!dz && g.y.imza === y.imza && g.y.kutu.every((v, i) => v === y.kutu[i])) { g.y = y; for (const r of [g.genel, g.ince]) if (r) this.yerlestir(r, y.d); continue; }
       // Yalnız bir bölümü değiştiyse resmin o bölümü yenilenir: çizgi sayısı arttıkça kalem ağırlaşmaz
       if (yer && y.hasar && y.onceki === g.y.imza) g.hasar = g.hasar ? boxUnion(g.hasar, y.hasar) : y.hasar; else { g.hasar = null; if (g.genel) g.genel.k = 0; this.birakResim(g.ince); g.ince = null; } g.y = y;
     }

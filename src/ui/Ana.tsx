@@ -3,6 +3,8 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { app } from '../app';
 import { Editor, tasi, yaziyor } from '../canvas/editor';
 import type { UcEditor } from '../uc/uc';
+import { normal, otele } from '../core/hacim';
+import { kesitOlcu } from '../core/kesit';
 import type { Area, Furn, Img, Note } from '../core/types';
 import { area, dist, m2, mt, pathLen, r1, rot } from '../core/geom';
 import { aileBul, boyYazi, komsu } from '../core/aile';
@@ -57,7 +59,7 @@ export function Ana({ bag }: { bag: Baglanti }) {
     const F: Record<string, () => void> = { F3: () => app.setPrefs({ snap: !app.prefs.snap }), F4: () => app.setPrefs(app.prefs.snap ? { snapBase: !app.prefs.snapBase } : { snap: true, snapBase: true }), F7: () => app.setPrefs({ showGrid: !app.prefs.showGrid }, 'icerik'), F8: () => app.setPrefs({ dik: !app.prefs.dik }), F9: () => { son.current = app.prefs.grid || son.current; app.setPrefs({ grid: app.prefs.grid ? 0 : son.current }, 'icerik'); } };
     const k = (e: KeyboardEvent) => {
       if (yaziyor(e.target) || document.querySelector('dialog[open], .projeler')) return; const z = e.ctrlKey || e.metaKey, t = e.key.toLocaleLowerCase('tr');
-      const u = app.uc && !app.kagit ? ucR.current : null; if (u && !z && !e.altKey) { const d = app.prefs.grid || 1, f = ({ Escape: () => u.geri(), Delete: () => !!u.secili && (u.silSecili(), true), Backspace: () => !!u.secili && (u.silSecili(), true), Enter: () => !!u.kilit && (u.karsidan(), true), '0': () => (u.sigdir(), true), '+': () => (u.yakinlas(1.25), true), '-': () => (u.yakinlas(0.8), true), '.': () => !!u.kilit && (u.kaydirYuzey(d), true), ',': () => !!u.kilit && (u.kaydirYuzey(-d), true) } as Record<string, () => boolean>)[e.key]; if (f?.()) { e.preventDefault(); return; } }
+      const u = app.uc && !app.kagit ? ucR.current : null; if (u && !z && !e.altKey && u.yuruTus(e)) { e.preventDefault(); return; } if (u && !z && !e.altKey) { const d = app.prefs.grid || 1, f = ({ Escape: () => u.geri(), Delete: () => !!u.secili && (u.silSecili(), true), Backspace: () => !!u.secili && (u.silSecili(), true), Enter: () => !!u.kilit && (u.karsidan(), true), '0': () => (u.sigdir(), true), '+': () => (u.yakinlas(1.25), true), '-': () => (u.yakinlas(0.8), true), '.': () => !!u.kilit && (u.kaydirYuzey(d), true), ',': () => !!u.kilit && (u.kaydirYuzey(-d), true), ...(e.repeat ? {} : { x: () => (u.yonTut('x'), true), y: () => (u.yonTut('y'), true), z: () => (u.yonTut('z'), true) }) } as Record<string, () => boolean>)[e.key.length === 1 ? t : e.key]; if (f?.()) { e.preventDefault(); return; } }
       // 3B öndeyken planın görünmeyen seçimi üstünde iş yapılmaz
       if (app.uc && !app.kagit && (z ? t === 'a' || t === 'd' : ['Delete', 'Backspace', 'r', '.', ','].includes(e.key) || e.key.startsWith('Arrow'))) { if (z) e.preventDefault(); return; }
       if (F[e.key] && !e.repeat && !z && !e.altKey) { e.preventDefault(); F[e.key](); ed?.redrawLive(); } else if (!z && !e.altKey && ed?.yaz(e.key)) e.preventDefault();
@@ -125,11 +127,13 @@ function Bilgi() {
 
 /** 3B'de tutulan yüzey ya da seçilen kütle */
 function YuzeyCubuk() {
-  const a = useApp(), { uc } = useUi(); if (!uc || !a.uc || a.kagit) return null; const y = uc.kilit, d = a.prefs.grid || 1, e = uc.secili ? a.hepsi.find((x): x is Area => x.id === uc.secili && x.k === 'area') : undefined;
+  const a = useApp(), { uc, dar } = useUi(); if (!uc || !a.uc || a.kagit) return null; const Y = (ad: string, kisa: string, on: () => void) => <button aria-label={ad} onClick={on}>{dar ? kisa : ad}</button>; const y = uc.kilit, d = a.prefs.grid || 1, e = uc.secili ? a.hepsi.find((x): x is Area => x.id === uc.secili && x.k === 'area') : undefined;
   if (uc.kur) return <div class="bilgi yuzen"><b>Yeni düzlem</b><span>Yüzeyde bir çizgi çek; üstüne dik düzlem kalkar</span><button onClick={() => uc.kurBasla()}>Vazgeç</button></div>;
   if (e) return <div class="bilgi yuzen yuzey"><b>{e.name || (e.h ? 'Kütle' : 'Alan')}</b><span class="ks-b"><IB ikon="eksi" b={16} ad="Alçalt" on={() => uc.boyVer(e, (e.h ?? 0) - d)} /><em>{e.h ?? 0} cm</em><IB ikon="arti" b={16} ad="Yükselt" on={() => uc.boyVer(e, (e.h ?? 0) + d)} /></span><IB ikon="sil" cls="kir" b={18} ad="Sil" on={() => uc.silSecili()} /></div>;
-  if (!y) return null;
-  return <div class="bilgi yuzen yuzey dz" role="toolbar" aria-label={`Tutulan yüzey: ${y.ad}`}><b>{y.ad}</b><span class="ks-b"><IB ikon="eksi" b={16} ad="Geri it (,)" on={() => { titre(4); uc.kaydirYuzey(-d); }} /><em>{y.d} cm</em><IB ikon="arti" b={16} ad="Öne çek (.)" on={() => { titre(4); uc.kaydirYuzey(d); }} /></span>{(y.ref !== 'zemin' || !!y.d) && <button onClick={() => uc.karsidan()}>Karşıdan bak</button>}<button onClick={() => uc.kurBasla()}>Dik düzlem</button><IB ikon="x" b={17} ad="Yüzeyi bırak (Esc)" on={() => uc.tut(null)} /></div>;
+  if (!y) return null; const k = uc.kesitSecili;
+  if (k) return <div class="bilgi yuzen yuzey dz" role="toolbar" aria-label={`Kesit: ${k.ad}`}><b>{k.ad.length > 3 ? k.ad : 'Kesit ' + k.ad}</b>{k.bim ? <span class="ks-b"><em>BIM</em></span> : <span class="ks-b"><IB ikon="eksi" b={16} ad="Kesiti geri it (,)" on={() => { titre(4); uc.kesitKaydir(k.id, -d); }} /><em>{kesitOlcu(k)}</em><IB ikon="arti" b={16} ad="Kesiti öne çek (.)" on={() => { titre(4); uc.kesitKaydir(k.id, d); }} /></span>}{!k.bim && <button onClick={() => uc.kesitCevir(k.id)}>Çevir</button>}{Y('Karşıdan bak', 'Karşıdan', () => uc.karsidan())}<IB ikon="gozyok" b={17} ad="Kesiti kapat" on={() => uc.kesitGoster(k.id, false)} /><IB ikon="x" b={17} ad="Bırak (Esc)" on={() => uc.tut(null)} /></div>;
+  const yer = y.ref === 'zemin' && !y.d, duz = Math.abs(y.tab.v[2]) > 0.999 || Math.abs(y.tab.v[2]) < 0.001;
+  return <div class="bilgi yuzen yuzey dz" role="toolbar" aria-label={`Tutulan yüzey: ${y.ad}`}><b>{y.ad}</b><span class="ks-b"><IB ikon="eksi" b={16} ad="Geri it (,)" on={() => { titre(4); uc.kaydirYuzey(-d); }} /><em>{y.ref.startsWith('s:') ? kesitOlcu({ o: otele(y.tab, y.d).o, n: normal(y.tab) }) : y.d + ' cm'}</em><IB ikon="arti" b={16} ad="Öne çek (.)" on={() => { titre(4); uc.kaydirYuzey(d); }} /></span>{(y.ref !== 'zemin' || !!y.d) && Y('Karşıdan bak', 'Karşıdan', () => uc.karsidan())}{yer && uc.bakis !== 'goz' ? Y('İçine gir', 'İçine gir', () => uc.icineGir()) : duz && !yer && Y('Buradan kes', 'Kes', () => uc.buradanKes())}{Y('Dik düzlem', 'Dik düzlem', () => uc.kurBasla())}<IB ikon="x" b={17} ad="Yüzeyi bırak (Esc)" on={() => uc.tut(null)} /></div>;
 }
 
 /* ---- seçim ---- */

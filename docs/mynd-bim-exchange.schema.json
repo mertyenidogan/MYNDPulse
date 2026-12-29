@@ -64,6 +64,13 @@
         }
       }
     },
+    "sections": {
+      "type": "array",
+      "description": "Bütün yapıyı kesen kesit ve görünüşler; her katın eskizinde görünür.",
+      "items": {
+        "$ref": "#/$defs/kesit"
+      }
+    },
     "levels": {
       "type": "array",
       "minItems": 1,
@@ -173,6 +180,13 @@
           "description": "3B gövdeler. Verilmezse 3B, planın yükseltilmesiyle kurulur.",
           "items": {
             "$ref": "#/$defs/govde"
+          }
+        },
+        "sections": {
+          "type": "array",
+          "description": "Yalnız bu katta geçerli kesit ve görünüşler. Aynı guid pakette de varsa buradaki geçerlidir.",
+          "items": {
+            "$ref": "#/$defs/kesit"
           }
         }
       },
@@ -455,6 +469,51 @@
           "$ref": "#/$defs/nokta"
         }
       }
+    },
+    "kesit": {
+      "type": "object",
+      "required": [
+        "guid",
+        "name",
+        "a",
+        "b",
+        "look"
+      ],
+      "properties": {
+        "guid": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Kesitin BIM’deki değişmeyen kimliği. Üstüne çizilen eskiz buna bağlanır."
+        },
+        "name": {
+          "type": "string",
+          "description": "Kısa ad, ör. A"
+        },
+        "kind": {
+          "enum": [
+            "section",
+            "elevation"
+          ],
+          "default": "section",
+          "description": "elevation: yapıyı kesmeyen dış görünüş"
+        },
+        "a": {
+          "$ref": "#/$defs/nokta"
+        },
+        "b": {
+          "$ref": "#/$defs/nokta"
+        },
+        "look": {
+          "$ref": "#/$defs/nokta",
+          "description": "Bakış yönü [x, y]. Uzunluğu önemsizdir; çizgiye dik alınır."
+        },
+        "depth": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "description": "Görünen derinlik. Verilmezse arkadaki her şey görünür."
+        }
+      },
+      "description": "Kesit ya da görünüş çizgisi"
     },
     "cizgi": {
       "type": "object",
