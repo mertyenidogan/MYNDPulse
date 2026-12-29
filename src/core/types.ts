@@ -45,9 +45,9 @@ export interface Prop extends Rec {
 }
 export interface Rev extends Rec { k: 'rev'; prop: string; no: number; note: string; at: number; by: string; hash: string; n: number }
 /** MYND Köprü açık olan bilgisayar ve yanıt verebildiği hesaplar */
-export interface Kopru extends Rec { k: 'kopru'; ad: string; servis: ('claude' | 'chatgpt')[]; at: number }
+export interface Kopru extends Rec { k: 'kopru'; ad: string; /** bim: MYND BIM klasörüne yazabilir */ servis: ('claude' | 'chatgpt' | 'bim')[]; at: number }
 /** Bir cihazın köprülü bilgisayara bıraktığı AI isteği; içerik blob, yanıt metni kaydın içinde döner */
-export interface AiIstek extends Rec { k: 'istek'; servis: 'claude' | 'chatgpt'; ozet: string; icerik: string; /** proje, pafta, öneri */ yer: [string, string, string]; cihaz: string; at: number; hal: 'bekliyor' | 'calisiyor' | 'bitti' | 'hata'; alan?: string; alindi?: number; yanit?: string }
+export interface AiIstek extends Rec { k: 'istek'; servis: 'claude' | 'chatgpt' | 'bim'; ozet: string; icerik: string; /** proje, pafta, öneri */ yer: [string, string, string]; cihaz: string; at: number; hal: 'bekliyor' | 'calisiyor' | 'bitti' | 'hata'; alan?: string; alindi?: number; yanit?: string }
 /** Paftanın kesiti: n yanında kalan kaldırılır. Bütün önerilerde ortaktır. */
 export interface KesitRec extends Rec { k: 'kesit'; sheet: string; ad: string; o: XYZ; n: XYZ; der?: number }
 /** Kayıtlı 3B bakış: kamera ve o anda açık kesitler */
@@ -116,6 +116,8 @@ export interface BAxis { name: string; a: XY; b: XY }
 export interface BPoly { l: string; p: number[]; closed?: 1; col?: string }
 export interface BText { at: XY; t: string; h: number; r?: number }
 /** BIM'de tanımlı kesit ya da görünüş çizgisi; look: baktığı yön */
+/** BIM'in kendi gövdesi: kapalı üçgen ağ, cm; z katın bitmiş döşemesinden */
+export interface BSolid { guid: string; kind: 'wall' | 'column' | 'beam' | 'slab' | 'floor' | 'ceiling' | 'roof' | 'stair' | 'railing' | 'door' | 'window' | 'glass' | 'other'; part?: string; name?: string; p: number[]; t: number[] }
 export interface BSection { guid: string; name: string; kind?: 'elevation'; a: XY; b: XY; look: XY; depth?: number }
 export interface BImage { hash: string; x: number; y: number; w: number; h: number }
 export interface BaseModel {
@@ -124,7 +126,7 @@ export interface BaseModel {
   level: { guid?: string; name: string; elevation?: number; height?: number };
   walls: BWall[]; openings: BOpening[]; columns: BColumn[]; stairs: BStair[];
   rooms: BRoom[]; furniture: BFurn[]; axes: BAxis[];
-  lines: BPoly[]; texts: BText[]; images: BImage[]; sections?: BSection[];
+  lines: BPoly[]; texts: BText[]; images: BImage[]; sections?: BSection[]; solids?: BSolid[];
   /** yalnız ekranda: karşıdan bakılan yüzeyin görünüşü, arkadan öne boyanır */
   gor?: { parca: { p: XY[]; t: 'kesit' | 'yuz' | 'cam'; /** elle çizilmiş figür */ govde?: XY[][]; iz?: { p: XY[]; w: number; o: number }[] }[]; cizgi: [XY, XY][]; /** dış çizgi ve zemin */ kalin?: [XY, XY][]; /** geride kalan, ince çizgiler */ ince?: [XY, XY][] };
 }

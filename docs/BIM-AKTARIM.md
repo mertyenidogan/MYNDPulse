@@ -8,7 +8,8 @@ MYND BIM ◀──  <KOD>_<PAFTA>_<ÖNERİ>.bim.json       ── Eskiz: onaylan
 ```
 
 - Şema: [`mynd-bim-exchange.schema.json`](mynd-bim-exchange.schema.json)
-- Örnek: [`../ornekler/ornek-konut.mynd-bim.json`](../ornekler/ornek-konut.mynd-bim.json)
+- Örnek kat: [`../ornekler/ornek-konut.mynd-bim.json`](../ornekler/ornek-konut.mynd-bim.json)
+- 3B gövdeli örnek yapı: [`../ornekler/ornek-yapi.mynd-bim.json`](../ornekler/ornek-yapi.mynd-bim.json). `node scripts/ornek-yapi.mjs` yeniden üretir; `node scripts/ornek-yapi.mjs 8 buyuk.json` hız denemesi için sekiz katlısını yazar.
 
 ## BIM’den eskize
 
@@ -85,7 +86,8 @@ Kırıklı kesitte en uzun parça verilir; eskiz tek düzlemle keser. Eskizde bu
 - Duvar gövdesinde kapı ve pencere boşluğu **açılmış** gelir. Kanat ve camı eskiz `openings` listesinden kurar; BIM kendi kanadını verecekse `door`, `window` ya da `glass` gövdesinin `guid` değeri boşluğun kimliği olur.
 - Her nesne tek kata yazılır. Bir plan birden çok katta kullanılıyorsa kat başına ayrı `levels` öğesi verilir; nesne kimlikleri aynı kalabilir.
 - Tefriş gövde olarak verilmez: `furniture` listesinden gelir ve eskizde değiştirilebilir kalır.
-- Birden çok katta `solids` varsa eskiz ayrıca **Bütün yapı** paftası açar: katlar kotlarına (`elevation`) oturur, cepheye ve çatıya çizilebilir.
+- Birden çok katta `solids` varsa eskiz ayrıca **Bütün yapı** paftası açar: katlar kotlarına (`elevation`) oturur, cepheye ve çatıya çizilebilir. Bu paftanın farkında `level.guid` değeri `bina` olur, `z` en alt katın değil projenin sıfır kotundan ölçülür ve her `sketches` öğesi nesnenin katını `level` alanında taşır.
+- Toplam üçgen sayısı 400.000’i geçmemeli; geçerse eskiz açar ama yavaşlayacağını söyler. Yuvarlak yüzeyde 10–15 derecelik dilimler yeter.
 
 Aynı düzlemdeki üçgenler tek yüz sayılır ve kalem bu yüzü kâğıt gibi kullanır. Duvarın iki ana yüzü gövdeden de gelse `a` ve `b` adını korur; bu yüzden gövdesiz aktarımda duvara çizilen eskiz, gövdeli aktarımda da yerindedir.
 
@@ -138,6 +140,7 @@ Ne olur:
 | Alan | Anlamı |
 | --- | --- |
 | `guid` | Yüzün ait olduğu BIM nesnesi; çizim BIM’de tanımlı bir kesitin üstündeyse kesitin kimliği. Eskizde eklenen nesnenin yüzüyse yerine `element` gelir; serbest düzlemde, görünüşte ve eskizde açılan kesitte ikisi de yoktur. |
+| `level` | Yalnız **Bütün yapı** paftasında: nesnenin katı. Aynı nesne kimliği birden çok katta geçebildiği için gerekir. |
 | `face` | Duvarda `a`: a’dan b’ye bakarken sağdaki yüz, `b`: soldaki yüz, `u0`/`u1` uçlar, `ust` üstü. Ardından gelen `o:<kimlik>` boşluğun kendi yüzüdür. |
 | `lost` | `true` ise yüz artık yoktur (nesne silinmiş ya da bölünmüş); çizim uzayda çizildiği yerdedir, `guid` eski kimliktir. |
 | `origin`, `u`, `v` | Yüzün düzlemi. Nokta = `origin` + `points[0]`·`u` + `points[1]`·`v`. |
@@ -149,7 +152,7 @@ BIM tarafında uygulamadan önce `basedOn.revision` modelin güncel revizyonuyla
 
 ## MYND BIM’deki iki komut
 
-Dosyalar tek klasörden geçer. MYND Köprü açıksa eskiz gelen dosyayı kendisi alır; değilse dosya elle açılır.
+Dosyalar tek klasörden geçer. MYND Köprü açıksa eskiz klasörü birkaç saniyede bir kendisi okur; değilse dosya **Dosya aç** ile elle açılır.
 
 ```
 F:\outputs\eskiz\gelen\<KOD>.mynd-bim.json         BIM yazar, eskiz okur
@@ -158,6 +161,15 @@ F:\outputs\eskiz\donen\<KOD>_<PAFTA>_<ÖNERİ>\      eskiz yazar, BIM okur
     eskiz.png       plan, 3B görünüm ve yüzey görünüşleri
     istek.md        yapay zekâya verilecek metin
 ```
+
+Eskiz tarafında:
+
+- Gelen dosya bildirimle duyurulur ve proje listesinin üstünde bekler; **Aç** deyince içe alınır. Aynı proje yeniden gelirse altlık yenilenir, öneriler durur, açık pafta değişmez.
+- **Proje → Dışa aktar → MYND BIM** altında “BIM’de ne değişsin?” yazılır, **BIM’e geri ver** paketi `donen` klasörüne koyar. Klasördeki `fark.bim.json` en son yazılır: o dosya görünüyorsa paket tamdır. Aynı öneri yeniden verilirse aynı klasör yenilenir.
+- Tablette ve telefonda aynı düğme çalışır: paket eşitleme üzerinden köprülü bilgisayara iner, klasöre o yazar. Tabletteki proje listesi gelen dosyaları göstermez; BIM’den gelen proje bilgisayarda açılınca eşitlemeyle tablete de düşer.
+- Köprü yoksa **Dosya indir** aynı üç dosyayı verir.
+
+Klasörün yeri köprü başlatılmadan önce `MYND_KOPRU_KLASOR` ortam değişkeniyle değiştirilebilir.
 
 **Eskize At**
 

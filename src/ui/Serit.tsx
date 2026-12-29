@@ -1,5 +1,6 @@
 /** Sağdaki katman şeridi ile alttaki ızgara ve yakalama anahtarları. */
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { binaMi } from '../core/govde';
 import { Ikon } from './ikon';
 import { KatIkon, KatmanAyar, kisaAd, useKatTasi } from './Katman';
 import { Anahtar, Menu, Secim, titre, useApp, useUi } from './parca';
@@ -62,7 +63,7 @@ export function Anahtarlar() {
   ];
   const kapA = p.tool === 'sec' && !a.place ? 'sec' : p.tool === 'silgi' ? 'sil' : null; if (kapA) T.push(['TEK KATMAN', kapA === 'sec' ? 'Yalnız aktif katmandan seç' : 'Yalnız aktif katmandan sil', 'L', kapA === 'sec' ? p.kapSec : p.kapSil, () => a.kapsamDegis(kapA)]);
   const U = a.uc && !a.kagit ? ui.uc : null, uc3 = <button type="button" class="ank uc-d" aria-pressed={a.uc} disabled={!a.prop} data-ad={a.uc ? 'Plana dön  3' : '3B çiz  3'} aria-label="3B görünüm" onClick={() => { titre(); a.uzay(); }}>3B<i /></button>;
-  const B: [string, string, boolean, () => void][] = U ? [['İZO', 'Kuşbakışı', U.bakis === 'izo', () => U.bak('izo')], ['ÜST', 'Tam üstten', U.bakis === 'ust', () => U.bak('ust')], ['GÖZ', 'Göz hizası, 160 cm', U.bakis === 'goz', () => U.bak('goz')], ['DUVAR', 'Duvarlar tam boy', p.tamDuvar || U.bakis === 'goz' || a.acikKesitler.length > 0, () => U.duvarBoy()], ['YÖN', 'X, Y, Z okları: çizim yönünü seç ve kilitle', p.yon, () => U.yonVer(!p.yon)]] : [];
+  const B: [string, string, boolean, () => void][] = U ? [['İZO', 'Kuşbakışı', U.bakis === 'izo', () => U.bak('izo')], ['ÜST', 'Tam üstten', U.bakis === 'ust', () => U.bak('ust')], ['GÖZ', 'Göz hizası, 160 cm', U.bakis === 'goz', () => U.bak('goz')], ...(binaMi(a.base) ? [] : [['DUVAR', 'Duvarlar tam boy', p.tamDuvar || U.bakis === 'goz' || a.acikKesitler.length > 0, () => U.duvarBoy()] as [string, string, boolean, () => void]]), ['YÖN', 'X, Y, Z okları: çizim yönünü seç ve kilitle', p.yon, () => U.yonVer(!p.yon)]] : [];
   if (U) T.splice(2, 1); if (a.kagit) T.splice(2, 1, ['GÖRÜNÜŞ', 'Çevresini göster', '', p.baseGor, () => a.setPrefs({ baseGor: !p.baseGor }, 'icerik')]);
   const Gor = <Secim ad="Izgara görünümü" v={p.gridTip} on={(v) => a.setPrefs({ gridTip: v, showGrid: true }, 'icerik')} sec={[['nokta', 'Nokta'], ['cizgi', 'Çizgi']]} />, adim = (n: number) => a.setPrefs({ grid: n }, 'icerik');
   const Kart = U && kart && <div class="uz-kart cam" role="group" aria-label={kart.k === 'kesit' ? 'Kesit ve görünüş' : 'Kamera'} style={{ left: kart.x + 'px', bottom: kart.y + 'px' }}>{kart.k === 'kesit' ? <KesitKart uc={U} /> : <AciKart uc={U} />}</div>;

@@ -11,6 +11,7 @@ import { drawBase, drawEl, drawEls, drawFurn, elsBox, KAGIT, murekkep, type Draw
 import { BasincOku, CanliCizgi, ortu, uc as ucBilgi } from '../canvas/murekkep';
 import { hitEl, silgiBol, yaziyor, type Editor } from '../canvas/editor';
 import { item, TEFRIS } from '../core/tefris';
+import { binaMi } from '../core/govde';
 import { bosYer, cevrik, cizimYuzu, eksenYonu, EKSEN_RENK, anaYon, kesitDuzlemi, kesitHarfi, kesitId, kesitOlcu, kesitRef, kesModel, type Cephe, type Eksen, type Kesit } from '../core/kesit';
 import { araDurus, Kamera, type Durus } from './kamera';
 import { Sahne, type Yaprak } from './sahne';
@@ -25,8 +26,9 @@ type Drag =
   | { t: 'ciz'; id: number; cz: CanliCizgi; tahmin: PP[]; bs: BasincOku; m: Stroke['m']; col: string; w: number; pen: boolean; at: number; hold?: ReturnType<typeof setTimeout>; duz?: [XY, XY]; from: XY; y: Tutulan; d: Duzlem; z: number; uzak: number }
   | { t: 'sekil'; id: number; k: 'cizgi' | 'dikdortgen' | 'olcu' | 'kur'; a: XY; b: XY; moved: boolean; y: Tutulan; d: Duzlem; z: number }
   | { t: 'sil'; id: number; last: XY; hit: Map<string, El[] | null>; tol: number }
-  | { t: 'kesit'; id: number; k: Kesit; s0: number; from: XY; moved: boolean }
-  | { t: 'yon'; id: number; e: Eksen; y: Tutulan | null; mer: XYZ; s0: number; from: XY; moved: boolean }
+  /** p: kolun yeri; mer: kesit seçiliyse yön okları da onunla yürür */
+  | { t: 'kesit'; id: number; k: Kesit; p: XYZ; mer: XYZ | null; s0: number; from: XY; moved: boolean }
+  | { t: 'yon'; id: number; e: Eksen; y: Tutulan | null; mer: XYZ; ilk: [Tutulan | null, Tutulan | null]; s0: number; from: XY; moved: boolean }
   | { t: 'cek'; id: number; e: Area; o: XYZ; n: XYZ; s0: number; h: number }
   | { t: 'dondur' | 'kaydir'; id: number; last: XY; from: XY; p: XYZ | null; tap: boolean; esik: number };
 
@@ -48,7 +50,7 @@ export class UcEditor {
     const on = (t: EventTarget, e: string, f: (x: any) => void, o?: AddEventListenerOptions) => { t.addEventListener(e, f, o); this.temiz.push(() => t.removeEventListener(e, f, o)); }, cek = (v: boolean) => { clearTimeout(this.yavas); this.yavas = setTimeout(() => document.body.classList.toggle('ciziyor', v), v ? 120 : 420); };
     on(this.ust, 'pointerdown', (e) => { this.down(e); if (this.drag || this.pinch) cek(true); }); on(this.ust, 'pointermove', (e) => this.mv(e)); on(this.ust, 'pointerup', (e) => { this.up(e); if (!this.drag) cek(false); }); on(this.ust, 'pointercancel', (e) => { this.up(e, true); if (!this.drag) cek(false); }); on(this.ust, 'lostpointercapture', (e) => { if (this.drag?.id === e.pointerId || this.touches.has(e.pointerId)) this.up(e, true); });
     on(this.ust, 'pointerleave', () => { this.hover = this.hoverS = null; this.dC = this.dL = true; this.ask(); }); on(this.ust, 'wheel', (e) => this.wheel(e), { passive: false }); on(this.ust, 'contextmenu', (e) => e.preventDefault()); on(this.ust, 'touchstart', (e) => e.preventDefault(), { passive: false }); 
-    on(window, 'keydown', (e) => { if (e.code === 'Space' && this.onde && !yaziyor(e.target)) { this.space = true; e.preventDefault(); } }); on(window, 'keyup', (e) => { if (e.code === 'Space') this.space = false; this.basili.delete(e.code); if (!e.shiftKey) this.kos = false; }); on(window, 'blur', () => { this.space = false; this.basili.clear(); });
+    on(window, 'keydown', (e) => { if (e.code === 'Space' && this.onde && !yaziyor(e.target)) { this.space = true; e.preventDefault(); } /* Mac: Cmd basılıyken bırakılan tuşun haberi gelmez */ if (e.metaKey) this.basili.clear(); }); on(window, 'keyup', (e) => { if (e.code === 'Space') this.space = false; this.basili.delete(e.code); if (!e.shiftKey) this.kos = false; }); on(window, 'blur', () => { this.space = false; this.basili.clear(); });
     on(c, 'webglcontextlost', (e) => e.preventDefault()); on(c, 'webglcontextrestored', () => { this.mod = null; this.dM = this.dY = this.dC = true; this.onbellek.clear(); this.ask(); });
     on(document, 'pointerdown', (e) => { if (this.asili && !app.kalemde && !this.ust.contains(e.target)) this.isle(); }, { capture: true }); this.resize();
   }
@@ -56,7 +58,7 @@ export class UcEditor {
   private resize() { const r = this.kok.getBoundingClientRect(); if (!r.width || !r.height) return; this.yer = { x: r.left, y: r.top }; this.D = Math.min(3, devicePixelRatio || 1, Math.max(1, Math.sqrt(7e6 / (r.width * r.height)))); this.K.w = r.width; this.K.h = r.height; this.s.boy(r.width, r.height, this.D); for (const c of [this.m, this.l]) { c.width = Math.round(r.width * this.D); c.height = Math.round(r.height * this.D); } this.u.width = this.u.height = Math.round(UC * this.D); this.u.style.cssText = `width:${UC}px;height:${UC}px;visibility:hidden`; this.dC = this.dL = true; this.ask(); }
   get sayac() { return this.s.sayac; } private readonly rad = Math.PI / 180;
   private get tema() { return KAGIT[this.app.prefs.paper]; }
-  private get kes() { return this.app.prefs.tamDuvar || this.K.goz || this.app.kagit || this.tamGecici || this.app.acikKesitler.length ? 0 : ALCAK; } private tamGecici = false; /** plana iniş sürüyor */ private kapaniyor = false; private solT: ReturnType<typeof setTimeout> | undefined; private bellekT: ReturnType<typeof setTimeout> | undefined;
+  private get kes() { return binaMi(this.app.base) || this.app.prefs.tamDuvar || this.K.goz || this.app.kagit || this.tamGecici || this.app.acikKesitler.length ? 0 : ALCAK; } private tamGecici = false; /** plana iniş sürüyor */ private kapaniyor = false; private solT: ReturnType<typeof setTimeout> | undefined; private bellekT: ReturnType<typeof setTimeout> | undefined;
   /** Arayüz durumu değişti */ private haber() { this.dL = this.dC = true; this.ask(); this.app.changed(); }
 
   /* ================= kare ================= */
@@ -66,7 +68,7 @@ export class UcEditor {
     if (this.dM) { this.dM = false; const m = this.kesikModel(), t = this.app.prefs.paper; if (t !== this.temaAd) { this.temaAd = t; this.s.tema(this.tema); this.mod = null; this.onbellek.clear(); this.dY = true; } if (m !== this.mod) { this.mod = m; this.s.model(m, this.kutu(), m.h); this.dY = this.dC = true; this.noktalar = null; this.kilitTaze(); } }
     { const y = !!this.mod?.figur.length && !this.K.goz && this.K.pitch > 1.15; if (y !== this.yatik) { this.yatik = y; this.s.figurGorunur = !y; this.dY = this.dC = true; } }
     if (this.dY) { this.dY = false; this.s.yaprakKoy(this.yaprakListe()); this.dC = true; }
-    if (this.dC) { this.dC = false; this.vurgula(); this.s.uydur(this.hareket, this.solukId()); this.s.ciz(); if (!this.drag || this.drag.t !== 'ciz') this.murekkepSil(); this.dL = true; }
+    if (this.dC) { this.dC = false; this.s.tavanGorunur = this.K.goz || this.K.pitch < 0; this.vurgula(); this.s.uydur(this.hareket, this.solukId()); this.s.ciz(); if (!this.drag || this.drag.t !== 'ciz') this.murekkepSil(); this.dL = true; }
     if (this.dL) { this.dL = false; this.paintL(); } if (this.dU) this.paintU();
   }
   /** Sahnenin kapladığı yer */
@@ -77,7 +79,7 @@ export class UcEditor {
     const { app } = this, P = app.prefs, gr = new Map<string, El[]>(), sil = this.drag?.t === 'sil' ? this.drag.hit : null, out: Yaprak[] = []; for (const e0 of app.gorunen()) { if (!e0.yz && !(e0.k === 'stroke' || e0.k === 'line' || e0.k === 'dim' || e0.k === 'note' || e0.k === 'img' || e0.k === 'area' || zemindeKalir(e0))) continue; if (e0.k === 'area' && e0.h) continue; const l = sil?.has(e0.id) ? sil.get(e0.id) ?? [] : [e0], k = e0.yz ?? ''; if (l.length) { const g = gr.get(k); if (g) g.push(...l); else gr.set(k, [...l]); } }
     const A = P.baseGor ? app.base : null, vis = { ...P.baseVis, duvar: false, tefris: false, kesit: false }, altta = !!A && (A.lines.length > 0 || A.images.length > 0 || A.texts.length > 0 || A.axes.length > 0 || (P.baseVis.mekan && A.rooms.length > 0)); const fig = this.yatik ? this.mod!.figur : []; if ((altta || fig.length) && !gr.has('')) gr.set('', []);
     for (const [id, els] of gr) {
-      const kr = id ? app.yuzey(id)?.ref : undefined, d = id ? this.duzlem(id) : ZEMIN; /* kesit kapalıyken üstüne çizilen de görünmez */ if (!d || (kr?.startsWith('k:') && !this.kesitAcik(kesitId(kr)!))) continue; const ek = [P.paper, P.baseOp, id ? '' : JSON.stringify(vis) + altta + fig.map((f) => [f.id, f.w, f.e.at, f.e.r]).join(), app.layers.map((l) => l.id + l.op).join(), els.filter((e) => e.k === 'img').map((e) => !!app.image((e as { hash: string }).hash)).join()].join('|'), once = this.onbellek.get(id); let o = once;
+      const kr = id ? app.yuzey(id)?.ref : undefined, d = id ? this.duzlem(id) : ZEMIN; /* kesit kapalıyken üstüne çizilen de görünmez */ if (!d || (kr && this.kesitSakli(kr))) continue; const ek = [P.paper, P.baseOp, id ? '' : JSON.stringify(vis) + altta + fig.map((f) => [f.id, f.w, f.e.at, f.e.r]).join(), app.layers.map((l) => l.id + l.op).join(), els.filter((e) => e.k === 'img').map((e) => !!app.image((e as { hash: string }).hash)).join()].join('|'), once = this.onbellek.get(id); let o = once;
       if (!o || o.ek !== ek || o.els.length !== els.length || o.els.some((e, i) => e !== els[i]) || (!id && o.A !== A)) { let b = elsBox(els); if (!id && fig.length) { const k = boxOf(fig.flatMap((f): XY[] => [[f.at[0] - f.w, f.at[1] - f.w], [f.at[0] + f.w, f.at[1] + f.w]])); b = boxOk(b) ? boxUnion(b, k) : k; } if (!id && altta) { const q = [...A!.rooms.flatMap((r) => r.outline), ...A!.images.flatMap((i): XY[] => [[i.x, i.y], [i.x + i.w, i.y + i.h]]), ...A!.texts.flatMap((t): XY[] => [[t.at[0] - 50, t.at[1] - 50], [t.at[0] + 300, t.at[1] + t.h * 2]]), ...A!.axes.flatMap((a) => [a.a, a.b]), ...A!.lines.flatMap((l) => { const p: XY[] = []; for (let i = 0; i + 1 < l.p.length; i += 2) p.push([l.p[i], l.p[i + 1]]); return p; })]; if (q.length) { const k = boxOf(q); b = boxOk(b) ? boxUnion(b, k) : k; } } if (!boxOk(b)) continue; const ayni = once && once.ek === ek && (id || once.A === A) ? once : null, yuv = (q: Box) => q.map((v, i) => (i < 2 ? Math.floor(v / 10) : Math.ceil(v / 10)) * 10) as Box, dar = yuv(boxGrow(b, 6)), bol = this.payli(id, b, dar), al = (q: Box) => (q[2] - q[0]) * (q[3] - q[1]), kutu = ayni && boxUnion(ayni.kutu, dar).every((v, i) => v === ayni.kutu[i]) && al(ayni.kutu) < 6 * al(bol) ? ayni.kutu : yuv(bol); let hasar: Box | undefined;
         // Yalnız bir iki çizgi değiştiyse yeri bildirilir; planda not ve tefriş mekân adını da oynatır, bütün resim yenilenir
         if (ayni && kutu === ayni.kutu) { const a = new Set(ayni.els), c = new Set(els), f = [...ayni.els.filter((e) => !c.has(e)), ...els.filter((e) => !a.has(e))]; if (f.length < 400 && f.every((e) => id || e.k === 'stroke' || e.k === 'line' || e.k === 'dim')) hasar = elsBox(f); }
@@ -150,10 +152,10 @@ export class UcEditor {
   private kareHemen() { if (this.raf) { cancelAnimationFrame(this.raf); this.raf = 0; } this.kare(); }
   private goster(v: boolean) { this.onde = v; this.kok.classList.toggle('gizle', !v); this.ed.uyku = v; clearTimeout(this.bellekT); if (v) { this.dM = this.dY = this.dC = true; this.ask(); } else { this.iptal(); this.murekkepSil(); this.bellekT = setTimeout(() => this.s.birakHepsi(), 20000); } }
   /** Planın üstünden ayağa kalkar */
-  ac() { const c = this.ed.cam; this.K.goz = false; this.bakis = 'izo'; this.kilit = this.son = this.hover = null; this.secili = null; this.app.sel = new Set(); this.goster(true); this.K.koy(this.K.karsi(ZEMIN, c.x, c.y, c.z)); this.kareHemen(); this.animate(this.sakla && !this.sakla.goz ? this.sakla.d : this.sigar(-Math.PI / 2 + 0.52, 0.72), 620); this.app.changed('ustte'); }
+  ac() { const c = this.ed.cam; this.K.goz = false; this.bakis = 'izo'; this.kilit = this.son = this.hover = null; this.secili = null; this.mer = this.orta(); this.app.sel = new Set(); this.goster(true); this.K.koy(this.K.karsi(ZEMIN, c.x, c.y, c.z)); this.kareHemen(); this.animate(this.sakla && !this.sakla.goz ? this.sakla.d : this.sigar(-Math.PI / 2 + 0.52, 0.72), 620); this.app.changed('ustte'); }
   /** Plana iner */
   kapat(bitti: () => void) { if (!this.onde) { bitti(); return; } this.kilit = null; if (!this.K.goz) this.sakla = { d: this.K.durus, goz: false }; const c = this.ed.cam; this.K.goz = false; this.dM = true; this.animate(this.K.karsi(ZEMIN, c.x, c.y, c.z), 420, { kapan: true, son: () => { this.goster(false); bitti(); } }); }
-  private yeniSayfa() { this.kilit = this.son = this.hover = null; this.secili = null; this.sakla = null; this.mod = null; if (!this.onde) return; this.K.goz = false; this.bakis = 'izo'; this.dM = this.dY = true; this.K.koy(this.sigar(-Math.PI / 2 + 0.52, 0.72)); }
+  private yeniSayfa() { this.kilit = this.son = this.hover = null; this.secili = null; this.sakla = null; this.mod = null; if (!this.onde) return; this.mer = this.orta(); this.K.goz = false; this.bakis = 'izo'; this.dM = this.dY = true; this.K.koy(this.sigar(-Math.PI / 2 + 0.52, 0.72)); }
   /** Kilitli yüzeyin karşısına geçer: orada bütün 2B araçlar çalışır */
   karsidan() {
     const y = this.kilit; if (!y) return; const id = this.yid(y); if (!id) return; this.isle(); this.sakla = { d: this.K.durus, goz: this.K.goz }; const d = this.duz(y); this.K.goz = false; this.tamGecici = true; this.dM = true; this.anim = -1; this.app.kagitAc(id); this.anim = 0; this.ed.uyku = false; const B = cizimYuzu(y.ref) ? null : this.bolum(d); if (B) this.ed.fit(B); const c = this.ed.cam, b = this.K.karsi(d, c.x, c.y, c.z);
@@ -169,7 +171,7 @@ export class UcEditor {
   private onu = (ref: string) => (cizimYuzu(ref) ? 1 : 130);
   bak(b: Bakis) {
     this.isle(); const K = this.K, once = K.goz; this.bakis = b; K.goz = false; this.dM = true; if (b === 'izo') { const y = once || K.pitch > 1.4 ? -Math.PI / 2 + 0.52 : (Math.floor((K.yaw - 0.52) / (Math.PI / 2) + 1.001) * Math.PI) / 2 + 0.52; this.animate(this.sigar(y, 0.72), 420); } else if (b === 'ust') this.animate(this.sigar(-Math.PI / 2, Math.PI / 2), 420);
-    else { K.gozY = this.app.prefs.goz; this.girdi(this.odaIci()); } this.haber();
+    else { this.taban = 0; K.gozY = this.app.prefs.goz; this.girdi(this.odaIci()); } this.haber();
   }
   /** Göz hizası: bakılan odada, en uzağı gören yerde durur; koridordaysa en büyük odaya geçer */
   private odaIci(): Durus {
@@ -230,6 +232,8 @@ export class UcEditor {
   /** Modeli şu an kesenler. Göz hizasında yatay kesit uygulanmaz: odanın duvarı tam boy durur. */
   private kesikler(): Kesit[] { const g = this.gecici; return this.app.acikKesitler.map((k) => (g?.id === k.id ? g : k)).filter((k) => !this.K.goz || Math.abs(k.n[2]) < 0.7); }
   private kesitAcik = (id: string) => this.kesikler().some((k) => k.id === id);
+  /** Kapalı kesitin kâğıdı saklanır; kesiti silinenin çizimi yerinde kalır */
+  private kesitSakli(ref: string) { const id = kesitId(ref); return !!id && !this.kesitAcik(id) && this.app.kesitler.some((k) => k.id === id); }
   private kesikModel(): Model { const m = this.app.model(this.kes), l = this.kesikler(), dl = this.app.prefs.dilim; if (!l.length) return m; const ek = JSON.stringify([dl, l]); if (this.kesM?.m !== m || this.kesM.ek !== ek) this.kesM = { m, ek, s: kesModel(m, l, dl) }; return this.kesM.s; }
   private kesitOl() { this.dM = this.dY = true; const id = this.kilit && kesitId(this.kilit.ref); if (id && !this.kesitAcik(id)) this.kilit = this.son = null; this.haber(); }
   /** Seçili kesit: kalem onun düzlemine çizer */ get kesitSecili(): Kesit | undefined { const id = this.kilit && kesitId(this.kilit.ref); return id ? this.app.kesitler.find((k) => k.id === id) : undefined; }
@@ -240,7 +244,7 @@ export class UcEditor {
   kesitEkle(e: Eksen): string {
     const n0 = eksenYonu(e, anaYon(this.app.model(0))), n = V.ic(n0, this.K.e) < 0 ? cevrik({ n: n0 }).n : n0, b = this.kutu(), G = this.app.prefs.grid || 1, c = e === 'z' ? 120 : Math.round(V.ic([(b[0] + b[2]) / 2, (b[1] + b[3]) / 2, 0], n0) / G) * G; if (e === 'z') return this.kesitKoy({ o: [0, 0, c], n: [0, 0, 1] }); return this.kesitKoy({ o: V.art([0, 0, 0], n0, bosYer(this.app.model(0), n0, c, G)), n });
   }
-  private kesitKoy(k: Pick<Kesit, 'o' | 'n'>) { const id = this.app.kesitYaz({ ...k, ad: kesitHarfi(this.app.kesitler) }); this.app.kesitAc(id, true); this.kesitOl(); return id; }
+  private kesitKoy(k: Pick<Kesit, 'o' | 'n'>) { const id = this.app.kesitYaz({ ...k, ad: kesitHarfi(this.app.kesitler) }); if (!id) return ''; this.app.kesitAc(id, true); this.kesitOl(); return id; }
   /** Tutulan yüzeyden keser */
   buradanKes() { const y = this.kilit; if (!y) return; const d = this.duz(y), n = normal(d); this.kilit = this.son = null; this.kesitKoy({ o: d.o, n: n.map((v) => Math.round(v * 1e5) / 1e5) as XYZ }); }
   /** Pasta dilimi: birbirine dik iki kesit bize bakan köşeyi açar */
@@ -249,8 +253,8 @@ export class UcEditor {
     for (const k of app.acikKesitler) app.kesitAc(k.id, false); say.forEach((k, i) => { if (!k) { this.kesitEkle(i ? 'y' : 'x'); return; } if (V.ic(k.n, e) < 0) app.kesitYaz(cevrik(k)); app.kesitAc(k.id, true); }); app.setPrefs({ dilim: true }); this.kesitOl();
   }
   dilimVer(v: boolean) { this.app.setPrefs({ dilim: v }); this.kesitOl(); }
-  kesitCevir(id: string) { const k = this.app.kesitler.find((q) => q.id === id); if (!k || k.bim) return; const tutulu = !!this.kilit && kesitId(this.kilit.ref) === id, y = cevrik(k); this.app.kesitYaz(y); if (tutulu) this.tut(this.kesitTutulan(y), this.mer); this.kesitOl(); }
-  kesitKaydir(id: string, d: number) { const k = this.app.kesitler.find((q) => q.id === id); if (!k || k.bim) return; this.app.kesitYaz({ ...k, o: V.art(k.o, k.n, d) }); this.mer = V.art(this.mer, k.n, d); this.dM = this.dY = true; this.haber(); }
+  kesitCevir(id: string) { const k = this.app.kesitler.find((q) => q.id === id); if (!k || k.bim) return; const tutulu = !!this.kilit && kesitId(this.kilit.ref) === id, y = cevrik(k); if (!this.app.kesitYaz(y)) return; if (tutulu) this.tut(this.kesitTutulan(y), this.mer); this.kesitOl(); }
+  kesitKaydir(id: string, d: number) { const k = this.app.kesitler.find((q) => q.id === id); if (!k || k.bim) return; if (!this.app.kesitYaz({ ...k, o: V.art(k.o, k.n, d) })) return; this.mer = V.art(this.mer, k.n, d); this.dM = this.dY = true; this.haber(); }
   kesitSil(id: string) { if (this.kilit && kesitId(this.kilit.ref) === id) this.kilit = this.son = null; this.app.kesitSil(id); this.kesitOl(); }
   /** Kesiti ya da cepheyi kâğıt gibi karşıya alır */
   kesitKarsi(id: string) { const k = this.app.kesitler.find((q) => q.id === id); if (k) this.sayfaAc(this.kesitTutulan(k)); }
@@ -275,14 +279,14 @@ export class UcEditor {
   private kilitCerceve() { const y = this.kilit; if (!y || !y.ref.startsWith('s:') || this.anim) return null; const d = otele(y.tab, y.d); return { k: this.cerceve(d, 0).k, renk: this.yonRengi(normal(d), anaYon(this.app.model(0))) }; }
 
   /* ================= X-Y-Z okları ================= */
-  /** Okların çıktığı yer */ private mer: XYZ = [0, 0, 0];
-  yonVer(v: boolean) { this.app.setPrefs({ yon: v }); if (v && !this.kilit) { const b = this.kutu(), w = this.son && uzaya(this.duz(this.son), this.kon); this.mer = w ?? [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2, 0]; } this.haber(); }
+  /** Okların çıktığı yer */ private mer: XYZ = [0, 0, 0]; private orta(): XYZ { const b = this.kutu(); return [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2, 0]; }
+  yonVer(v: boolean) { this.app.setPrefs({ yon: v }); if (v && !this.kilit) this.mer = this.son ? uzaya(this.duz(this.son), this.kon) : this.orta(); this.haber(); }
   private yonu = (e: Eksen) => eksenYonu(e, anaYon(this.app.model(0)));
   /** Kilitli yüzey bu yöne dik mi */
   yonKilitli(): Eksen | null { const y = this.kilit; if (!y) return null; const n = normal(y.tab); return (['x', 'y', 'z'] as Eksen[]).find((e) => Math.abs(V.ic(n, this.yonu(e))) > 0.9995) ?? null; }
   /** Çizim yüzeyi bu yöne dik, okların çıktığı yerden geçer. Aynı yöne yeniden dokununca bırakılır. */
   yonTut(e: Eksen, mer?: XYZ) {
-    const k = this.kilit; if (k && !mer && this.yonKilitli() === e) { this.tut(null); return; } if (!k && !mer && !this.app.prefs.yon) { const h = this.hover; mer = h ? uzaya(this.duz(h.y), h.p) : this.son ? uzaya(this.duz(this.son), this.kon) : undefined; if (!mer) { const b = this.kutu(); mer = [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2, 0]; } }
+    const k = this.kilit; if (k && !mer && this.yonKilitli() === e) { this.tut(null); return; } if (!k && !mer && !this.app.prefs.yon) { const h = this.hover; mer = h ? uzaya(this.duz(h.y), h.p) : this.son ? uzaya(this.duz(this.son), this.kon) : undefined; mer ??= this.orta(); }
     const M = mer ?? this.mer; this.tut(this.yonYuzeyi(e, M), M); this.kon = duzleme(this.duz(this.kilit!), M);
   }
   private yonYuzeyi(e: Eksen, M: XYZ): Tutulan { const n0 = this.yonu(e), n = (e === 'z' ? this.K.e[2] < -0.02 : V.ic(n0, this.K.e) < 0) ? cevrik({ n: n0 }).n : n0, x = this.yonu('x'), k = [0, 0, 0, ...n].map((v) => Math.round(v * 1e5) / 1e5 || 0), d = r1(V.ic(M, n)); return e === 'z' && Math.abs(d) < 0.1 && n[2] > 0 ? this.zemin() : { ref: 's:' + k.join(','), ad: e.toLocaleUpperCase('tr') + ' yönüne dik', tab: duzlemKur(n, [0, 0, 0], [x[0], x[1]]), d }; }
@@ -296,33 +300,36 @@ export class UcEditor {
   }
   /** Kesit harfi ya da yön oku tutuldu mu */
   private tutKol(s: XY, id: number, finger: boolean): boolean {
-    const r = finger ? 26 : 19, y = this.yonKollari()?.map((q) => ({ q, u: dist(q.s, s) })).filter((q) => q.u < r).sort((a, b) => a.u - b.u)[0]; if (y) { const n = this.yonu(y.q.e); this.drag = { t: 'yon', id, e: y.q.e, y: this.kilit, mer: this.mer, s0: this.eksende(s, this.mer, n), from: s, moved: false }; this.dL = true; this.ask(); return true; }
-    const k = this.kesitKollari().map((q) => ({ q, u: dist(q.s, s) })).filter((q) => q.u < r).sort((a, b) => a.u - b.u)[0]; if (!k) return false; this.drag = { t: 'kesit', id, k: k.q.k, s0: this.eksende(s, k.q.p, k.q.k.n), from: s, moved: false }; this.dL = true; this.ask(); return true;
+    const r = finger ? 26 : 19, y = this.yonKollari()?.map((q) => ({ q, u: dist(q.s, s) })).filter((q) => q.u < r).sort((a, b) => a.u - b.u)[0]; if (y) { const n = this.yonu(y.q.e), ks = this.yonKilitli() === y.q.e ? this.kesitSecili : undefined; /* seçili kesitin kendi oku kesiti yürütür */ this.drag = ks ? { t: 'kesit', id, k: ks, p: this.mer, mer: this.mer, s0: this.eksende(s, this.mer, ks.n), from: s, moved: false } : { t: 'yon', id, e: y.q.e, y: this.kilit, mer: this.mer, ilk: [this.kilit, this.son], s0: this.eksende(s, this.mer, n), from: s, moved: false }; this.dL = true; this.ask(); return true; }
+    const k = this.kesitKollari().map((q) => ({ q, u: dist(q.s, s) })).filter((q) => q.u < r).sort((a, b) => a.u - b.u)[0]; if (!k) return false; this.drag = { t: 'kesit', id, k: k.q.k, p: k.q.p, mer: k.q.sec ? this.mer : null, s0: this.eksende(s, k.q.p, k.q.k.n), from: s, moved: false }; this.dL = true; this.ask(); return true;
   }
   private kolCek(g: Extract<Drag, { t: 'kesit' | 'yon' }>, s: XY) {
-    if (!g.moved) { if (dist(s, g.from) < 5) return; if (g.t === 'kesit' && g.k.bim) { this.drag = null; this.app.toast('Bu kesit MYND BIM’de tanımlı; yeri orada değişir.', undefined, { ad: 'Kopyasını al', f: () => { this.kesitKoy(g.k); } }); return; } g.moved = true; if (g.t === 'yon' && this.yonKilitli() !== g.e) { this.kilit = this.yonYuzeyi(g.e, g.mer); g.y = this.kilit; } } const G = this.app.prefs.grid || 1;
-    if (g.t === 'kesit') { const p = this.kesitKolu(g.k), c0 = V.ic(g.k.o, g.k.n), c = Math.round((c0 + this.eksende(s, p, g.k.n) - g.s0) / G) * G; this.gecici = { ...g.k, o: V.art(g.k.o, g.k.n, c - c0) }; this.dM = this.dY = true; }
-    else { const n = this.yonu(g.e), c0 = V.ic(g.mer, n), h = Math.round((c0 + this.eksende(s, g.mer, n) - g.s0) / G) * G - c0, y = g.y ?? this.kilit; this.mer = V.art(g.mer, n, h); if (y) { const k = kesitId(y.ref); if (!k) this.kilit = this.son = { ...y, d: r1(y.d + h * Math.sign(V.ic(normal(y.tab), n))) }; } this.noktalar = null; this.dC = true; }
+    if (!g.moved) { if (dist(s, g.from) < 5) return; if (g.t === 'kesit' && g.k.bim) { this.drag = null; this.app.toast('Bu kesit MYND BIM’de tanımlı; yeri orada değişir.', undefined, { ad: 'Kopyasını al', f: () => { this.kesitKoy({ o: g.k.o, n: g.k.n }); } }); return; } if (g.t === 'kesit' && this.app.kesitKilitli()) { this.drag = null; return; } g.moved = true; if (g.t === 'yon' && this.yonKilitli() !== g.e) { this.kilit = this.yonYuzeyi(g.e, g.mer); g.y = this.kilit; } } const G = this.app.prefs.grid || 1;
+    if (g.t === 'kesit') { const c0 = V.ic(g.k.o, g.k.n), c = Math.round((c0 + this.eksende(s, g.p, g.k.n) - g.s0) / G) * G; this.gecici = { ...g.k, o: V.art(g.k.o, g.k.n, c - c0) }; if (g.mer) this.mer = V.art(g.mer, g.k.n, c - c0); this.dM = this.dY = true; }
+    else { const n = this.yonu(g.e), c0 = V.ic(g.mer, n), h = Math.round((c0 + this.eksende(s, g.mer, n) - g.s0) / G) * G - c0, y = g.y ?? this.kilit; this.mer = V.art(g.mer, n, h); if (y) this.kilit = this.son = { ...y, d: r1(y.d + h * Math.sign(V.ic(normal(y.tab), n))) }; this.noktalar = null; this.dC = true; }
     this.dL = true; this.ask();
   }
-  /** Sürüklemenin başladığı yerdeki kol: sürüklerken yer değiştirmez */
-  private kesitKolu(k: Kesit): XYZ { const g = this.gecici; this.gecici = null; const p = this.kesitKollari().find((q) => q.k.id === k.id)?.p ?? k.o; this.gecici = g; return p; }
+  /** Yarıda kalan sürükleme: kesit, kilit ve oklar eski yerine döner */
+  private kolBirak(g: Drag) { if (g.t === 'kesit') { this.gecici = null; if (g.mer) this.mer = g.mer; this.dM = true; } if (g.t === 'yon') { [this.kilit, this.son] = g.ilk; this.mer = g.mer; this.noktalar = null; this.haber(); } }
 
   /* ================= göz hizası ================= */
-  private basili = new Set<string>(); private kos = false; private yurR = 0;
+  private basili = new Set<string>(); private kos = false; private yurR = 0; /** ayakta durulan döşemenin kotu: bütün yapıda üst katlara da girilir */ private taban = 0;
   private gozDurus(yaw: number, p: XY): Durus { const f = 0.03; return { t: [p[0] - 200 * Math.cos(yaw) * Math.cos(f), p[1] - 200 * Math.sin(yaw) * Math.cos(f), this.K.gozY - 200 * Math.sin(f)], yaw, pitch: f, r: 200, fov: this.app.prefs.icAci * this.rad }; }
   private girdi(d: Durus) { this.bakis = 'goz'; this.animate(d, 620, { son: () => { this.K.goz = true; this.K.yere(); this.dM = true; } }); }
   /** Planda gösterilen yere girer, baktığı yöne bakmayı sürdürür */
-  gir(p: XY) { this.isle(); const y = this.K.yaw; this.K.goz = false; this.K.gozY = this.app.prefs.goz; this.dM = true; this.girdi(this.gozDurus(y, p)); this.haber(); }
+  gir(p: XY, z = 0) { this.isle(); const y = this.K.yaw; this.taban = z; this.K.goz = false; this.K.gozY = z + this.app.prefs.goz; this.dM = true; this.girdi(this.gozDurus(y, p)); this.haber(); }
   /** Tutulan zeminden içeri */
-  icineGir() { const p = this.kon; this.tut(null); this.gir(p); }
+  icineGir() { const p = this.kilit && uzaya(this.duz(this.kilit), this.kon); this.tut(null); if (p) this.gir([p[0], p[1]], this.kot(p[2])); }
+  /** Üstünde durulabilen yüzey: zemin, bütün yapıda her katın döşemesi */
+  basilir(y: Tutulan) { return !y.d && (y.ref === 'zemin' || (binaMi(this.app.base) && y.ref.startsWith('b:') && normal(y.tab)[2] > 0.99)); }
+  private kot = (z: number) => (binaMi(this.app.base) ? Math.round(z) : 0);
   /** Çift dokunuş: zeminde içeri girer, yüzeyin karşısına geçer */
-  private ciftDokun(s: XY): boolean { const y = this.altinda(s, false); if (!y) return false; if (y.y.ref === 'zemin') { if (this.K.goz) return false; const b = boxGrow(this.kutu(), 300); if (!boxHit(b, [...y.p, ...y.p])) return false; this.kilit = null; this.gir(y.p); return true; } this.kon = y.p; this.tut(y.y); this.karsidan(); return true; }
+  private ciftDokun(s: XY): boolean { const y = this.altinda(s, false); if (!y) return false; if (this.basilir(y.y)) { const w = uzaya(y.d, y.p), z = this.kot(w[2]); if (this.K.goz && z === this.taban) return false; const b = boxGrow(this.kutu(), 300); if (!boxHit(b, [w[0], w[1], w[0], w[1]])) return false; this.kilit = null; this.gir([w[0], w[1]], z); return true; } this.kon = y.p; this.tut(y.y); this.karsidan(); return true; }
   /** W-A-S-D ve oklar: göz hizasında yürür. true: tuş burada kullanıldı */
   yuruTus(e: KeyboardEvent): boolean {
-    if (!this.onde || !this.K.goz || this.anim) return false; const k = e.code; if (k === 'PageUp' || k === 'PageDown') { this.gozVer(this.K.gozY + (k === 'PageUp' ? 10 : -10)); return true; } if (!/^(Key[WASD]|Arrow(Up|Down|Left|Right))$/.test(k)) return false; this.kos = e.shiftKey; if (this.basili.has(k)) return true; this.basili.add(k); if (!this.yurR) { this.isle(); let t0 = performance.now(); const f = (t: number) => { this.yurR = 0; const B = this.basili, v = (a: string, b: string) => +(B.has(a) || B.has(b)); if (!B.size || !this.K.goz || !this.onde || this.anim) { this.basili.clear(); return; } const dt = Math.min(0.06, Math.max(0, t - t0) / 1000); t0 = t; const i = v('KeyW', 'ArrowUp') - v('KeyS', 'ArrowDown'), y = v('KeyD', '') - v('KeyA', ''), don = v('ArrowLeft', '') - v('ArrowRight', ''), L = Math.hypot(i, y) || 1, h = (this.kos ? 480 : 210) * dt; if (this.drag?.t !== 'ciz') { if (don) this.K.dondur((-don * 1.5 * dt) / (0.0052 * -0.6), 0, null); this.K.yuru((i / L) * h, (y / L) * h); this.K.yere(); this.oynadi(); } this.yurR = requestAnimationFrame(f); }; this.yurR = requestAnimationFrame(f); } return true;
+    if (!this.onde || !this.K.goz || this.anim) return false; const k = e.code; if (k === 'PageUp' || k === 'PageDown') { this.gozVer(this.K.gozY - this.taban + (k === 'PageUp' ? 10 : -10)); return true; } if (!/^(Key[WASD]|Arrow(Up|Down|Left|Right))$/.test(k)) return false; this.kos = e.shiftKey; if (this.basili.has(k)) return true; this.basili.add(k); if (!this.yurR) { this.isle(); let t0 = performance.now(); const f = (t: number) => { this.yurR = 0; const B = this.basili, v = (a: string, b: string) => +(B.has(a) || B.has(b)); if (!B.size || !this.K.goz || !this.onde || this.anim) { this.basili.clear(); return; } const dt = Math.min(0.06, Math.max(0, t - t0) / 1000); t0 = t; const i = v('KeyW', 'ArrowUp') - v('KeyS', 'ArrowDown'), y = v('KeyD', '') - v('KeyA', ''), don = v('ArrowLeft', '') - v('ArrowRight', ''), L = Math.hypot(i, y) || 1, h = (this.kos ? 480 : 210) * dt; if (this.drag?.t !== 'ciz') { if (don) this.K.dondur((-don * 1.5 * dt) / (0.0052 * -0.6), 0, null); this.K.yuru((i / L) * h, (y / L) * h); this.K.yere(); this.oynadi(); } this.yurR = requestAnimationFrame(f); }; this.yurR = requestAnimationFrame(f); } return true;
   }
-  gozVer(cm: number) { const y = Math.min(1200, Math.max(20, Math.round(cm))); this.K.gozY = y; if (this.K.goz) this.K.yere(); this.app.setPrefs({ goz: y }); this.oynadi(); }
+  gozVer(cm: number) { const y = Math.min(1200, Math.max(20, Math.round(cm))); this.K.gozY = this.taban + y; if (this.K.goz) this.K.yere(); this.app.setPrefs({ goz: y }); this.oynadi(); }
   /** Görüş açısı, derece */
   get aci() { return this.K.goz || this.bakis === 'goz' ? this.app.prefs.icAci : this.app.prefs.aci; }
   aciVer(a: number) { const f = a * this.rad; if (this.K.goz) this.app.setPrefs({ icAci: a }); else { this.app.setPrefs({ aci: a }); this.K.dis = f; } this.K.aciVer(f); this.oynadi(); }
@@ -331,7 +338,7 @@ export class UcEditor {
   bakisKaydet() { const d = this.K.durus, l = this.app.bakislar, no = Math.max(0, ...l.map((b) => +(/^Bakış (\d+)$/.exec(b.ad)?.[1] ?? 0))) + 1; this.app.bakisYaz({ ad: 'Bakış ' + no, at: Date.now(), t: d.t.map((v) => Math.round(v * 10) / 10) as XYZ, yaw: +d.yaw.toFixed(4), pitch: +d.pitch.toFixed(4), r: r1(d.r), fov: +(this.K.fov / this.rad).toFixed(1), ...(this.K.goz ? { goz: 1 as const } : {}), kesit: this.app.acikKesitler.map((k) => k.id), dilim: this.app.prefs.dilim ? 1 : 0, tam: this.app.prefs.tamDuvar ? 1 : 0 }); }
   bakisGit(b: BakisRec) {
     const { app, K } = this; this.isle(); for (const k of app.kesitler) if (app.kesitAcikMi(k.id) !== !!b.kesit?.includes(k.id)) app.kesitAc(k.id, !!b.kesit?.includes(k.id)); app.setPrefs({ dilim: !!b.dilim, tamDuvar: !!b.tam, ...(b.goz ? { icAci: b.fov } : { aci: b.fov }) }); K.goz = false; if (!b.goz) K.dis = b.fov * this.rad; this.bakis = b.goz ? 'goz' : 'izo'; this.kesitOl(); const d: Durus = { t: b.t, yaw: b.yaw, pitch: b.pitch, r: b.r, fov: b.fov * this.rad };
-    this.animate(d, 620, { son: () => { if (!b.goz) return; K.goz = true; K.gozY = K.goz3[2]; app.setPrefs({ goz: Math.round(K.gozY) }); this.dM = true; } });
+    this.animate(d, 620, { son: () => { if (!b.goz) return; K.goz = true; K.gozY = K.goz3[2]; const m = binaMi(app.base) ? app.model(0) : null, h = m && isabet(m, K.goz3, [0, 0, -1]); this.taban = h ? this.kot(K.gozY - h.t) : 0; app.setPrefs({ goz: Math.min(1200, Math.max(20, Math.round(K.gozY - this.taban))) }); this.dM = true; } });
   }
 
   /* ================= giriş ================= */
@@ -392,7 +399,7 @@ export class UcEditor {
   private up(e: PointerEvent, iptal = false) {
     const s = this.pos(e), touch = this.touches.delete(e.pointerId), { app } = this; if (this.touches.size < 2) this.pinch = null;
     if (touch && this.tap && !this.touches.size) { const t = this.tap; this.tap = null; const an = performance.now(); if (!iptal && t.n >= 2 && t.n < 4 && !t.moved && an - t.son < 400 && an - t.t < 800) { this.iptal(); const l = [...t.bas.values()], w = t.n === 2 ? 'undo' : 'redo', ol = app.can(w) && (app[w](), true); this.ed.hareket?.(w, [l.reduce((o, q) => o + q[0], 0) / l.length, l.reduce((o, q) => o + q[1], 0) / l.length], ol); return; } if (t.n >= 2 && this.drag?.t !== 'ciz') { if (this.drag?.id === e.pointerId) this.iptal(); return; } }
-    const g = this.drag; if (!g || g.id !== e.pointerId) return; this.drag = null; this.dL = true; if (iptal && g.t !== 'ciz') { if (g.t === 'sil') this.dY = true; if (g.t === 'kesit') { this.gecici = null; this.dM = true; } if (g.t === 'yon') this.kilit = g.y; this.snapAt = null; this.dC = true; this.ask(); return; }
+    const g = this.drag; if (!g || g.id !== e.pointerId) return; this.drag = null; this.dL = true; if (iptal && g.t !== 'ciz') { if (g.t === 'sil') this.dY = true; this.kolBirak(g); this.snapAt = null; this.dC = true; this.ask(); return; }
     switch (g.t) {
       case 'dondur': case 'kaydir': if (g.tap) this.dokun(s); break;
       case 'ciz': { clearTimeout(g.hold); const id = this.yid(g.y), yz = id ? { yz: id } : {}; this.u.style.visibility = 'hidden'; if (g.duz) { if (dist(...g.duz) > 1) app.add((ortu(g.m) < 1 || ucBilgi(g.m).kuru ? { k: 'stroke', L: app.cizKat, m: g.m, col: g.col, w: g.w, p: packStroke(g.duz.map(([x, y]) => ({ x, y, p: 0.5 }))), ...(ucBilgi(g.m).kuru || ucBilgi(g.m).sulu ? { d: +g.cz.olcek.toPrecision(3), f: g.cz.f } : {}), ...yz } : { k: 'line', L: app.cizKat, col: g.col, w: g.w, p: g.duz, ...yz }) as any); this.asili = true; } else if (g.cz.pts.length && (!iptal || g.cz.pts.length > 12)) this.bitirCizgi(g); else this.murekkepSil(); if (this.asili) { const q = g.duz; this.surdur(g.y, g.d, q ? Array.from({ length: 13 }, (_, i) => [q[0][0] + ((q[1][0] - q[0][0]) * i) / 12, q[0][1] + ((q[1][1] - q[0][1]) * i) / 12] as XY) : g.cz.pts.map((v) => [v.x, v.y] as XY)); } this.snapAt = null; this.katman(null); app.kalemde = false; clearTimeout(this.bos); this.bos = setTimeout(() => this.isle(), 320); if (!this.asili) this.isle(); break; }
@@ -435,7 +442,7 @@ export class UcEditor {
   }
   private silT?: ReturnType<typeof setTimeout>;
   private wheel(e: WheelEvent) { e.preventDefault(); if (this.anim) return; const k = e.deltaMode === 1 ? 30 : 1, s = this.pos(e); if (e.shiftKey && !e.ctrlKey) this.K.kaydir(-(e.deltaY || e.deltaX) * k, 0, null); else this.K.yaklas(Math.exp(-e.deltaY * k * (e.ctrlKey ? 0.01 : 0.0016)), this.tutNokta(s)); this.oynadi(); }
-  private iptal() { const g = this.drag; this.drag = null; this.snapAt = null; if (g?.t === 'ciz') { clearTimeout(g.hold); this.u.style.visibility = 'hidden'; this.katman(null); this.app.kalemde = false; const as = this.asili; if (as) this.isle(); else { this.mDolu = true; this.murekkepSil(); } this.app.setMesgul(false); } if (g?.t === 'sil') this.dY = true; if (g?.t === 'kesit') { this.gecici = null; this.dM = true; } if (g?.t === 'yon') this.kilit = g.y; this.dC = this.dL = true; this.ask(); }
+  private iptal() { const g = this.drag; this.drag = null; this.snapAt = null; if (g?.t === 'ciz') { clearTimeout(g.hold); this.u.style.visibility = 'hidden'; this.katman(null); this.app.kalemde = false; const as = this.asili; if (as) this.isle(); else { this.mDolu = true; this.murekkepSil(); } this.app.setMesgul(false); } if (g?.t === 'sil') this.dY = true; if (g) this.kolBirak(g); this.dC = this.dL = true; this.ask(); }
   private birak() { this.iptal(); clearTimeout(this.bos); this.murekkepSil(); this.touches.clear(); this.pinch = null; this.app.setMesgul(false); }
   /** Esc: adım adım bırakır. false: bırakacak bir şey yok */
   geri(): boolean { if (this.kur) { this.kur = false; this.haber(); return true; } if (this.secili) { this.secili = null; this.haber(); return true; } if (this.kilit) { this.tut(null); return true; } return false; }

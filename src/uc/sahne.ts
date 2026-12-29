@@ -29,7 +29,7 @@ function boyalar(t: Theme): Record<Sinif, Color> {
 
 export class Sahne {
   private gl: WebGLRenderer; private s = new Scene(); private kam = new PerspectiveCamera(); private gunes = new DirectionalLight(0xffffff, 1); private ort = new AmbientLight(0xffffff, 1);
-  private maket = new Group(); private vurguG = new Group(); private figurG = new Group(); private figurB = new Map<string, { l: LineSegmentsGeometry; g: BufferGeometry }>(); private figurM: { l: LineMaterial; g: MeshBasicMaterial; y: MeshBasicMaterial; d: CircleGeometry } | null = null; private yapraklar = new Map<string, YaprakGL>(); private org: XYZ = [0, 0, 0]; private kose = 1000; private D = 1; private t!: Theme;
+  private maket = new Group(); private tavanC: LineSegments2 | null = null; private vurguG = new Group(); private figurG = new Group(); private figurB = new Map<string, { l: LineSegmentsGeometry; g: BufferGeometry }>(); private figurM: { l: LineMaterial; g: MeshBasicMaterial; y: MeshBasicMaterial; d: CircleGeometry } | null = null; private yapraklar = new Map<string, YaprakGL>(); private org: XYZ = [0, 0, 0]; private kose = 1000; private D = 1; private t!: Theme;
   private nokta: Mesh<BufferGeometry, ShaderMaterial>; private enCok: number;
   /** ölçüm */ sayac = { kare: 0, doku: 0, yama: 0, vurgu: 0 };
 
@@ -63,8 +63,8 @@ export class Sahne {
     this.bosalt(this.maket); const b = boyalar(this.t), dolu: { y: Yuz; r: Color }[] = [], cam: { y: Yuz; r: Color }[] = []; for (const y of m.yuz) if (!y.gizli) (y.s === 'cam' ? cam : dolu).push({ y, r: y.renk && /^#[0-9a-f]{6}$/i.test(y.renk) ? kar(this.t.koyu ? '#2A3039' : this.t.bg, y.renk, 0.3) : b[y.s] });
     const g = new Mesh(this.ucgen(dolu), new MeshLambertMaterial({ vertexColors: true, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 2, side: FrontSide, shadowSide: FrontSide })); g.castShadow = g.receiveShadow = true; this.maket.add(g);
     if (cam.length) { const c = new Mesh(this.ucgen(cam), new MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.22, depthWrite: false, side: DoubleSide })); c.renderOrder = 4; this.maket.add(c); }
-    const kalin = (s: Sinif) => s === 'duvar' || s === 'kutle', K1 = m.kenar.filter((k) => kalin(k.s)), K2 = m.kenar.filter((k) => !kalin(k.s)); if (K1.length) this.maket.add(this.cizgi(K1, this.t.ink, 1.5, 4)); if (K2.length) this.maket.add(this.cizgi(K2, this.t.koyu ? this.t.soft : '#6F6F6A', 0.9, 0.8));
-    this.figurler(m.figur);
+    const kalin = (s: Sinif) => s === 'duvar' || s === 'kutle', K1 = m.kenar.filter((k) => kalin(k.s)), K2 = m.kenar.filter((k) => !kalin(k.s) && k.s !== 'tavan'), K3 = m.kenar.filter((k) => k.s === 'tavan'); if (K1.length) this.maket.add(this.cizgi(K1, this.t.ink, 1.5, 4)); if (K2.length) this.maket.add(this.cizgi(K2, this.t.koyu ? this.t.soft : '#6F6F6A', 0.9, 0.8));
+    this.tavanC = K3.length ? this.cizgi(K3, this.t.ink, 1.2, 2) : null; if (this.tavanC) this.maket.add(this.tavanC); this.figurler(m.figur);
     // Güneş güneybatıdan: açılış bakışında ön cephe aydınlık, yan cephe bir ton koyu
     const r = (this.kose = Math.max(200, Math.hypot(B[2] - B[0], B[3] - B[1], h) / 2 + 60)), L = this.gunes; L.position.set(-0.62 * r * 2, -0.42 * r * 2, 0.92 * r * 2); L.target.position.set(0, 0, 0); const k = L.shadow.camera; k.left = k.bottom = -r; k.right = k.top = r; k.near = 1; k.far = r * 4.6; k.updateProjectionMatrix(); L.updateMatrixWorld(); L.target.updateMatrixWorld(); this.gl.shadowMap.needsUpdate = true;
   }
@@ -86,6 +86,8 @@ export class Sahne {
   }
   /** Tepeden bakınca ayakta duran resim çizgiye iner: yerine plandaki izi gösterilir */
   set figurGorunur(v: boolean) { this.figurG.visible = v; }
+  /** Paftanın çatısı ve tavanı yalnız alttan bakınca durur: kuşbakışında içeriyi örtmez */
+  set tavanGorunur(v: boolean) { if (this.tavanC) this.tavanC.visible = v; }
   private figurDon(goz: XYZ) { for (const g of this.figurG.children) { const at = g.userData.at as XYZ | undefined; if (at) g.rotation.z = Math.atan2(goz[1] - at[1], goz[0] - at[0]) + Math.PI / 2; } }
 
   /* ---- yapraklar ---- */

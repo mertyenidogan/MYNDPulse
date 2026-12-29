@@ -11,6 +11,7 @@ import type { Box } from './types';
 import { basamaklar } from './merdiven';
 import { eskizNesne, tohum, type EskizTur, type Iz } from './siluet';
 import { figurBoyu, item } from './tefris';
+import { binaMi, govdeModeli, type Govde } from './govde';
 
 /** o başlangıç, u sağa, v yukarı; u × v yüzün baktığı yöndür */
 export interface Duzlem { o: XYZ; u: XYZ; v: XYZ }
@@ -25,10 +26,10 @@ export interface Yuz {
 }
 export interface Kenar { a: XYZ; b: XYZ; s: Sinif; /** nesnenin anahtarı */ id: string }
 /** Düşey prizma; görünüş çiziminde kullanılır */
-export interface Kati { p: XY[]; z0: number; z1: number; s: Sinif }
+export interface Kati { p: XY[]; z0: number; z1: number; s: Sinif; /** BIM gövdesi var: kesiti ondan alınır */ gv?: 1 }
 /** Bakana dönük duran elle çizilmiş ağaç ya da insan: kökü uzayda, biçimi ekranda */
 export interface Figur { id: string; tur: EskizTur; at: XYZ; w: number; h: number; s: number; /** plandaki izi */ e: Pick<Furn, 'f' | 'at' | 'r' | 'w' | 'd' | 'mx'> }
-export interface Model { yuz: Yuz[]; kenar: Kenar[]; kati: Kati[]; figur: Figur[]; /** kat yüksekliği */ h: number; kutu: Box; bul: Map<string, Yuz> }
+export interface Model { yuz: Yuz[]; kenar: Kenar[]; kati: Kati[]; /** BIM'in kendi gövdeleri */ govde?: Govde[]; figur: Figur[]; /** kat yüksekliği */ h: number; kutu: Box; bul: Map<string, Yuz> }
 
 /* ---- vektör ---- */
 export const V = {
@@ -149,6 +150,10 @@ export function modelKur(base: BaseModel | null, els: El[], ay: ModelAyar): Mode
   for (const o of base?.openings ?? []) { const tur = o.kind === 'window' ? 'pencere' as const : o.kind === 'opening' ? 'bos' as const : 'kapi' as const, z0 = o.sill ?? (tur === 'pencere' ? PENCERE[0] : 0), z1 = o.height ? z0 + o.height : tur === 'pencere' ? PENCERE[1] : tur === 'kapi' ? KAPI : 220; bosluk.push({ id: 'b:' + o.guid, at: o.at, r: o.angle, w: o.width, tur, z0, z1: Math.min(z1, tamH - 5), ...(tur === 'kapi' ? { kanat: { f: o.leaf === 'double' ? 'kapi-cift' : o.leaf === 'sliding' ? 'kapi-surme' : 'kapi', mx: (o.hinge === 'right') !== (o.side !== -1), d: o.depth } } : {}) }); if (tur === 'kapi') bosluk.at(-1)!.r = o.angle + (o.side === -1 ? 0 : 180); }
   for (const e of furn) if (item(e.f)?.bosluk) { const p = e.f === 'pencere'; bosluk.push({ id: 'e:' + e.id, at: e.at, r: e.r, w: e.w, tur: p ? 'pencere' : 'kapi', z0: p ? PENCERE[0] : 0, z1: Math.min(p ? PENCERE[1] : KAPI, tamH - 5), ...(p ? {} : { kanat: { f: e.f, mx: !!e.mx, d: e.d } }) }); }
 
+  /* --- BIM gövdeleri --- */
+  const G = base?.solids?.length ? govdeModeli(base.solids, base.walls, tamH, ay.kes ? H : Infinity, binaMi(base)) : null, GV = new Set((base?.solids ?? []).map((g) => 'b:' + g.guid)), gv = (id: string) => GV.has(id);
+  if (G) { for (const y of G.yuz) yuz.push(y); for (const e of G.kenar) kenar.push(e); for (const k of G.kati) if (k.z0 < H) kati.push(k.z1 > H ? { ...k, z1: H } : k); }
+
   /* --- duvarlar --- */
   const D: Parca[] = [], dvr = (id: string, a: XY, b: XY, t: number) => { if (dist(a, b) > 0.5) D.push({ id, ad: 'Duvar', a, b, t, e0: 0, e1: 0, k0: false, k1: false, bos: [] }); };
   for (const w of base?.walls ?? []) dvr('b:' + w.guid, w.a, w.b, w.t);
@@ -168,33 +173,37 @@ export function modelKur(base: BaseModel | null, els: El[], ay: ModelAyar): Mode
     for (let i = 1; i < kir.length; i++) { const m = (kir[i - 1] + kir[i]) / 2; let z = 0; for (const o of w.bos.filter((o) => m > o.s0 && m < o.s1).sort((a, b) => a.z0 - b.z0)) { if (o.z0 > z + 0.1) dolu.push({ s0: kir[i - 1], s1: kir[i], z0: z, z1: Math.min(H, o.z0) }); z = Math.max(z, o.z1); if (z >= H) break; } if (z < H - 0.1) dolu.push({ s0: kir[i - 1], s1: kir[i], z0: z, z1: H }); }
     for (const [k, q, ters] of [['a', -h, false], ['b', h, true]] as const) {
       // a: a'dan b'ye bakarken sağ yüz, b: sol yüz. İki yüzde de u sağa artar.
-      const o = P(ters ? L : 0, q), d: Duzlem = { o: [o[0], o[1], 0], u: ters ? [-x, -y, 0] : [x, y, 0], v: [0, 0, 1] }, S = (s: number) => (ters ? L - s : s), dik = (s0: number, s1: number, z0: number, z1: number): XY[] => { const [a, b] = ters ? [S(s1), S(s0)] : [s0, s1]; return [[a, z0], [b, z0], [b, z1], [a, z1]]; };
-      ekle(w.id + '|' + k, w.ad, 'duvar', d, dolu.map((r) => dik(r.s0, r.s1, r.z0, r.z1)), { en: L });
-      ekle(w.id + '|' + k, w.ad, 'duvar', d, w.bos.filter((b) => b.b.tur === 'pencere' && b.z0 < H).map((b) => dik(b.s0, b.s1, b.z0, Math.min(H, b.z1))), { gizli: 1 });
+      const o = P(ters ? L : 0, q), d: Duzlem = { o: [o[0], o[1], 0], u: ters ? [-x, -y, 0] : [x, y, 0], v: [0, 0, 1] }, S = (s: number) => (ters ? L - s : s), gd = gv(w.id) ? G!.yuz.find((q) => q.key === w.id + '|' + k)?.d ?? d : d, dik = (s0: number, s1: number, z0: number, z1: number): XY[] => { const [a, b] = ters ? [S(s1), S(s0)] : [s0, s1]; return [[a, z0], [b, z0], [b, z1], [a, z1]]; };
+      if (!gv(w.id)) ekle(w.id + '|' + k, w.ad, 'duvar', d, dolu.map((r) => dik(r.s0, r.s1, r.z0, r.z1)), { en: L });
+      ekle(w.id + '|' + k, w.ad, 'duvar', gd, w.bos.filter((b) => b.b.tur === 'pencere' && b.z0 < H).map((b) => dik(b.s0, b.s1, b.z0, Math.min(H, b.z1))), { gizli: 1 });
     }
+    for (const r of dolu) kati.push({ p: [P(r.s0, -h), P(r.s1, -h), P(r.s1, h), P(r.s0, h)], z0: r.z0, z1: r.z1, s: 'duvar', ...(gv(w.id) ? { gv: 1 as const } : {}) });
+    if (!gv(w.id)) {
     const ust: Duzlem = { o: [w.a[0], w.a[1], H], u: [x, y, 0], v: [-y, x, 0] }; ekle(w.id + '|ust', w.ad, ustS, ust, dolu.filter((r) => r.z1 > H - 0.1).map((r) => [[r.s0, -h], [r.s1, -h], [r.s1, h], [r.s0, h]]));
     if (!w.k0) { const o = P(u0, h); ekle(w.id + '|u0', w.ad, 'duvar', duzlemKur([-x, -y, 0], [o[0], o[1], 0]), [[[0, 0], [w.t, 0], [w.t, H], [0, H]]]); } if (!w.k1) { const o = P(u1, -h); ekle(w.id + '|u1', w.ad, 'duvar', duzlemKur([x, y, 0], [o[0], o[1], 0]), [[[0, 0], [w.t, 0], [w.t, H], [0, H]]]); }
-    for (const r of dolu) kati.push({ p: [P(r.s0, -h), P(r.s1, -h), P(r.s1, h), P(r.s0, h)], z0: r.z0, z1: r.z1, s: 'duvar' });
+    }
     // Boşluğun kasası ve kenarları
     for (const o of w.bos) {
       const z1 = Math.min(H, o.z1), ac = o.z1 >= H, id = `${w.id}|o:${o.b.id}`; if (o.z0 >= H) continue; const A = P(o.s0, h), B = P(o.s1, -h);
+      if (!gv(w.id)) {
       ekle(id + '|sol', w.ad, 'duvar', duzlemKur([x, y, 0], [...P(o.s0, -h), 0] as XYZ), [[[0, o.z0], [w.t, o.z0], [w.t, z1], [0, z1]]]); ekle(id + '|sag', w.ad, 'duvar', duzlemKur([-x, -y, 0], [...P(o.s1, h), 0] as XYZ), [[[0, o.z0], [w.t, o.z0], [w.t, z1], [0, z1]]]);
       const en: XY[] = [[0, -h], [o.s1 - o.s0, -h], [o.s1 - o.s0, h], [0, h]], bo = P(o.s0, 0); if (!ac) { const d = duzlemKur([0, 0, -1], [bo[0], bo[1], z1], [x, y]); ekle(id + '|ust', w.ad, 'duvar', d, [ccw(en.map(([a, b]): XY => [a, -b]))]); } if (o.z0 > 0) ekle(id + '|alt', w.ad, 'duvar', duzlemKur([0, 0, 1], [bo[0], bo[1], o.z0], [x, y]), [en]);
       for (const q of [-h, h]) { const a = P(o.s0, q), b = P(o.s1, q); ciz([...a, o.z0], [...a, z1], 'duvar', w.id); ciz([...b, o.z0], [...b, z1], 'duvar', w.id); if (!ac) ciz([...a, z1], [...b, z1], 'duvar', w.id); ciz([...a, o.z0], [...b, o.z0], 'duvar', w.id); }
       for (const [p, q] of [[P(o.s0, -h), A], [B, P(o.s1, h)]]) { ciz([...p, o.z0], [...q, o.z0], 'duvar', w.id); ciz([...p, z1], [...q, z1], 'duvar', w.id); }
-      if (o.b.tur === 'pencere') { const a = P(o.s0, 0), b = P(o.s1, 0), n = Math.max(1, Math.round((o.s1 - o.s0) / 75)); ekle(id + '|cam', w.ad, 'cam', duzlemKur([y, -x, 0], [a[0], a[1], 0]), [[[0, o.z0], [o.s1 - o.s0, o.z0], [o.s1 - o.s0, z1], [0, z1]]], { bos: 1 }); ciz([...a, o.z0], [...b, o.z0], 'cam', w.id); if (!ac) ciz([...a, z1], [...b, z1], 'cam', w.id); for (let i = 0; i <= n; i++) { const p = P(o.s0 + ((o.s1 - o.s0) * i) / n, 0); ciz([...p, o.z0], [...p, z1], 'cam', w.id); if (i) kati.push({ p: [P(o.s0 + ((o.s1 - o.s0) * (i - 1)) / n, -1.5), P(o.s0 + ((o.s1 - o.s0) * i) / n, -1.5), P(o.s0 + ((o.s1 - o.s0) * i) / n, 1.5), P(o.s0 + ((o.s1 - o.s0) * (i - 1)) / n, 1.5)], z0: o.z0, z1, s: 'cam' }); } }
+      }
+      if (o.b.tur === 'pencere' && !gv(o.b.id)) { const a = P(o.s0, 0), b = P(o.s1, 0), n = Math.max(1, Math.round((o.s1 - o.s0) / 75)); ekle(id + '|cam', w.ad, 'cam', duzlemKur([y, -x, 0], [a[0], a[1], 0]), [[[0, o.z0], [o.s1 - o.s0, o.z0], [o.s1 - o.s0, z1], [0, z1]]], { bos: 1 }); ciz([...a, o.z0], [...b, o.z0], 'cam', w.id); if (!ac) ciz([...a, z1], [...b, z1], 'cam', w.id); for (let i = 0; i <= n; i++) { const p = P(o.s0 + ((o.s1 - o.s0) * i) / n, 0); ciz([...p, o.z0], [...p, z1], 'cam', w.id); if (i) kati.push({ p: [P(o.s0 + ((o.s1 - o.s0) * (i - 1)) / n, -1.5), P(o.s0 + ((o.s1 - o.s0) * i) / n, -1.5), P(o.s0 + ((o.s1 - o.s0) * i) / n, 1.5), P(o.s0 + ((o.s1 - o.s0) * (i - 1)) / n, 1.5)], z0: o.z0, z1, s: 'cam' }); } }
     }
   }
   /* --- kolonlar duvarla kaynaşır --- */
   const kolon = (base?.columns ?? []).filter((k) => k.outline.length > 2).map((k) => ({ id: 'b:' + k.guid, p: ccw(k.outline) })); for (const e of furn) if (e.f === 'kolon' || e.f === 'asansor') kolon.push({ id: 'e:' + e.id, p: ccw(yerine(e, [[-e.w / 2, -e.d / 2], [e.w / 2, -e.d / 2], [e.w / 2, e.d / 2], [-e.w / 2, e.d / 2]])) });
-  for (const k of kolon) prizma(k.id, 'Kolon', k.p, 0, H, 'duvar', { o: k.p[0], yon: [1, 0] }, { kenarsiz: true }); if (ay.kes) for (const q of yuz) if (q.ad === 'Kolon' && q.key.endsWith('|ust')) q.s = 'kesit';
-  birlesikKenar([...cer.map((p, i) => ({ p, w: D[i] })), ...kolon.map((k) => ({ p: k.p, id: k.id }))], H, ciz);
+  for (const k of kolon) if (gv(k.id)) kati.push({ p: k.p, z0: 0, z1: H, s: 'duvar', gv: 1 }); else prizma(k.id, 'Kolon', k.p, 0, H, 'duvar', { o: k.p[0], yon: [1, 0] }, { kenarsiz: true }); if (ay.kes) for (const q of yuz) if (q.ad === 'Kolon' && q.key.endsWith('|ust')) q.s = 'kesit';
+  birlesikKenar([...cer.map((p, i) => ({ p, w: D[i] })), ...kolon.map((k) => ({ p: k.p, id: k.id }))], H, (a, b, s, id) => { if (!gv(id)) ciz(a, b, s, id); });
   /* --- kapı kanatları --- */
-  for (const b of bosluk) if (b.kanat && b.z0 < H) { const { f, mx, d } = b.kanat, w = b.w, z = Math.min(H, b.z1 - 3), y = -d / 2, l = f === 'kapi-cift' ? [[-w / 2, y - w / 2 + 3, -w / 2 + 4, y], [w / 2 - 4, y - w / 2 + 3, w / 2, y]] : f === 'kapi-surme' ? [[-w / 2 + w * 0.45, -2, w / 2, 2]] : [[-w / 2, y - w + 5, -w / 2 + 4, y]]; l.forEach(([x0, y0, x1, y1], i) => prizma(`${b.id}|k${i}`, 'Kapı', yerine({ at: b.at, r: b.r, mx: mx ? 1 : undefined }, [[x0, y0], [x1, y0], [x1, y1], [x0, y1]]), 0, z, 'kapi', { o: b.at, yon: [1, 0] })); }
+  for (const b of bosluk) if (b.kanat && b.z0 < H && !gv(b.id)) { const { f, mx, d } = b.kanat, w = b.w, z = Math.min(H, b.z1 - 3), y = -d / 2, l = f === 'kapi-cift' ? [[-w / 2, y - w / 2 + 3, -w / 2 + 4, y], [w / 2 - 4, y - w / 2 + 3, w / 2, y]] : f === 'kapi-surme' ? [[-w / 2 + w * 0.45, -2, w / 2, 2]] : [[-w / 2, y - w + 5, -w / 2 + 4, y]]; l.forEach(([x0, y0, x1, y1], i) => prizma(`${b.id}|k${i}`, 'Kapı', yerine({ at: b.at, r: b.r, mx: mx ? 1 : undefined }, [[x0, y0], [x1, y0], [x1, y1], [x0, y1]]), 0, z, 'kapi', { o: b.at, yon: [1, 0] })); }
 
   /* --- mekân zemini ve tavanı --- */
   const oda = (base?.rooms ?? []).flatMap((r) => ucgenle(r.outline)), tavan: Duzlem = { o: [0, 0, tamH], u: [1, 0, 0], v: [0, -1, 0] };
-  ekle('zemin', 'Zemin', 'zemin', ZEMIN, [...oda, ...(oda.length ? cer.map(ccw) : [])]); if (!ay.kes) ekle('tavan', 'Tavan', 'tavan', tavan, oda.map((p) => ccw(p.map(([x, y]): XY => [x, -y]))));
+  ekle('zemin', 'Zemin', 'zemin', ZEMIN, [...oda, ...(oda.length ? cer.map(ccw) : []), ...(G?.zemin ?? [])]); if (!ay.kes) ekle('tavan', 'Tavan', 'tavan', tavan, oda.map((p) => ccw(p.map(([x, y]): XY => [x, -y]))));
 
   /* --- merdiven ve tefriş --- */
   const figur: Figur[] = [], esya = [...furn.map((e) => ({ id: 'e:' + e.id, e: e as Pick<Furn, 'f' | 'at' | 'r' | 'w' | 'd' | 'mx' | 'mer' | 'lab'> })), ...(ay.tefris ? (base?.furniture ?? []).map((f) => ({ id: 'b:' + f.guid, e: { f: f.type, at: f.at, r: f.angle, w: f.width, d: f.depth, mx: f.mirrored ? (1 as const) : undefined, mer: undefined, lab: f.name } })) : [])];
@@ -204,9 +213,9 @@ export function modelKur(base: BaseModel | null, els: El[], ay: ModelAyar): Mode
     if (e.f.startsWith('merdiven')) { basamaklar(e, tamH).forEach((b, i) => prizma(`${id}|b${i}`, 'Merdiven', yerine(e, b.p), Math.max(0, b.z - Math.max(18, b.r * 1.35)), b.z, 'merdiven', c)); continue; }
     kutular(e).forEach((k, i) => prizma(`${id}|${i}`, t?.ad ?? e.lab ?? 'Tefriş', yerine(e, k.p), k.z0, k.z1, k.s ?? 'tefris', c, k.bos ? { bos: 1 } : {}));
   }
-  for (const s of base?.stairs ?? []) { const p = s.outline; if (p.length < 3) continue; for (let i = 0; i < p.length; i++) ciz([...p[i], 0], [...p[(i + 1) % p.length], 0], 'merdiven', 'b:' + s.guid); bimMerdiven(s, tamH).forEach((b, i) => prizma(`b:${s.guid}|b${i}`, 'Merdiven', b.p, Math.max(0, b.z - 24), b.z, 'merdiven', { o: p[0], yon: [1, 0] })); }
+  for (const s of base?.stairs ?? []) { const p = s.outline; if (p.length < 3 || gv('b:' + s.guid)) continue; for (let i = 0; i < p.length; i++) ciz([...p[i], 0], [...p[(i + 1) % p.length], 0], 'merdiven', 'b:' + s.guid); bimMerdiven(s, tamH).forEach((b, i) => prizma(`b:${s.guid}|b${i}`, 'Merdiven', b.p, Math.max(0, b.z - 24), b.z, 'merdiven', { o: p[0], yon: [1, 0] })); }
 
-  const bul = new Map<string, Yuz>(); for (const y of yuz) if (!bul.has(y.key)) bul.set(y.key, y); const m: Model = { yuz, kenar, kati, figur, h: tamH, kutu: NOBOX, bul };
+  const bul = new Map<string, Yuz>(); for (const y of yuz) if (!bul.has(y.key)) bul.set(y.key, y); const m: Model = { yuz, kenar, kati, ...(G ? { govde: G.govde } : {}), figur, h: tamH, kutu: G?.kutu ?? NOBOX, bul };
   /* --- kütleler: yüksekliği olan alanlar; duvara çizilmiş alan duvardan dışarı çıkar --- */
   const yz = new Map([...(ay.yuzeyler ?? [])].map((y) => [y.id, y])); for (const e of els) if (e.k === 'area' && e.h && e.p.length > 2) { const y = e.yz ? yz.get(e.yz) : undefined; if (e.yz && !y) continue; kutle(e, y ? yuzeyDuzlemi(m, y) : ZEMIN); }
   function kutle(e: Area, d: Duzlem) {

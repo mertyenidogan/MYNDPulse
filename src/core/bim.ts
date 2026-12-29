@@ -4,15 +4,17 @@
  */
 import { merdivenOzet, merdivenPlan } from './merdiven';
 import { primPath } from './dxf';
-import type { BaseModel, BAxis, BColumn, BFurn, BOpening, BPoly, BRoom, BSection, BStair, BText, BWall, El, Furn, Merdiven, Note, Wall, Area, XY } from './types';
+import type { BaseModel, BAxis, BColumn, BFurn, BOpening, BPoly, BRoom, BSection, BSolid, BStair, BText, BWall, El, Furn, Merdiven, Note, Wall, Area, XY } from './types';
 import { emptyBase } from './types';
 import { area, dist, normDeg, r1, rot, simplify, unpackStroke } from './geom';
 import { uzaya, type YuzeyOzet } from './hacim';
+import { asilKimlik, butunYapi } from './govde';
 import { insanMi } from './siluet';
 import { eslestir, item } from './tefris';
 
 export const BIM_FORMAT = 'mynd-bim-exchange';
 export const DELTA_FORMAT = 'mynd-eskiz-bim-delta';
+const TUR = new Set<string>(['wall', 'column', 'beam', 'slab', 'floor', 'ceiling', 'roof', 'stair', 'railing', 'door', 'window', 'glass', 'other']);
 
 export interface BimImport {
   project: { name: string; code: string; guid?: string };
@@ -52,7 +54,7 @@ export function parseBim(j: unknown): BimImport {
     const a = xy(q.a), b = xy(q.b), y = xy(q.look), L = a && b ? dist(a, b) : 0; if (!a || !b || L * k < 1) { kotu(); return []; } const n: XY = [-(b[1] - a[1]) / L, (b[0] - a[0]) / L], c = y ? n[0] * y[0] + n[1] * y[1] : 1; if (Math.abs(c) < 1e-6) { kotu(); return []; }
     return [{ guid: str(q.guid) || `kesit-${i}`, name: str(q.name, 'Kesit').slice(0, 40), ...(q.kind === 'elevation' ? { kind: 'elevation' as const } : {}), a: S(a), b: S(b), look: n.map((v) => (c > 0 ? v : -v) || 0) as XY, ...(num(q.depth) && q.depth > 0 ? { depth: q.depth * k } : {}) }];
   });
-  let kotuKesit = 0; const ortak = kesitler(o.sections, () => kotuKesit++); if (kotuKesit) warnings.push(`Çizgisi ya da bakış yönü eksik ${kotuKesit} kesit alınmadı.`);
+  let ucgen = 0, kotuKesit = 0; const ortak = kesitler(o.sections, () => kotuKesit++); if (kotuKesit) warnings.push(`Çizgisi ya da bakış yönü eksik ${kotuKesit} kesit alınmadı.`);
   const levels = list(o.levels).map((lv, li) => {
     const m = emptyBase(str(lv.name, `Kat ${li + 1}`), str(src.app, 'MYND BIM'));
     m.src.file = str(src.file) || undefined; m.src.rev = str(src.revision) || undefined; m.src.at = str(src.exportedAt) || undefined;
@@ -107,6 +109,10 @@ export function parseBim(j: unknown): BimImport {
     }
     for (const q of list(lv.texts)) need(xy(q.at), (at) => m.texts.push({ at: S(at), t: str(q.text), h: num(q.height) ? q.height * k : 15, r: num(q.angle) ? q.angle : undefined } satisfies BText));
     const kendi = kesitler(lv.sections, () => atlanan++), hepsi = [...kendi, ...ortak.filter((s) => !kendi.some((q) => q.guid === s.guid))]; if (hepsi.length) m.sections = hepsi;
+    const govde = list(lv.solids).flatMap((q): BSolid[] => {
+      const p = q.positions, t = q.triangles, kind = TUR.has(q.kind as string) ? (q.kind as BSolid['kind']) : 'other'; if (!str(q.guid) || !Array.isArray(p) || !Array.isArray(t) || p.length < 9 || p.length % 3 || t.length < 3 || t.length % 3 || !p.every(num) || !t.every((i) => Number.isInteger(i) && i >= 0 && i < p.length / 3)) { atlanan++; return []; }
+      ucgen += t.length / 3; return [{ guid: str(q.guid), kind, ...(str(q.part) ? { part: str(q.part).replace(/\|/g, '/') } : {}), ...(str(q.name) ? { name: str(q.name) } : {}), p: p.map((v: number) => Math.round(v * k * 100) / 100), t }];
+    }); if (govde.length) m.solids = govde;
     const images = list(lv.underlays).flatMap((q) => {
       const at = xy(q.at);
       return at && num(q.width) && num(q.height) && typeof q.data === 'string' && /^data:image\/(png|jpeg|webp);base64,/.test(q.data)
@@ -116,6 +122,8 @@ export function parseBim(j: unknown): BimImport {
     return { model: m, images };
   });
   if (!levels.length) throw new Error('Aktarımda kat yok (levels boş).');
+  if (ucgen > 400_000) warnings.push(`Yapı çok ayrıntılı (${Math.round(ucgen / 1000)} bin üçgen); 3B tablette ağırlaşabilir.`);
+  const bina = butunYapi(levels.map((l) => l.model)); if (bina) { if (ortak.length) bina.sections = ortak; levels.push({ model: bina, images: [] }); }
   return { project: { name: str(pr.name, 'Adsız proje'), code: str(pr.code), guid: str(pr.guid) || undefined }, levels, warnings };
 }
 
@@ -174,6 +182,6 @@ export function bimDelta(base: BaseModel | null, els: El[], meta: DeltaMeta, yuz
     notes: els.filter((e): e is Note => e.k === 'note').map((n) => ({ id: n.id, at: p(n.at), text: n.t })),
     // Eskizin kendisi: BIM bunları yüzün üstünde gösterir, revizyonu isteyen çizgiyi nesnesine bağlar
     sketches: [...(els.some((e) => e.k === 'stroke' || e.k === 'line' || e.k === 'dim') ? [{ surface: 'plan', items: cizimler(els.filter((e) => e.k !== 'area' && e.k !== 'note'), null) }] : []),
-      ...yuz.map((y) => ({ surface: y.id, name: y.ad, ...(y.guid ? { guid: y.guid } : {}), ...(y.nesne ? { element: y.nesne } : {}), face: y.yuz, ...(y.kopuk ? { lost: true } : {}), offset: y.kay, ...(y.mekan ? { room: y.mekan } : {}), origin: y.d.o.map(r1), u: y.d.u.map((v) => Math.round(v * 1e6) / 1e6), v: y.d.v.map((v) => Math.round(v * 1e6) / 1e6), items: cizimler(y.els, (q) => uzaya(y.d, q)) }))],
+      ...yuz.map((y) => ({ surface: y.id, name: y.ad, ...(y.guid ? asilKimlik(y.guid) : {}), ...(y.nesne ? { element: y.nesne } : {}), face: y.yuz, ...(y.kopuk ? { lost: true } : {}), offset: y.kay, ...(y.mekan ? { room: y.mekan } : {}), origin: y.d.o.map(r1), u: y.d.u.map((v) => Math.round(v * 1e6) / 1e6), v: y.d.v.map((v) => Math.round(v * 1e6) / 1e6), items: cizimler(y.els, (q) => uzaya(y.d, q)) }))],
   };
 }

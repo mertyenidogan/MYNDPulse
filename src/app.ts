@@ -14,9 +14,10 @@ import { isLegacy, legacyFromHtml, parseLegacy, type NewEl } from './core/legacy
 import { applyAi, odaBul, type AiProposal } from './core/ai';
 import { baseBox, snapPoints, SnapIndex, wallAxes, wallFaces, type Seg } from './core/base';
 import { boxOf, boxOk, boxUnion, boxGrow, r1 } from './core/geom';
-import { bugunkuYuz, gorunusCiz, modelKur, otele, yuzeyBul, yuzeyDuzlemi, yuzeyOzetleri, type Duzlem, type Model } from './core/hacim';
-import { cizimYuzu, kesitliModel, kesitRef, type Cephe, type Kesit } from './core/kesit';
+import { bugunkuYuz, gorunusCiz, modelKur, normal, otele, yuzeyBul, yuzeyDuzlemi, yuzeyOzetleri, type Duzlem, type Model } from './core/hacim';
+import { cizimYuzu, kesitliModel, kesitRef, SABIT_KESIT, type Cephe, type Kesit } from './core/kesit';
 import { gorunusTam } from './core/gorunus';
+import { binaMi } from './core/govde';
 import { elsBox, type Kagit } from './canvas/render';
 import type { Basinc } from './canvas/murekkep';
 import type { Sync, SyncState } from './sync/engine';
@@ -48,7 +49,9 @@ const imgLoad = async (b: BlobRow) => { const u = URL.createObjectURL(new Blob([
 export const dataUrlBytes = (d: string): { type: string; data: ArrayBuffer } => { const [h, b] = d.split(','), s = atob(b), u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); return { type: /data:([^;]+)/.exec(h)?.[1] ?? 'image/png', data: u.buffer }; };
 
 /** Kesit ve görünüşleri de taşıyan 3B model */
-export type KesitliModel = Model & { kesit: Kesit[]; cephe: Cephe[] };
+/** Geri alma adımı: önce ve sonra */
+type Adim = [Rec[], Rec[]];
+export type KesitliModel = Model & { kesit: Kesit[]; cephe: Cephe[]; hazir: Kesit[] };
 const OZET = /"hash":"([0-9a-f]{40})"/g;
 export class App {
   repo!: Repo; sync: Sync | null = null; syncState: SyncState = { hal: 'kapali', bekleyen: 0 };
@@ -61,7 +64,7 @@ export class App {
   ghost: { ad: string; els: El[] } | null = null;
   toasts: Toast[] = []; ver = 0;
   private subs = new Set<() => void>(); private canvasSubs = new Set<(k: 'icerik' | 'sayfa' | 'ustte', hasar?: Box) => void>();
-  private hist = new Map<string, { undo: Rec[][][]; redo: Rec[][][] }>(); private images = new Map<string, CanvasImageSource | null | 'bekle'>();
+  private hist = new Map<string, { undo: Adim[]; redo: Adim[] }>(); private images = new Map<string, CanvasImageSource | null | 'bekle'>();
   private geo: { faces: Seg[]; axes: { a: XY; b: XY; t: number }[]; snap: SnapIndex } | null = null; private geoKey: unknown[] = [];
   private yak: { faces: Seg[]; axes: { a: XY; b: XY; t: number }[]; snap: SnapIndex } | null = null; private yakKey: unknown[] = [];
   private revEls = new Map<string, RevIc>(); private aday = new Map<string, Yuzey>(); private modN = 0; private kutY = ''; private modeller = new Map<number, { k: unknown[]; m: Model; ek: string; b: unknown; s: KesitliModel }>(); private gor: { k: unknown[]; m: BaseModel } | null = null; private sho: { k: unknown[]; e: El[] } | null = null;
@@ -100,7 +103,7 @@ export class App {
   }
   private onChange(doc: string, recs: Rec[], origin: string) {
     if (doc === 'ws') {
-      this.harfler = null;
+      this.harfler = null; this.wsN++;
       const p = this.prefs.route; if (origin !== 'local' && recs.some((r) => r.k === 'kesit' && (r as KesitRec).sheet === p.sheet)) this.changed('icerik'); if (origin !== 'local' && recs.some((r) => r.id === p.prop || r.id === p.sheet || r.id === p.project || r.k === 'base' || (r as any).sheet === p.sheet)) void this.go(p.project, p.sheet, p.prop, true);
     } else if (this.prop && doc === docOf(this.prop.id)) { if (this.hafif && recs.length === 1 && isEl(recs[0])) this.ekle(recs[0] as unknown as El); else this.refresh(); }
     this.changed();
@@ -173,6 +176,7 @@ export class App {
     const yz = this.kagit && old.sheet === S?.id && Q ? this.repo.get(docOf(Q.id))?.get(this.kagit) : undefined, dustu = !!this.kagit && !(yz && !yz.x) && !this.aday.has(this.kagit); if (dustu) this.kagit = null;
     this.refresh(); await this.loadBase(n); if (n !== this.goN) return;
     if ((!same && !keepView) || dustu) this.changed('sayfa'); else if (old.sheet !== S?.id) this.changed('sayfa'); else this.changed('icerik');
+    if (old.sheet !== S?.id && !this.uc && binaMi(this.base)) this.uzay(true); /* bütün yapının planı yoktur, 3B açılır */
   }
   private baseHash = '';
   private async loadBase(n: number) {
@@ -292,11 +296,12 @@ export class App {
   /** Planın 3B karşılığı. kes: duvarların kesildiği yükseklik, 0 tam boy */
   model(kes = 0): KesitliModel {
     const { baseGor, baseVis: v } = this.prefs, b = baseGor ? this.base : null, k = [b, this.modN, this.viewRev, this.katH, v.duvar, v.tefris, v.mekan], e = this.modeller.get(kes), l = this.kesitKayit, ek = l.map((q) => q.id + q.c.join()).join('|'), ayni = !!e && k.every((x, i) => x === e.k[i]); if (e && ayni && e.ek === ek && e.b === this.base) return e.s;
-    const m = ayni ? e!.m : modelKur(b && { ...b, ...(v.duvar ? {} : { walls: [], columns: [], openings: [], stairs: [] }) }, this.gorunen().filter((x) => !x.yz || x.k === 'area'), { h: this.katH, kes, tefris: v.tefris, yuzeyler: this.yuzler.values() }), s = kesitliModel(m, this.base, l); this.modeller.set(kes, { k, m, ek, b: this.base, s }); return s;
+    const m = ayni ? e!.m : modelKur(b && { ...b, ...(v.duvar ? {} : { walls: [], columns: [], openings: [], stairs: [], solids: undefined }) }, this.gorunen().filter((x) => !x.yz || x.k === 'area'), { h: this.katH, kes, tefris: v.tefris, yuzeyler: this.yuzler.values() }), s = kesitliModel(m, this.base, l); this.modeller.set(kes, { k, m, ek, b: this.base, s }); return s;
   }
 
   /* ---- kesitler ve görünüşler ---- */
-  private get kesitKayit() { const s = this.prefs.route.sheet; return live<KesitRec>(this.ws, 'kesit').filter((k) => k.sheet === s).sort((a, b) => a.ad.localeCompare(b.ad, 'tr') || (a.id < b.id ? -1 : 1)); }
+  private wsN = 0; private kesK: { k: unknown[]; l: KesitRec[] } | null = null;
+  private get kesitKayit() { const s = this.prefs.route.sheet, k = [this.repo.get('ws'), this.wsN, s]; if (!this.kesK || k.some((v, i) => v !== this.kesK!.k[i])) this.kesK = { k, l: live<KesitRec>(this.ws, 'kesit').filter((r) => r.sheet === s).sort((a, b) => a.ad.localeCompare(b.ad, 'tr') || (a.id < b.id ? -1 : 1)) }; return this.kesK.l; }
   /** Paftanın bütün kesitleri: BIM'de tanımlılar, hazır iki kesit ve çizilenler */
   get kesitler(): Kesit[] { return this.model(0).kesit; }
   get cepheler(): Cephe[] { return this.model(0).cephe; }
@@ -306,13 +311,18 @@ export class App {
   get kesitIzleri(): BSection[] { if (!this.prefs.kesitAcik.length) return []; const B = this.planKutu(); return this.kesitKayit.filter((k) => Math.abs(k.n[2]) < 0.7 && this.kesitAcikMi(k.id.split(':').at(-1)!)).map((k) => { const u: XY = [-k.n[1], k.n[0]], s = [[B[0], B[1]], [B[2], B[1]], [B[2], B[3]], [B[0], B[3]]].map((p) => p[0] * u[0] + p[1] * u[1]), c = k.o[0] * k.n[0] + k.o[1] * k.n[1], P = (t: number): XY => [k.n[0] * c + u[0] * t, k.n[1] * c + u[1] * t]; return { guid: k.id, name: k.ad, a: P(Math.min(...s) + 20), b: P(Math.max(...s) - 20), look: [-k.n[0], -k.n[1]] }; }); }
   /** Hazır kesitlerin adı her paftada aynıdır: açık olanlar pafta ile birlikte tutulur */
   private kesAnah = (id: string) => (this.prefs.route.sheet ?? '') + ':' + id;
-  kesitAc(id: string, v = !this.kesitAcikMi(id)) { const k = this.kesAnah(id), l = this.prefs.kesitAcik.filter((x) => x !== k); this.setPrefs({ kesitAcik: v ? [...l, k].slice(-60) : l }, 'icerik'); }
+  kesitAc(id: string, v = !this.kesitAcikMi(id)) { /* açılan hazır kesitin yeri yazılır: planda çizgisi görünür, plan değişince kaymaz */ if (v && !this.viewRev && SABIT_KESIT.includes(id) && !this.kesitKayit.some((r) => r.id === this.kesAnah(id))) { const h = this.kesitler.find((q) => q.id === id); if (h) this.kesitYaz(h, false); } const k = this.kesAnah(id), l = this.prefs.kesitAcik.filter((x) => x !== k); this.setPrefs({ kesitAcik: v ? [...l, k].slice(-60) : l }, 'icerik'); }
   kesitAcikMi(id: string) { return this.prefs.kesitAcik.includes(this.kesAnah(id)); }
   /** Kesiti yazar; hazır kesit yerinden oynatılınca kaydı olur */
-  kesitYaz(k: Omit<Kesit, 'id'> & { id?: string }): string { const s = this.prefs.route.sheet; if (!s) return ''; const id = k.id ?? rid(), R = (p: XYZ): XYZ => p.map((q) => Math.round(q * 1e5) / 1e5 || 0) as XYZ; this.put([{ id: ['boy', 'en'].includes(id) ? s + ':' + id : id, k: 'kesit', sheet: s, ad: k.ad, o: R(k.o), n: R(k.n), ...(k.der ? { der: k.der } : {}) }]); this.changed('icerik'); return id; }
-  kesitSil(id: string) { const r = this.kesitKayit.find((k) => k.id === id || k.id.endsWith(':' + id)); if (!r) return; this.kesitAc(id, false); this.put([{ ...r, x: 1 }]); this.changed('icerik'); if (r.id === id) this.toast(`Kesit ${r.ad} silindi.`, undefined, { ad: 'Geri al', f: () => { this.restore(r.id); this.changed('icerik'); } }); }
-  /** Hazır kesit yerinden oynatılmış mı */
-  kesitOynak(id: string) { return this.kesitKayit.some((k) => k.id.endsWith(':' + id)); }
+  kesitYaz(k: Omit<Kesit, 'id'> & { id?: string }, geriAl = true): string { const s = this.prefs.route.sheet; if (!s || this.kesitKilitli()) return ''; const id = k.id ?? rid(), R = (p: XYZ): XYZ => p.map((q) => Math.round(q * 1e5) / 1e5 || 0) as XYZ; this.kesitIsle({ id: SABIT_KESIT.includes(id) ? s + ':' + id : id, k: 'kesit', sheet: s, ad: k.ad, o: R(k.o), n: R(k.n), ...(k.der ? { der: k.der } : {}) }, geriAl); return id; }
+  /** Eski revizyona bakarken kesit oynamaz */
+  kesitKilitli() { if (!this.viewRev) return false; this.toast('Eski revizyona bakıyorsun; kesitler burada değişmez.'); return true; }
+  /** Kesitin yeri de geri alınır: önerinin adımlarıyla aynı sırada durur */
+  private kesitIsle(r: Omit<KesitRec, 'c'>, geriAl = true): Adim { const eski = this.repo.get('ws')!.get(r.id) ?? ({ id: r.id, k: r.k, x: 1 } as Rec), adim: Adim = [[eski], this.put([r])], d = this.prop && docOf(this.prop.id); if (geriAl && d) { const h = this.hist.get(d) ?? { undo: [], redo: [] }; this.hist.set(d, h); h.undo.push(adim); if (h.undo.length > 200) h.undo.shift(); h.redo = []; } this.changed('icerik'); return adim; }
+  kesitSil(id: string) { const r = this.kesitKayit.find((k) => k.id === id || k.id.endsWith(':' + id)); if (!r || this.kesitKilitli()) return; const h = this.model(0).hazir.find((k) => k.id === id); if (h && this.kesitAcikMi(id)) { this.kesitYaz(h); return; }
+    this.kesitAc(id, false); const { c: _c, ...o } = r, adim = this.kesitIsle({ ...o, x: 1 }); if (r.id === id) this.toast(`Kesit ${r.ad} silindi.`, undefined, { ad: 'Geri al', f: () => { if (this.prop && this.hist.get(docOf(this.prop.id))?.undo.at(-1) === adim) this.undo(); else { this.restore(r.id); this.kesitAc(id, true); this.changed('icerik'); } } }); }
+  /** Hazır kesit bugünkü hazır yerinde değil mi */
+  kesitOynak(id: string) { const r = this.kesitKayit.find((k) => k.id.endsWith(':' + id)), h = r && this.model(0).hazir.find((k) => k.id === id); return !!r && !!h && (r.n.some((v, i) => Math.abs(v - h.n[i]) > 1e-3) || Math.abs(r.n.reduce((t, v, i) => t + v * (r.o[i] - h.o[i]), 0)) > 0.5); }
   /** Kayıtlı bakışlar */
   get bakislar(): BakisRec[] { const s = this.prefs.route.sheet; return live<BakisRec>(this.ws, 'bakis').filter((k) => k.sheet === s).sort((a, b) => a.at - b.at || (a.id < b.id ? -1 : 1)); }
   bakisYaz(b: Omit<BakisRec, 'c' | 'k' | 'sheet' | 'id'> & { id?: string }): string { const s = this.prefs.route.sheet; if (!s) return ''; const id = b.id ?? rid(); this.put([{ ...b, id, k: 'bakis', sheet: s }]); this.changed(); return id; }
@@ -334,7 +344,7 @@ export class App {
     const m = this.model(0), yuz = m.bul.has(y.ref) && !cizimYuzu(y.ref), D = yuzeyDuzlemi(m, y);
     // Kesit, dış görünüş ve havada duran düzlem: arkasında görünen her şey, gizli çizgiler ayıklanmış
     if (!yuz) { const k = m.kesit.find((q) => kesitRef(q) === y.ref), g = gorunusTam(m, D, { der: k?.der, kes: !y.ref.startsWith('g:') || !!y.d }); return { ...emptyBase(y.ad, 'MYND Eskiz'), gor: g, lines: [...g.parca.filter((q) => q.t === 'kesit').map((q) => ({ l: q.t, p: q.p.flat(), closed: 1 as const })), ...[...g.kalin, ...g.cizgi, ...g.ince].map((q) => ({ l: 'yuz', p: q.flat() }))] }; }
-    const g = gorunusCiz(m, D, 130, Math.max(0, y.d ?? 0)); /* kaydırılmış yüzeyde asıl duvar arkada görünür */ if (yuz && y.d) g.cizgi.push(...gorunusCiz(m, otele(D, -y.d), 0, 0).cizgi); const b: BaseModel = { ...emptyBase(y.ad, 'MYND Eskiz'), gor: g, lines: [...g.parca.map((q) => ({ l: q.t, p: q.p.flat(), closed: 1 as const })), ...g.cizgi.map((q) => ({ l: 'yuz', p: q.flat() }))] }; return b;
+    const g: NonNullable<BaseModel['gor']> = m.govde?.length && Math.abs(normal(D)[2]) < 0.7 ? gorunusTam(m, otele(D, 130), { der: 170 + Math.max(0, y.d ?? 0) }) : gorunusCiz(m, D, 130, Math.max(0, y.d ?? 0)); /* kaydırılmış yüzeyde asıl duvar arkada görünür */ if (yuz && y.d) g.cizgi.push(...gorunusCiz(m, otele(D, -y.d), 0, 0).cizgi); const b: BaseModel = { ...emptyBase(y.ad, 'MYND Eskiz'), gor: g, lines: [...g.parca.map((q) => ({ l: q.t, p: q.p.flat(), closed: 1 as const })), ...[...(g.kalin ?? []), ...g.cizgi].map((q) => ({ l: 'yuz', p: q.flat() }))] }; return b;
   }
   /** Yüzeylere çizilenler; hepsi: gizli katmanlar da. Yüzler, ekranda gizli duvar ve tefrişle birlikte aranır. */
   yuzeyOzeti(hepsi = false) { const l = (hepsi ? this.gecerli : this.gorunen()).filter((e) => e.yz), { baseGor: g, baseVis: v } = this.prefs; return l.length ? yuzeyOzetleri(g && v.duvar && v.tefris && this.gruplar.every((x) => x.vis && x.yaprak.every((q) => q.acik || x.tek)) ? this.model(0) : kesitliModel(modelKur(this.base, this.gecerli.filter((x) => !x.yz || x.k === 'area'), { h: this.katH, kes: 0, tefris: true, yuzeyler: this.yuzler.values() }), this.base, this.kesitKayit), this.yuzler.values(), l, (p) => odaBul(this.base, p)) : []; }
@@ -368,7 +378,7 @@ export class App {
   }
   add(e: NewEl): string { if (this.kagit && (e.k === 'wall' || (e.k === 'furn' && !this.siluetMi(e.f)))) { this.planaCagir(); return ''; } const id = rid(); this.commit([{ z: this.zTop(), ...(this.kagit ? { yz: this.kagit } : {}), ...(e as object), L: this.yazKat(e.L as string), id } as any]); return id; }
   /** Merdivenin çıkacağı yükseklik: BIM'den gelen kat yüksekliği, yoksa son kullanılan */
-  get katH() { const h = this.base?.level.height; return h && h > 150 && h < 1500 ? r1(h) : this.prefs.merH; }
+  get katH() { const h = this.base?.level.height; return h && h > 150 && (h < 1500 || binaMi(this.base)) ? r1(h) : this.prefs.merH; }
   /** Kütüphaneden plana gelecek nesne */
   tefrisYeni(t: Item, at: XY, r: number): Furn { const f: Furn = { id: '', k: 'furn', c: [0, ''], L: 'tefris', z: 0, f: t.id, at, r, w: t.w, d: t.d }; return merdivenMi(t.id) ? merdivenYeni(f, t.id, this.katH) : f; }
   /** Tefrişi yerinde başka boya ya da türe çevirir; tek geri alma adımı */
@@ -378,14 +388,16 @@ export class App {
   }
   del(ids: Iterable<string>) { const m = new Map(this.hepsi.map((e) => [e.id, e])); const r = [...ids].map((i) => m.get(i)).filter((e): e is El => !!e && this.editable(e)); this.commit(r.map((e) => ({ id: e.id, k: e.k, x: 1 }) as any)); this.sel = new Set(); this.changed('ustte'); }
   private step(from: 'undo' | 'redo', to: 'undo' | 'redo') {
-    const p = this.prop; if (!p || this.viewRev) return; const d = docOf(p.id), h = this.hist.get(d), s = h?.[from].pop(); if (!h || !s) return; const m = this.repo.get(d)!, [before, after] = s;
+    const p = this.prop; if (!p || this.viewRev) return; const d = docOf(p.id), h = this.hist.get(d), s = h?.[from].pop(); if (!h || !s) return; const [before, after] = s, kes = after[0]?.k === 'kesit', yer = kes ? 'ws' : d, m = this.repo.get(yer)!;
     // Bu sırada başka cihaz aynı nesneyi değiştirdiyse onun değişikliği korunur
     const ok = after.map((a, i) => [a, before[i]] as const).filter(([a]) => { const c = m.get(a.id)?.c; return !!c && cmpClock(c, a.c) === 0; });
-    if (ok.length) { const out = this.repo.commit(d, ok.map(([, b]) => { const { c: _c, ...r } = b; return r; })); h[to].push([ok.map(([a]) => a), out]);
+    if (ok.length) { const out = this.repo.commit(yer, ok.map(([, b]) => { const { c: _c, ...r } = b; return r; })); h[to].push([ok.map(([a]) => a), out]);
       // Geri yazılan kayıt yeni saat alır; aynı nesnenin öteki adımları bu saati tanımalı, yoksa zincir kopar
       const eski = new Map(ok.flatMap(([, b], i) => (b.c ? [[b.id, [b.c, out[i]]] as const] : []))); for (const l of [h.undo, h.redo]) for (const adim of l) adim[1] = adim[1].map((a) => { const y = eski.get(a.id); return y && a.c && cmpClock(a.c, y[0]) === 0 ? y[1] : a; }); }
     if (after.some((a) => isEl(a as PropRec) && !ok.some(([q]) => q.id === a.id))) this.toast('Başka cihazda değişen nesneler geri alınmadı.');
     else if (!this.uc && ok.some(([a]) => isEl(a as PropRec))) { const y = new Set(ok.filter(([a]) => isEl(a as PropRec)).map(([a, b]) => ((b.x ? a : b) as El).yz ?? null)); if (!y.has(this.kagit)) { const q = [...y][0]; this.toast(`${q ? (this.yuzey(q)?.ad ?? 'Yüzey') + ' üstündeki' : 'Plandaki'} son işlem ${from === 'undo' ? 'geri alındı' : 'yinelendi'}.`); } }
+    // Geri gelen kesit açık gelir
+    if (kes) { for (const [a, b] of ok) if (a.x && !b.x) this.kesitAc(a.id.split(':').at(-1)!, true); this.changed('icerik'); }
     // Duran nesne seçili kalır: ölçü ayarlarken geri alınca panel kapanmaz
     if (this.sel.size) { const duran = new Set(this.els.map((e) => e.id)); this.sel = new Set([...this.sel].filter((i) => duran.has(i))); this.changed('ustte'); }
   }
@@ -441,14 +453,14 @@ export class App {
   }
   async importBim(j: unknown) {
     const b = parseBim(j); let pr = this.allProjects().find((p) => b.project.code && p.code.toLocaleLowerCase('tr') === b.project.code.toLocaleLowerCase('tr')) ?? this.allProjects().find((p) => !b.project.code && p.name === b.project.name); const pid = pr?.id ?? this.addProject(b.project.name, b.project.code, null);
-    let first = '', yeni = 0, gun = 0;
+    let first = '', yeni = 0, gun = 0, bina = 0; const elde = new Set<string>(), acik = this.project?.id === pid ? this.sheet?.id : undefined, onceki = this.prop?.id;
     for (const { model, images } of b.levels) {
       for (const im of images) { const d = dataUrlBytes(im.data); model.images.push({ hash: await this.repo.putBlob(d.data, d.type), x: im.x, y: im.y, w: im.w, h: im.h }); }
       const label = [model.src.rev, model.src.file].filter(Boolean).join(' · ') || 'BIM aktarımı'; const old = this.sheets(pid).find((s) => (model.level.guid && s.level === model.level.guid) || (!model.level.guid && s.name === model.level.name));
-      if (old) { if (await this.putBase(old.id, model, label, 'bim')) gun++; first ||= old.id; }
-      else { const s = this.addSheet(pid, model.level.name, model.level.guid ? { level: model.level.guid } : {}); await this.putBase(s, model, label, 'bim'); await this.addProp(s, { title: 'BIM yerleşimi', els: furnFromBase(model) as NewEl[], ac: false }); yeni++; first ||= s; }
+      if (old) { if (await this.putBase(old.id, model, label, 'bim')) gun++; first ||= old.id; elde.add(old.id); }
+      else { const s = this.addSheet(pid, model.level.name, model.level.guid ? { level: model.level.guid } : {}); await this.putBase(s, model, label, 'bim'); await this.addProp(s, { title: binaMi(model) ? 'Eskiz' : 'BIM yerleşimi', els: furnFromBase(model) as NewEl[], ac: false }); if (binaMi(model)) { bina++; first = s; } else yeni++; first ||= s; }
     }
-    await this.go(pid, first); this.changed('sayfa'); this.toast([yeni && `${yeni} yeni kat açıldı`, gun && `${gun} katın altlığı yenilendi, öneriler korundu`, !yeni && !gun && 'Bu aktarım zaten yüklüydü'].filter(Boolean).join('; ') + '.' + (b.warnings.length ? ' ' + b.warnings.join(' ') : ''), 'tamam');
+    /* yenilenen katta çalışılıyorsa yerinde kalınır */ if (acik && elde.has(acik)) await this.go(pid, acik, onceki, true); else await this.go(pid, first); this.changed('sayfa'); this.toast([yeni && `${yeni} yeni kat açıldı`, bina && 'Bütün yapı paftası eklendi', gun && `${gun} katın altlığı yenilendi, öneriler korundu`, !yeni && !gun && 'Bu aktarım zaten yüklüydü'].filter(Boolean).join('; ') + '.' + (b.warnings.length ? ' ' + b.warnings.join(' ') : ''), 'tamam');
   }
   async importLegacy(j: any) {
     const l = parseLegacy(j); let pid = this.allProjects().find((p) => l.code && p.code === l.code)?.id; pid ??= this.addProject(l.name, l.code, null); let first = '', n = 0;

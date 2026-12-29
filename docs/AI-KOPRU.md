@@ -42,6 +42,7 @@ Android’de MYND Eskiz ana ekrana kuruluysa yanıtı seçip **Paylaş → Eskiz
 
 - Köprü yalnızca kendi bilgisayarından (`127.0.0.1`) ve bağlantı koduyla ulaşılır. Kodu değiştirmek için: `node kopru.mjs --yeni`
 - Köprü şifre, oturum dosyası ya da anahtar okumaz. Bilgisayarda API anahtarı tanımlıysa aboneliğin yerine o harcanmasın diye araçlara geçirmez.
+- Köprü ayrıca MYND BIM ile alışveriş için `F:\outputs\eskiz` altındaki `gelen` klasörünü okur, `donen` klasörüne yazar. Bu ikisinin dışına çıkmaz, dosya silmez, gelen dosyayı çalıştırmaz. [Ayrıntı](BIM-AKTARIM.md#mynd-bimdeki-iki-komut)
 - Araçlar geçici bir klasörde açılır. Claude Code’a yalnızca dosya okuma açıktır; Codex salt okunur çalışır.
 - Eskizin görseli ve metni, sorduğun servise gider. Tabletten sorulduğunda ayrıca kendi Drive klasöründen geçer.
 
