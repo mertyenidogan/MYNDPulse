@@ -5,6 +5,7 @@ import { boxGrow } from '../core/geom';
 import { drawBase, drawEl, drawEls, elBox, elsBox, KAGIT, type Draw } from '../canvas/render';
 import { baseBox } from '../core/base';
 import { GORUNUS_SINIR } from '../core/ai';
+import { AYD_SINIR } from '../core/aydinger';
 import { boxOk, boxUnion } from '../core/geom';
 import wordmark from '../assets/mynd.svg?raw';
 
@@ -27,13 +28,14 @@ export async function png(app: App, uzun = 2400, uc: HTMLCanvasElement | null = 
   if (uc) return toBlob(uc, 'image/png');   await bekle(app); const b = ciktiKutusu(app), k = uzun / Math.max(b[2] - b[0], b[3] - b[1]), c = canvas((b[2] - b[0]) * k, (b[3] - b[1]) * k), x = c.getContext('2d')!; x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); planCiz(app, x, b, k); return toBlob(c, 'image/png');
 }
 /** AI'a giden görsel: plan, üstüne çizilmiş yüzeylerin görünüşleri ve açıksa 3B görünüm tek resimde */
-export async function aiGorsel(app: App, uc: HTMLCanvasElement | null = null): Promise<Blob> {
-  await bekle(app); const yz = app.yuzeyOzeti().slice(0, GORUNUS_SINIR), W = 1800, A = 24, B = 40, alt = app.prefs.baseGor ? app.base : null, b = ciktiKutusu(app, true), k = Math.min(W / (b[2] - b[0]), (yz.length || uc ? 1150 : 1800) / (b[3] - b[1])), tek = !yz.length && !uc;
-  const S = (W - A) / 2, l: { ad: string; w: number; h: number; ciz: (x: CanvasRenderingContext2D, ox: number, oy: number) => void }[] = []; if (uc) { const h = Math.min((S * uc.height) / uc.width, 900), w = (h * uc.width) / uc.height; l.push({ ad: '3B GÖRÜNÜM', w, h, ciz: (x, ox, oy) => x.drawImage(uc, ox, oy, w, h) }); }
+export async function aiGorsel(app: App, uc: HTMLCanvasElement | null = null, aydResim?: (id: string) => Promise<HTMLCanvasElement | null>): Promise<Blob> {
+  await bekle(app); const oz = app.yuzeyOzeti(), yz = oz.filter((y) => !y.kam).slice(0, GORUNUS_SINIR), ay = await Promise.all(oz.filter((y) => y.kam).slice(0, AYD_SINIR).map(async (y) => ({ y, c: (await aydResim?.(y.id)) ?? null }))); if (uc?.dataset.ayd && ay.some((q) => q.c && q.y.id === uc!.dataset.ayd)) uc = null; const W = 1800, A = 24, B = 40, alt = app.prefs.baseGor ? app.base : null, b = ciktiKutusu(app, true), k = Math.min(W / (b[2] - b[0]), (yz.length || ay.length || uc ? 1150 : 1800) / (b[3] - b[1])), tek = !yz.length && !ay.length && !uc;
+  const S = (W - A) / 2, l: { ad: string; w: number; h: number; /** satırı tek başına kaplar */ tam?: boolean; ciz: (x: CanvasRenderingContext2D, ox: number, oy: number) => void }[] = []; if (uc) { const h = Math.min((S * uc.height) / uc.width, 900), w = (h * uc.width) / uc.height; l.push({ ad: '3B GÖRÜNÜM', w, h, ciz: (x, ox, oy) => x.drawImage(uc, ox, oy, w, h) }); }
+  for (const { y, c } of ay) { const e = elsBox(y.els), en = c ? c.width / c.height : (e[2] - e[0] + 40) / (e[3] - e[1] + 40), /* bir iki aydınger tam genişlikte: çizim okunur kalsın */ tam = ay.length < 3, h = Math.min((tam ? W : S) / en, tam ? 1000 : 760), w = h * en, z = w / (e[2] - e[0] + 40); l.push({ ad: `[${y.no}] Aydınger: ${y.ad}`, w, h, tam, ciz: (x, ox, oy) => (c ? x.drawImage(c, ox, oy, w, h) : planCiz(app, x, [e[0] - 20, e[1] - 20, e[2] + 20, e[3] + 20], z, ox, oy, y.els, null)) }); }
   for (const y of yz) { const e = elsBox(y.els), dik = Math.abs(y.d.v[2]) > 0.9, q: Box = [e[0] - 110, dik ? Math.min(-20, e[1] - 20) : e[1] - 80, e[2] + 110, dik ? Math.max(app.katH + 15, e[3] + 20) : e[3] + 80], z = Math.min(S / (q[2] - q[0]), 620 / (q[3] - q[1])); l.push({ ad: `[${y.no}] ${y.ad}${y.mekan ? ', ' + y.mekan : ''}${y.kay ? `, ${y.kay} cm önünde` : ''}`, w: (q[2] - q[0]) * z, h: (q[3] - q[1]) * z, ciz: (x, ox, oy) => planCiz(app, x, q, z, ox, oy, y.els, app.gorunusu(app.yuzey(y.id)!)) }); }
-  const yer: [number, number][] = []; let y = tek ? 0 : B + (b[3] - b[1]) * k + A; for (let i = 0; i < l.length; i += 2) { yer.push([0, y], [S + A, y]); y += B + Math.max(l[i].h, l[i + 1]?.h ?? 0) + A; }
+  const yer: [number, number][] = []; let y = tek ? 0 : B + (b[3] - b[1]) * k + A; for (let i = 0; i < l.length; ) { const iki = !l[i].tam && !!l[i + 1] && !l[i + 1].tam; yer.push([0, y]); if (iki) yer.push([S + A, y]); y += B + Math.max(l[i].h, iki ? l[i + 1].h : 0) + A; i += iki ? 2 : 1; }
   const c = canvas(tek ? (b[2] - b[0]) * k : W, tek ? (b[3] - b[1]) * k : y), x = c.getContext('2d')!; x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); const ad = (t: string, ox: number, oy: number, w: number) => { x.fillStyle = '#111'; x.font = "600 20px 'Archivo Variable', sans-serif"; x.textBaseline = 'middle'; x.fillText(t, ox + 10, oy + B / 2, w - 20); };
-  planCiz(app, x, b, k, 0, tek ? 0 : B, app.plan(), alt); if (!tek) ad('PLAN', 0, 0, W); l.forEach((q, i) => { const [ox, oy] = yer[i]; ad(q.ad, ox, oy, S); q.ciz(x, ox, oy + B); x.strokeStyle = '#C9CDD3'; x.lineWidth = 1.5; x.strokeRect(ox + 0.75, oy + B, q.w - 1.5, q.h); }); return toBlob(c, 'image/png');
+  planCiz(app, x, b, k, 0, tek ? 0 : B, app.plan(), alt); if (!tek) ad('PLAN', 0, 0, W); l.forEach((q, i) => { const [ox, oy] = yer[i]; ad(q.ad, ox, oy, q.tam ? W : S); q.ciz(x, ox, oy + B); x.strokeStyle = '#C9CDD3'; x.lineWidth = 1.5; x.strokeRect(ox + 0.75, oy + B, q.w - 1.5, q.h); }); return toBlob(c, 'image/png');
 }
 let logo: Promise<HTMLImageElement> | null = null;
 const logoImg = () => (logo ??= (async () => { const i = new Image(); i.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(wordmark.replace(/currentColor/g, '#111')); await i.decode(); return i; })());

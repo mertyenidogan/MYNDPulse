@@ -37,9 +37,12 @@ export function Ana({ bag }: { bag: Baglanti }) {
   }, []);
   // 3B görünüm ilk istendiğinde yüklenir, sonra hazır bekler
   const [uc, setUc] = useState<UcEditor | null>(null), ucR = useRef<UcEditor | null>(null);
+  const ucAl = useCallback(async () => { const { UcEditor } = await import('../uc/uc'); const u = (ucR.current ??= new UcEditor(host.current!, app, edR.current!)); (window as any).__mynd.uc = u; return u; }, []);
+  /** Kayıtlı bakışın aydıngerli resmi; plan açıkken de alınır */
+  const aydResim = useCallback(async (id: string) => { try { return (await ucAl()).aydResim(id); } catch (e) { console.warn(e); return null; } }, []);
   useEffect(() => {
     if (!ed) return; let on = true; if (!a.uc) { ucR.current?.kapat(() => {}); return; }
-    void (async () => { try { const { UcEditor } = await import('../uc/uc'); if (!on) return; const u = (ucR.current ??= new UcEditor(host.current!, app, ed)); (window as any).__mynd.uc = u; setUc(u); u.ac(); if (!app.prefs.ucSoy) { app.setPrefs({ ucSoy: true }); app.toast('Kalem neye değerse ona çizer. Bir yüzeye dokununca kilitlenir, karşısına geçebilirsin.'); } } catch (e) { console.error(e); if (on) { app.uzay(false); app.toast('3B görünüm bu cihazda açılamadı.', 'hata'); } } })(); return () => { on = false; };
+    void (async () => { try { const u = await ucAl(); if (!on) return; setUc(u); u.ac(); if (!app.prefs.ucSoy) { app.setPrefs({ ucSoy: true }); app.toast('Kalem neye değerse ona çizer. Bir yüzeye dokununca kilitlenir, karşısına geçebilirsin.'); } } catch (e) { console.error(e); if (on) { app.uzay(false); app.toast('3B görünüm bu cihazda açılamadı.', 'hata'); } } })(); return () => { on = false; };
   }, [a.uc, ed]);
   useEffect(() => () => { ucR.current?.destroy(); ucR.current = null; }, []);
   useEffect(() => { if (!a.project) setPr(true); }, [a.project?.id]);
@@ -59,7 +62,7 @@ export function Ana({ bag }: { bag: Baglanti }) {
     const F: Record<string, () => void> = { F3: () => app.setPrefs({ snap: !app.prefs.snap }), F4: () => app.setPrefs(app.prefs.snap ? { snapBase: !app.prefs.snapBase } : { snap: true, snapBase: true }), F7: () => app.setPrefs({ showGrid: !app.prefs.showGrid }, 'icerik'), F8: () => app.setPrefs({ dik: !app.prefs.dik }), F9: () => { son.current = app.prefs.grid || son.current; app.setPrefs({ grid: app.prefs.grid ? 0 : son.current }, 'icerik'); } };
     const k = (e: KeyboardEvent) => {
       if (yaziyor(e.target) || document.querySelector('dialog[open], .projeler')) return; const z = e.ctrlKey || e.metaKey, t = e.key.toLocaleLowerCase('tr');
-      const u = app.uc && !app.kagit ? ucR.current : null; if (u && !z && !e.altKey && u.yuruTus(e)) { e.preventDefault(); return; } if (u && !z && !e.altKey) { const d = app.prefs.grid || 1, f = ({ Escape: () => u.geri(), Delete: () => !!u.secili && (u.silSecili(), true), Backspace: () => !!u.secili && (u.silSecili(), true), Enter: () => !!u.kilit && (u.karsidan(), true), '0': () => (u.sigdir(), true), '+': () => (u.yakinlas(1.25), true), '-': () => (u.yakinlas(0.8), true), '.': () => !!u.kilit && (u.kaydirYuzey(d), true), ',': () => !!u.kilit && (u.kaydirYuzey(-d), true), ...(e.repeat ? {} : { x: () => (u.yonTut('x'), true), y: () => (u.yonTut('y'), true), z: () => (u.yonTut('z'), true) }) } as Record<string, () => boolean>)[e.key.length === 1 ? t : e.key]; if (f?.()) { e.preventDefault(); return; } }
+      const u = app.uc && !app.kagit ? ucR.current : null; if (u && !z && !e.altKey && u.yuruTus(e)) { e.preventDefault(); return; } if (u && !z && !e.altKey) { const d = app.prefs.grid || 1, f = ({ Escape: () => u.geri(), Delete: () => !!u.secili && (u.silSecili(), true), Backspace: () => !!u.secili && (u.silSecili(), true), Enter: () => !!u.kilit && (u.karsidan(), true), '0': () => (u.sigdir(), true), '+': () => (u.yakinlas(1.25), true), '-': () => (u.yakinlas(0.8), true), '.': () => !!u.kilit && (u.kaydirYuzey(d), true), ',': () => !!u.kilit && (u.kaydirYuzey(-d), true), ...(e.repeat ? {} : { g: () => (u.aydBasla(), true), x: () => (u.yonTut('x'), true), y: () => (u.yonTut('y'), true), z: () => (u.yonTut('z'), true) }) } as Record<string, () => boolean>)[e.key.length === 1 ? t : e.key]; if (f?.()) { e.preventDefault(); return; } }
       // 3B öndeyken planın görünmeyen seçimi üstünde iş yapılmaz
       if (app.uc && !app.kagit && (z ? t === 'a' || t === 'd' : ['Delete', 'Backspace', 'r', '.', ','].includes(e.key) || e.key.startsWith('Arrow'))) { if (z) e.preventDefault(); return; }
       if (F[e.key] && !e.repeat && !z && !e.altKey) { e.preventDefault(); F[e.key](); ed?.redrawLive(); } else if (!z && !e.altKey && ed?.yaz(e.key)) e.preventDefault();
@@ -74,7 +77,7 @@ export function Ana({ bag }: { bag: Baglanti }) {
     }; addEventListener('keydown', k); return () => removeEventListener('keydown', k);
   }, [ed]);
   useLayoutEffect(() => { document.documentElement.dataset.theme = a.prefs.paper === 'siyah' ? 'dark' : 'light'; }, [a.prefs.paper]);
-  const ui = useMemo<Ui>(() => ({ ed, uc, bag, panel, ac, pencere, pen, dosyaSec, dar, yay, yayAc, tefKat, tefKatSec }), [ed, uc, panel, pencere, dar, dosyaSec, yay, tefKat]);
+  const ui = useMemo<Ui>(() => ({ ed, uc, bag, panel, ac, pencere, pen, dosyaSec, dar, yay, yayAc, tefKat, tefKatSec, aydResim }), [ed, uc, panel, pencere, dar, dosyaSec, yay, tefKat]);
   const P = a.kagit && panel === 'merdiven' ? null : panel === 'tefris' ? <TefrisPanel /> : panel === 'katman' ? <KatmanPanel /> : panel === 'oneri' ? <OneriPanel /> : panel === 'revizyon' ? <RevizyonPanel key={a.prop?.id} /> : panel === 'merdiven' ? <MerdivenPanel /> : null;
   // Daire tuvale dokununca kapanır; 3B tuvali de tuvaldir
   useEffect(() => { if (!yay) return; const f = (e: Event) => { if ((e.target as Element).closest?.('.tuval')) yayAc(null); }; addEventListener('pointerdown', f, true); return () => removeEventListener('pointerdown', f, true); }, [yay]);
@@ -118,7 +121,7 @@ function Olcek({ ed }: { ed: Editor }) {
 /** Ortadaki durum şeridi: revizyon, bindirme, yerleştirme */
 function Bilgi() {
   const a = useApp(), t = a.place ? item(a.place) : null;
-  const ui = useUi(); if (a.kagit) return <div class="bilgi yuzen gorunus"><b>{a.yuzey(a.kagit)?.ad ?? 'Yüzey'}</b>{!!a.yuzey(a.kagit)?.d && <span>{a.yuzey(a.kagit)!.d} cm önünde</span>}<button onClick={() => ui.uc?.don()}>3B’ye dön</button><button onClick={() => a.uzay(false)}>Plan</button></div>; if (a.uc && (ui.uc?.kilit || ui.uc?.secili || ui.uc?.kur)) return null;
+  const ui = useUi(); if (a.kagit) return <div class="bilgi yuzen gorunus"><b>{a.yuzey(a.kagit)?.ad ?? 'Yüzey'}</b>{!!a.yuzey(a.kagit)?.d && <span>{a.yuzey(a.kagit)!.d} cm önünde</span>}<button onClick={() => ui.uc?.don()}>3B’ye dön</button><button onClick={() => a.uzay(false)}>Plan</button></div>; if (a.uc && (ui.uc?.ayd || ui.uc?.kilit || ui.uc?.secili || ui.uc?.kur)) return null;
   if (a.viewRev) return <div class="bilgi rev yuzen"><b>{a.meta().revision}</b><span>Salt okunur</span><button onClick={() => void a.duplicate(a.meta().revision + ' üzerinden')}>Öneri olarak aç</button><button onClick={() => void a.openRev(null)}>Canlıya dön</button></div>;
   if (t) return <div class="bilgi yuzen"><b>{t.ad}</b><span>Yerine dokun{t.duvar ? '; duvara kendi yaslanır' : t.bosluk ? '; duvarın içine oturur' : ''}</span><button onClick={() => a.tool('sec')}>Vazgeç</button></div>;
   if (a.ghost && !a.uc) return <div class="bilgi yuzen"><b>{a.ghost.ad}</b><span>Mavi ve soluk</span><button onClick={() => void a.compare(null)}>Kaldır</button></div>;
@@ -128,6 +131,7 @@ function Bilgi() {
 /** 3B'de tutulan yüzey ya da seçilen kütle */
 function YuzeyCubuk() {
   const a = useApp(), { uc, dar } = useUi(); if (!uc || !a.uc || a.kagit) return null; const Y = (ad: string, kisa: string, on: () => void) => <button aria-label={ad} onClick={on}>{dar ? kisa : ad}</button>; const y = uc.kilit, d = a.prefs.grid || 1, e = uc.secili ? a.hepsi.find((x): x is Area => x.id === uc.secili && x.k === 'area') : undefined;
+  if (uc.ayd) { const o = a.prefs.aydOrtu; return <div class="bilgi yuzen yuzey ayd" role="toolbar" aria-label="Aydınger"><Ikon ad="aydinger" b={18} /><b>{a.bakislar.find((b) => b.id === uc.ayd!.bakis)?.ad ?? uc.ayd.y.ad}</b><button aria-label="Kâğıdın altı: soluk, boş, açık" onClick={() => { titre(4); uc.aydAlt(); }}>{o >= 1 ? 'Altı boş' : o > 0 ? 'Altı soluk' : 'Altı açık'}</button><IB ikon="sigdir" b={17} ad="Kâğıdı yerine oturt (0)" on={() => uc.sigdir()} /><IB ikon="x" b={17} ad="Aydıngeri kaldır (Esc)" on={() => uc.aydKapat()} /></div>; }
   if (uc.kur) return <div class="bilgi yuzen"><b>Yeni düzlem</b><span>Yüzeyde bir çizgi çek; üstüne dik düzlem kalkar</span><button onClick={() => uc.kurBasla()}>Vazgeç</button></div>;
   if (e) return <div class="bilgi yuzen yuzey"><b>{e.name || (e.h ? 'Kütle' : 'Alan')}</b><span class="ks-b"><IB ikon="eksi" b={16} ad="Alçalt" on={() => uc.boyVer(e, (e.h ?? 0) - d)} /><em>{e.h ?? 0} cm</em><IB ikon="arti" b={16} ad="Yükselt" on={() => uc.boyVer(e, (e.h ?? 0) + d)} /></span><IB ikon="sil" cls="kir" b={18} ad="Sil" on={() => uc.silSecili()} /></div>;
   if (!y) return null; const k = uc.kesitSecili;

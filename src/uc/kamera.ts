@@ -10,18 +10,19 @@ const ACI = (38 * Math.PI) / 180, /** oda içinde geniş açı */ IC = (60 * Mat
 
 export class Kamera implements Durus {
   /** bakılan nokta */ t: XYZ = [0, 0, 0]; /** gözün hedefe göre yönü */ yaw = -Math.PI / 3; pitch = 0.65; /** gözün hedefe uzaklığı */ r = 1500;
-  w = 1; h = 1; /** düşey görüş açısı */ fov = ACI; /** göz hizası: dönünce göz yerinde kalır, yakınlaşma yürümedir */ goz = false; /** bundan yakını çizilmez */ kes = 0; /** göz yüksekliği, cm */ gozY = GOZ; /** dış bakışın görüş açısı */ dis = ACI;
+  w = 1; h = 1; /** düşey görüş açısı */ fov = ACI; /** göz hizası: dönünce göz yerinde kalır, yakınlaşma yürümedir */ goz = false; /** bundan yakını çizilmez */ kes = 0; /** göz yüksekliği, cm */ gozY = GOZ; /** dış bakışın görüş açısı */ dis = ACI; /** aydınger serilince kamera yerinden oynamaz: kâğıt, altındaki görünümle birlikte büyür ve kayar */ mk = 1; by: XY = [0, 0];
   /** hedeften göze */ get e(): XYZ { const c = Math.cos(this.pitch); return [c * Math.cos(this.yaw), c * Math.sin(this.yaw), Math.sin(this.pitch)]; }
   get goz3(): XYZ { return V.art(this.t, this.e, this.r); }
   get sag(): XYZ { return [-Math.sin(this.yaw), Math.cos(this.yaw), 0]; }
   get ust(): XYZ { return V.dis(this.e, this.sag); }
-  /** odak, piksel */ get F() { return this.h / 2 / Math.tan(this.fov / 2); }
+  /** odak, piksel */ get F() { return (this.mk * this.h) / 2 / Math.tan(this.fov / 2); }
+  /** bakış ekseninin ekrandaki yeri */ get mx() { return this.w / 2 + this.by[0]; } get my() { return this.h / 2 + this.by[1]; }
   get durus(): Durus { return { t: this.t, yaw: this.yaw, pitch: this.pitch, r: this.r, fov: this.fov }; }
   koy(d: Durus) { this.fov = d.fov ?? this.dis; this.t = [...d.t]; this.yaw = d.yaw; this.pitch = d.pitch; this.r = d.r; }
 
-  isin(s: XY): { o: XYZ; y: XYZ } { const F = this.F, x = (s[0] - this.w / 2) / F, y = (this.h / 2 - s[1]) / F; return { o: this.goz3, y: V.bir(V.art(V.art(V.art([0, 0, 0], this.e, -1), this.sag, x), this.ust, y)) }; }
+  isin(s: XY): { o: XYZ; y: XYZ } { const F = this.F, x = (s[0] - this.mx) / F, y = (this.my - s[1]) / F; return { o: this.goz3, y: V.bir(V.art(V.art(V.art([0, 0, 0], this.e, -1), this.sag, x), this.ust, y)) }; }
   /** Noktanın ekrandaki yeri; gözün arkasındaysa null */
-  ekran(p: XYZ): XY | null { const q = V.cik(p, this.goz3), z = -V.ic(q, this.e); if (z < 1) return null; const F = this.F; return [this.w / 2 + (F * V.ic(q, this.sag)) / z, this.h / 2 - (F * V.ic(q, this.ust)) / z]; }
+  ekran(p: XYZ): XY | null { const q = V.cik(p, this.goz3), z = -V.ic(q, this.e); if (z < 1) return null; const F = this.F; return [this.mx + (F * V.ic(q, this.sag)) / z, this.my - (F * V.ic(q, this.ust)) / z]; }
   derinlik(p: XYZ) { return -V.ic(V.cik(p, this.goz3), this.e); }
   /**
    * Düzlemdeki noktanın çevresinde cm → piksel dönüşümü, tuvale verilecek biçimde [a b c d e f].
@@ -29,10 +30,14 @@ export class Kamera implements Durus {
    */
   yama(d: Duzlem, p: XY): [number, number, number, number, number, number] | null {
     const q = V.cik(uzaya(d, p), this.goz3), z = -V.ic(q, this.e); if (z < 1) return null; const F = this.F, x = V.ic(q, this.sag), y = V.ic(q, this.ust), T = (k: XYZ): XY => { const kz = -V.ic(k, this.e); return [(F * (V.ic(k, this.sag) * z - x * kz)) / (z * z), (-F * (V.ic(k, this.ust) * z - y * kz)) / (z * z)]; };
-    const u = T(d.u), v = T(d.v), sx = this.w / 2 + (F * x) / z, sy = this.h / 2 - (F * y) / z; return [u[0], u[1], v[0], v[1], sx - u[0] * p[0] - v[0] * p[1], sy - u[1] * p[0] - v[1] * p[1]];
+    const u = T(d.u), v = T(d.v), sx = this.mx + (F * x) / z, sy = this.my - (F * y) / z; return [u[0], u[1], v[0], v[1], sx - u[0] * p[0] - v[0] * p[1], sy - u[1] * p[0] - v[1] * p[1]];
   }
   /** Noktanın derinliğinde bir cm kaç piksel */
   olcek(p: XYZ) { return this.F / Math.max(1, this.derinlik(p)); }
+
+  /** Aydıngeri s çevresinde k kat büyütür, dx dy kadar kaydırır; kâğıt ekrandan kaçmaz */
+  kagit(k: number, s: XY, dx = 0, dy = 0) { const m = kis(this.mk * k, 0.4, 16), q = m / this.mk, x = s[0] - this.w / 2, y = s[1] - this.h / 2, X = (this.w * (1 + m)) / 2 - 90, Y = (this.h * (1 + m)) / 2 - 90; this.by = [kis(x - (x - this.by[0]) * q + dx, -X, X), kis(y - (y - this.by[1]) * q + dy, -Y, Y)]; this.mk = m; }
+  kagitDuz() { this.mk = 1; this.by = [0, 0]; }
 
   /** p çevresinde döner; göz hizasında baş çevrilir */
   dondur(dx: number, dy: number, p: XYZ | null) {

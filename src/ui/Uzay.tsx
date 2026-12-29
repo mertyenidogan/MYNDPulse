@@ -1,8 +1,10 @@
 /** 3B'nin iki kartı: kesit ve görünüşler, kamera ve kayıtlı bakışlar. Buzlu cam; tuvale dokununca kapanır. */
 import { useState } from 'preact/hooks';
+import type { BakisSatir } from '../core/aydinger';
 import type { BakisRec } from '../core/types';
 import { EKSEN_RENK, kesitOlcu, type Eksen } from '../core/kesit';
 import type { UcEditor } from '../uc/uc';
+import { Ikon } from './ikon';
 import { Anahtar, IB, Sor, titre, useApp } from './parca';
 
 const Dugme = ({ ad, on, cls = '', renk, children }: { ad: string; on: () => void; cls?: string; renk?: string; children: any }) => <button type="button" class={'uz-d ' + cls} aria-label={ad} title={ad} style={renk ? { '--r': renk } : undefined} onClick={() => { titre(); on(); }}>{children}</button>;
@@ -20,10 +22,10 @@ export function KesitKart({ uc }: { uc: UcEditor }) {
 /** Kaydırıcının yolu: dar açılar daha geniş yer tutar */
 const KIN = 1.6, yol = (a: number) => Math.max(0, (a - 4) / 96) ** (1 / KIN), acisi = (y: number) => Math.round((4 + 96 * Math.pow(y, KIN)) * 10) / 10;
 export function AciKart({ uc }: { uc: UcEditor }) {
-  const a = useApp(), [ad, setAd] = useState<BakisRec | null>(null), goz = uc.bakis === 'goz', aci = uc.aci, mm = Math.round(12 / Math.tan((aci * Math.PI) / 360));
+  const a = useApp(), liste = a.bakisListe, [ad, setAd] = useState<BakisRec | null>(null), goz = uc.bakis === 'goz', aci = uc.aci, mm = Math.round(12 / Math.tan((aci * Math.PI) / 360));
   return <div class="uz-ic"><label class="uz-k"><span>Görüş açısı<em>{!goz && aci <= 5 ? 'Paralel' : `${Math.round(aci)}°  ${mm} mm`}</em></span><input type="range" min="0" max="1" step="0.005" aria-label="Görüş açısı" value={yol(aci)} onInput={(e) => { const v = acisi(+e.currentTarget.value); uc.aciVer(goz ? Math.max(20, v) : v); }} /></label>
     {goz && <label class="uz-k"><span>Göz yüksekliği<em>{a.prefs.goz} cm</em></span><input type="range" min="40" max="400" step="5" aria-label="Göz yüksekliği" value={a.prefs.goz} onInput={(e) => uc.gozVer(+e.currentTarget.value)} /></label>}
-    <div class="uz-bas"><h4>Bakışlar</h4><Dugme ad="Şu anki bakışı kaydet" on={() => uc.bakisKaydet()}>Kaydet</Dugme></div>
-    {a.bakislar.length ? <ul class="uz-l">{a.bakislar.map((b) => <li key={b.id}><button type="button" class="uz-ad" onClick={() => { titre(); uc.bakisGit(b); }}><b>{b.ad}</b><small>{b.goz ? 'göz hizası' : b.kesit?.length ? `${b.kesit.length} kesit` : ''}</small></button><IB ikon="kalem" b={15} ad={`${b.ad}: adını değiştir`} on={() => setAd(b)} /><IB ikon="sil" b={16} cls="kir" ad={`${b.ad} bakışını sil`} on={() => a.bakisSil(b)} /></li>)}</ul> : <p class="uz-bos">Beğendiğin açıyı kaydet; açık kesitleriyle geri gelir.</p>}
-    {ad && <Sor ad="Bakışın adı" etiket="Ad" deger={ad.ad} kapat={() => setAd(null)} on={(v) => { a.bakisYaz({ ...ad, ad: v.slice(0, 40) }); }} />}</div>;
+    <div class="uz-bas"><h4>Bakışlar</h4><Dugme ad="Şu anki bakışı kaydet" on={() => void uc.bakisKaydet()}>Kaydet</Dugme><Dugme ad={uc.ayd ? 'Aydıngeri kaldır (G)' : 'Şu anki bakışın üstüne aydınger ser (G)'} cls={uc.ayd ? 'acik' : ''} on={() => uc.aydBasla()}><Ikon ad="aydinger" b={16} />Aydınger</Dugme></div>
+    {liste.length ? <ul class="uz-l">{liste.map((b) => <li key={b.id} class={uc.ayd?.bakis === b.id ? 'acik' : ''}><button type="button" class="uz-ad" onClick={() => { titre(); uc.bakisGit(b); }}><b>{b.ad}</b><small>{b.goz ? 'göz hizası' : b.kesit?.length ? `${b.kesit.length} kesit` : ''}</small></button>{!a.readonly || b.cizili ? <IB ikon="aydinger" b={17} cls={b.cizili ? 'dolu' : ''} ad={b.cizili ? `${b.ad}: aydıngeri aç` : `${b.ad}: üstüne aydınger ser`} on={() => uc.bakisGit(b, true)} /> : null}{!b.oksuz && <IB ikon="kalem" b={15} ad={`${b.ad}: adını değiştir`} on={() => setAd(b)} />}<IB ikon="sil" b={16} cls="kir" ad={`${b.ad} bakışını sil`} on={() => a.bakisSil(b)} /></li>)}</ul> : <p class="uz-bos">Beğendiğin açıyı kaydet; açık kesitleriyle geri gelir. Aydınger, o açının üstüne yüzey düşünmeden çizdirir.</p>}
+    {ad && <Sor ad="Bakışın adı" etiket="Ad" deger={ad.ad} kapat={() => setAd(null)} on={(v) => { const { cizili: _c, oksuz: _o, ...b } = ad as BakisSatir; a.bakisYaz({ ...b, ad: v.slice(0, 40) }); }} />}</div>;
 }

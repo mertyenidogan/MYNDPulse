@@ -12,7 +12,7 @@ import { boxGrow, boxOk, boxUnion } from '../core/geom';
 import { item } from '../core/tefris';
 import { Ikon } from './ikon';
 
-export interface Ui { ed: Editor | null; /** 3B görünüm; açılmadıysa null */ uc: UcEditor | null; bag: Baglanti; panel: string | null; ac: (p: string | null) => void; pencere: string | null; pen: (p: string | null) => void; dosyaSec: (altlik?: boolean) => void; dar: boolean; /** açık yarım daire */ yay: string | null; yayAc: (b: string | null) => void; tefKat: string; tefKatSec: (k: string) => void }
+export interface Ui { ed: Editor | null; /** 3B görünüm; açılmadıysa null */ uc: UcEditor | null; bag: Baglanti; panel: string | null; ac: (p: string | null) => void; pencere: string | null; pen: (p: string | null) => void; dosyaSec: (altlik?: boolean) => void; dar: boolean; /** açık yarım daire */ yay: string | null; yayAc: (b: string | null) => void; tefKat: string; tefKatSec: (k: string) => void; /** kayıtlı bakışın aydıngerli resmi */ aydResim: (id: string) => Promise<HTMLCanvasElement | null> }
 export const UiCtx = createContext<Ui>(null as unknown as Ui);
 export const useUi = () => useContext(UiCtx);
 /** Uygulama her değiştiğinde yeniden çizer */

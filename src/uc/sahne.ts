@@ -17,7 +17,7 @@ import type { Kamera } from './kamera';
 ColorManagement.enabled = false;
 const MAVI = '#2563EB';
 /** Yüzeye çizilenlerin saydam resmi */
-export interface Yaprak { id: string; d: Duzlem; /** resmin kapladığı yer, düzlemin cm'si */ kutu: Box; /** kutunun k piksel/cm ile resmi */ ciz: (c: CanvasRenderingContext2D, b: Box, k: number, /** yalnız bu bölüm */ gor?: Box) => void; /** içerik değişti mi: aynı nesneler aynı imza */ imza: unknown; /** onceki imzadan beri yalnız burası değişti */ hasar?: Box; onceki?: unknown }
+export interface Yaprak { id: string; d: Duzlem; /** resmin kapladığı yer, düzlemin cm'si */ kutu: Box; /** kutunun k piksel/cm ile resmi */ ciz: (c: CanvasRenderingContext2D, b: Box, k: number, /** yalnız bu bölüm */ gor?: Box) => void; /** içerik değişti mi: aynı nesneler aynı imza */ imza: unknown; /** onceki imzadan beri yalnız burası değişti */ hasar?: Box; onceki?: unknown; /** her şeyin üstünde durur: aydınger */ ustte?: boolean }
 interface Resim { mesh: Mesh<BufferGeometry, MeshBasicMaterial>; /** önünde gövde duran bölümü soluk gösterir */ arka: Mesh<BufferGeometry, MeshBasicMaterial>; doku: CanvasTexture; c: HTMLCanvasElement; k: number; kutu: Box }
 interface YaprakGL { y: Yaprak; genel: Resim | null; ince: Resim | null; hasar: Box | null }
 
@@ -30,7 +30,7 @@ function boyalar(t: Theme): Record<Sinif, Color> {
 export class Sahne {
   private gl: WebGLRenderer; private s = new Scene(); private kam = new PerspectiveCamera(); private gunes = new DirectionalLight(0xffffff, 1); private ort = new AmbientLight(0xffffff, 1);
   private maket = new Group(); private tavanC: LineSegments2 | null = null; private vurguG = new Group(); private figurG = new Group(); private figurB = new Map<string, { l: LineSegmentsGeometry; g: BufferGeometry }>(); private figurM: { l: LineMaterial; g: MeshBasicMaterial; y: MeshBasicMaterial; d: CircleGeometry } | null = null; private yapraklar = new Map<string, YaprakGL>(); private org: XYZ = [0, 0, 0]; private kose = 1000; private D = 1; private t!: Theme;
-  private nokta: Mesh<BufferGeometry, ShaderMaterial>; private enCok: number;
+  private nokta: Mesh<BufferGeometry, ShaderMaterial>; /** aydıngerin kâğıdı: altındaki görünümü soluklaştırır */ private perde: Mesh<BufferGeometry, ShaderMaterial>; private enCok: number;
   /** ölçüm */ sayac = { kare: 0, doku: 0, yama: 0, vurgu: 0 };
 
   constructor(readonly c: HTMLCanvasElement, private K: Kamera) {
@@ -40,11 +40,14 @@ export class Sahne {
       fragmentShader: `uniform float ad, yar, cizgi; uniform vec3 renk; uniform vec2 mer; varying vec2 q;
       float n(float s, float r){ vec2 w = max(fwidth(q), vec2(1e-5)), d = abs(fract(q / s + .5) - .5) * s / w; if (cizgi > .5) return max(1. - smoothstep(0., 1., d.x), 1. - smoothstep(0., 1., d.y)) * .45; return 1. - smoothstep(r - .5, r + .5, length(d)); }
       void main(){ vec2 w = fwidth(q); float sik = ad / max(w.x, w.y), a = n(ad, .95) * smoothstep(5., 11., sik), b = n(ad < 100. ? 100. : ad * 5., 1.45); float f = 1. - smoothstep(yar * .55, yar, distance(q, mer)); gl_FragColor = vec4(renk, max(a * .6, b * .75) * f); }` }));
-    this.nokta.visible = false; this.nokta.frustumCulled = false; this.nokta.renderOrder = 3; this.s.add(this.ort, this.gunes, this.gunes.target, this.maket, this.vurguG, this.figurG, this.nokta);
+    this.nokta.visible = false; this.nokta.frustumCulled = false; this.nokta.renderOrder = 3;
+    const pg = new BufferGeometry(); pg.setAttribute('position', new BufferAttribute(new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), 3)); this.perde = new Mesh(pg, new ShaderMaterial({ transparent: true, depthTest: false, depthWrite: false, uniforms: { renk: { value: new Color() }, op: { value: 0 } }, vertexShader: 'void main(){ gl_Position = vec4(position.xy, 0., 1.); }', fragmentShader: 'uniform vec3 renk; uniform float op; void main(){ gl_FragColor = vec4(renk, op); }' })); this.perde.visible = false; this.perde.frustumCulled = false; this.perde.renderOrder = 19;
+    this.s.add(this.ort, this.gunes, this.gunes.target, this.maket, this.vurguG, this.figurG, this.nokta, this.perde);
   }
   get kayip() { return this.gl.getContext().isContextLost(); }
   boy(w: number, h: number, dpr: number) { this.D = dpr; this.gl.setPixelRatio(dpr); this.gl.setSize(w, h, false); }
-  tema(t: Theme) { this.t = t; this.s.background = new Color(t.bg); this.ort.intensity = Math.PI * (t.koyu ? 0.74 : 0.875); this.gunes.intensity = Math.PI * (t.koyu ? 0.34 : 0.2); (this.nokta.material.uniforms.renk.value as Color).set(t.koyu ? '#7F8CA0' : '#6C7A90'); }
+  tema(t: Theme) { this.t = t; this.s.background = new Color(t.bg); this.ort.intensity = Math.PI * (t.koyu ? 0.74 : 0.875); this.gunes.intensity = Math.PI * (t.koyu ? 0.34 : 0.2); (this.nokta.material.uniforms.renk.value as Color).set(t.koyu ? '#7F8CA0' : '#6C7A90'); (this.perde.material.uniforms.renk.value as Color).set(t.bg); }
+  set aydinger(op: number) { this.perde.visible = op > 0; this.perde.material.uniforms.op.value = op; }
 
   private yer = (p: XYZ): XYZ => [p[0] - this.org[0], p[1] - this.org[1], p[2]];
   private ucgen(l: { y: Yuz; r: Color; parca?: XY[][] }[], kaldir = 0) {
@@ -114,7 +117,7 @@ export class Sahne {
   private resim(y: Yaprak, kutu: Box, k: number, eski: Resim | null): Resim {
     const w = Math.max(1, Math.ceil((kutu[2] - kutu[0]) * k)), h = Math.max(1, Math.ceil((kutu[3] - kutu[1]) * k)); if (eski && (eski.c.width !== w || eski.c.height !== h || eski.kutu.some((v, i) => v !== kutu[i]))) { this.birakResim(eski); eski = null; }
     const c = eski?.c ?? Object.assign(document.createElement('canvas'), { width: w, height: h }), x = c.getContext('2d')!; x.setTransform(1, 0, 0, 1, 0, 0); if (eski) x.clearRect(0, 0, w, h); y.ciz(x, kutu, k); this.sayac.doku++; if (eski) { eski.doku.needsUpdate = true; eski.k = k; return eski; }
-    const doku = new CanvasTexture(c); doku.colorSpace = NoColorSpace; doku.premultiplyAlpha = true; doku.minFilter = LinearMipmapLinearFilter; doku.magFilter = LinearFilter; doku.anisotropy = Math.min(8, this.gl.capabilities.getMaxAnisotropy()); const o = { map: doku, transparent: true, /* resim saydamlıkla çarpılmış gelir */ blending: CustomBlending, blendSrc: OneFactor, blendDst: OneMinusSrcAlphaFactor, depthWrite: false, side: DoubleSide } as const, mesh = new Mesh(new BufferGeometry(), new MeshBasicMaterial(o)), arka = new Mesh(mesh.geometry, new MeshBasicMaterial({ ...o, depthFunc: GreaterDepth, opacity: 0.2, color: new Color(0.2, 0.2, 0.2) })); mesh.renderOrder = 2; arka.renderOrder = 3; mesh.frustumCulled = arka.frustumCulled = false; this.s.add(mesh, arka); return { mesh, arka, doku, c, k, kutu };
+    const doku = new CanvasTexture(c); doku.colorSpace = NoColorSpace; doku.premultiplyAlpha = true; doku.minFilter = LinearMipmapLinearFilter; doku.magFilter = LinearFilter; doku.anisotropy = Math.min(8, this.gl.capabilities.getMaxAnisotropy()); const o = { map: doku, transparent: true, /* resim saydamlıkla çarpılmış gelir */ blending: CustomBlending, blendSrc: OneFactor, blendDst: OneMinusSrcAlphaFactor, depthTest: !y.ustte, depthWrite: false, side: DoubleSide } as const, mesh = new Mesh(new BufferGeometry(), new MeshBasicMaterial(o)), arka = new Mesh(mesh.geometry, new MeshBasicMaterial({ ...o, depthFunc: GreaterDepth, opacity: 0.2, color: new Color(0.2, 0.2, 0.2) })); mesh.renderOrder = y.ustte ? 20 : 2; arka.renderOrder = 3; mesh.frustumCulled = arka.frustumCulled = false; this.s.add(mesh, arka); return { mesh, arka, doku, c, k, kutu };
   }
   /** Boyu değişmeyen nitelik yerinde yenilenir: her karede yeni tampon açılmaz */
   private nitelik(g: BufferGeometry, ad: string, v: number[], n: number) { const a = g.getAttribute(ad) as BufferAttribute | undefined; if (a && a.array.length === v.length) { a.set(v); a.needsUpdate = true; } else g.setAttribute(ad, new BufferAttribute(new Float32Array(v), n)); }
@@ -153,10 +156,10 @@ export class Sahne {
   }
 
   ciz() {
-    const K = this.K, g = this.yer(K.goz3), s = K.sag, u = K.ust, e = K.e, n = Math.max(3, K.kes, Math.min(200, K.r / 60)), k = this.kam; k.near = n; k.far = Math.max(K.r * 2, Math.hypot(g[0], g[1], g[2]) + this.kose * 3); k.fov = (K.fov * 180) / Math.PI; k.aspect = K.w / K.h; k.updateProjectionMatrix(); this.figurDon(g);
+    const K = this.K, g = this.yer(K.goz3), s = K.sag, u = K.ust, e = K.e, n = Math.max(3, K.kes, Math.min(200, K.r / 60)), k = this.kam; k.near = n; k.far = Math.max(K.r * 2, Math.hypot(g[0], g[1], g[2]) + this.kose * 3); k.fov = (Math.atan(K.h / 2 / K.F) * 360) / Math.PI; k.aspect = K.w / K.h; k.updateProjectionMatrix(); if (K.by[0] || K.by[1]) { const m = k.projectionMatrix.elements; m[8] -= (2 * K.by[0]) / K.w; m[9] += (2 * K.by[1]) / K.h; k.projectionMatrixInverse.copy(k.projectionMatrix).invert(); } this.figurDon(g);
     k.matrix.copy(new Matrix4().set(s[0], u[0], e[0], g[0], s[1], u[1], e[1], g[1], s[2], u[2], e[2], g[2], 0, 0, 0, 1)); k.matrixWorld.copy(k.matrix); k.matrixWorldInverse.copy(k.matrixWorld).invert(); this.gl.render(this.s, k); this.sayac.kare++;
   }
   /** Görünümün resmi */
   resmi(): Promise<Blob | null> { this.ciz(); return new Promise((ok) => this.c.toBlob(ok, 'image/png')); }
-  yok() { this.bosalt(this.maket); this.bosalt(this.vurguG); this.birakHepsi(); this.figurler([]); if (this.figurM) { const { l, g, y, d } = this.figurM; for (const q of [l, g, y, d]) q.dispose(); } this.nokta.geometry.dispose(); this.nokta.material.dispose(); this.gl.dispose(); this.gl.forceContextLoss(); }
+  yok() { this.bosalt(this.maket); this.bosalt(this.vurguG); this.birakHepsi(); this.figurler([]); if (this.figurM) { const { l, g, y, d } = this.figurM; for (const q of [l, g, y, d]) q.dispose(); } for (const m of [this.nokta, this.perde]) { m.geometry.dispose(); m.material.dispose(); } this.gl.dispose(); this.gl.forceContextLoss(); }
 }

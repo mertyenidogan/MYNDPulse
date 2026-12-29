@@ -51,7 +51,9 @@ export interface AiIstek extends Rec { k: 'istek'; servis: 'claude' | 'chatgpt' 
 /** Paftanın kesiti: n yanında kalan kaldırılır. Bütün önerilerde ortaktır. */
 export interface KesitRec extends Rec { k: 'kesit'; sheet: string; ad: string; o: XYZ; n: XYZ; der?: number }
 /** Kayıtlı 3B bakış: kamera ve o anda açık kesitler */
-export interface BakisRec extends Rec { k: 'bakis'; sheet: string; ad: string; at: number; t: XYZ; yaw: number; pitch: number; r: number; fov: number; goz?: 1; kesit?: string[]; dilim?: 0 | 1; tam?: 0 | 1 }
+export interface BakisRec extends Rec, Kam { k: 'bakis'; sheet: string; ad: string; at: number }
+/** Bakışın kamerası: t bakılan nokta, r göze uzaklık, fov düşey görüş açısı (derece), en ekranın en / boy oranı */
+export interface Kam { t: XYZ; yaw: number; pitch: number; r: number; fov: number; goz?: 1; kesit?: string[]; dilim?: 0 | 1; tam?: 0 | 1; en?: number }
 export type WsRec = Folder | Project | Sheet | BaseRec | Prop | Rev | Kopru | AiIstek | KesitRec | BakisRec;
 
 /* ---- Öneri içeriği (docId = "p-<öneri>") ---- */
@@ -100,7 +102,7 @@ export type El = Stroke | Line | Wall | Area | Dim | Note | Furn | Img;
  * Üstüne çizilen yüzey. `ref` 3B modeldeki yüzün anahtarıdır (nesne kimliği | yüz); yüz yerinden oynarsa çizim onunla gider.
  * o,u,v yüzeyin ilk çizildiği andaki düzlemidir: yüz artık yoksa çizim orada kalır, kaybolmaz.
  */
-export interface Yuzey extends Rec { k: 'yuzey'; ad: string; ref: string; o: XYZ; u: XYZ; v: XYZ; /** yüze paralel kaydırma, cm; yüzün baktığı yönde artı */ d?: number; /** duvar yüzünün çizildiği andaki boyu */ en?: number }
+export interface Yuzey extends Rec { k: 'yuzey'; ad: string; ref: string; o: XYZ; u: XYZ; v: XYZ; /** yüze paralel kaydırma, cm; yüzün baktığı yönde artı */ d?: number; /** duvar yüzünün çizildiği andaki boyu */ en?: number; /** aydıngerse üstüne serildiği bakış: bakış silinse de çizim yerini bilir */ kam?: Kam }
 export type PropRec = El | LayerRec | Yuzey;
 
 export const isEl = (r: Rec): r is El => r.k !== 'layer' && r.k !== 'yuzey';

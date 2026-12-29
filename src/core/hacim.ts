@@ -5,7 +5,8 @@
  * Her yüzün bir anahtarı ve kendi (u,v) düzlemi vardır. Yüzeye çizilen eskiz bu düzlemde, cm olarak saklanır;
  * duvar taşınınca, BIM yeni sürümde duvarı kaydırınca ya da masa dönünce çizim onunla gider.
  */
-import type { Area, BaseModel, El, Furn, Wall, XY, XYZ, Yuzey } from './types';
+import type { Area, BaseModel, El, Furn, Kam, Wall, XY, XYZ, Yuzey } from './types';
+import type { Degen } from './aydinger';
 import { boxGrow, boxHit, boxOf, boxOk, boxUnion, dist, inPoly, NOBOX, rad, rot } from './geom';
 import type { Box } from './types';
 import { basamaklar } from './merdiven';
@@ -318,13 +319,13 @@ export const ortulu = (m: Model, o: XYZ, y: XYZ, t: number) => { const h = isabe
 export const nesnesi = (key: string) => key.split('|')[0];
 
 /* ---- yüzeye çizilenlerin özeti: AI metni ve BIM dosyası bunu yazar ---- */
-export interface YuzeyOzet { /** metinde ve görselde geçen kısa ad */ no: string; id: string; ad: string; /** yüzün ait olduğu BIM nesnesi */ guid?: string; /** ya da eskiz nesnesi */ nesne?: string; /** nesnenin hangi yüzü */ yuz: string; /** o yüz artık yok: çizim çizildiği yerde duruyor */ kopuk?: 1; kay: number; /** yüzün baktığı mekân */ mekan: string; bak: string; d: Duzlem; els: El[] }
+export interface YuzeyOzet { /** metinde ve görselde geçen kısa ad */ no: string; id: string; ad: string; /** yüzün ait olduğu BIM nesnesi */ guid?: string; /** ya da eskiz nesnesi */ nesne?: string; /** nesnenin hangi yüzü */ yuz: string; /** o yüz artık yok: çizim çizildiği yerde duruyor */ kopuk?: 1; kay: number; /** yüzün baktığı mekân */ mekan: string; bak: string; d: Duzlem; els: El[]; /** aydıngerse serildiği bakış */ kam?: Kam; /** aydıngerdeki her çizginin ardında kalan yüzler */ degen?: Map<string, Degen[]> }
 const YON: [string, XY][] = [['+X', [1, 0]], ['+Y', [0, 1]], ['-X', [-1, 0]], ['-Y', [0, -1]]];
 export function yuzeyOzetleri(m: Model | null, yuz: Iterable<Yuzey>, els: El[], oda: (p: XY) => string): YuzeyOzet[] {
   const l = [...yuz], out: YuzeyOzet[] = []; let L = 6; while (L < 24 && new Set(l.map((y) => y.id.slice(0, L))).size < l.length) L += 2;
   for (const y of l) {
     const e = els.filter((x) => x.yz === y.id); if (!e.length) continue; const d = yuzeyDuzlemi(m, y), n = normal(d), f = bugunkuYuz(m, y), [kim, ...kalan] = (f?.key ?? y.ref).split('|'), q = e.map((x) => (x.k === 'stroke' ? [x.p[0] / (x.u ?? 10), x.p[1] / (x.u ?? 10)] : 'p' in x ? x.p[0] : x.k === 'dim' ? x.a : x.at) as XY)[0], w = V.art(uzaya(d, q), n, 25);
-    out.push({ no: y.id.slice(0, L), id: y.id, ad: y.ad, ...(kim.startsWith('b:') ? { guid: kim.slice(2) } : kim.startsWith('k:b.') ? { guid: kim.slice(4).replace(/~$/, '') } : kim.startsWith('e:') ? { nesne: kim.slice(2) } : {}), yuz: kalan.join('|') || (kim.startsWith('s:') ? 'serbest' : kim.startsWith('k:') ? 'kesit' : kim.startsWith('g:') ? 'görünüş' : kim), ...(f || kim === 'zemin' || kim.startsWith('s:') ? {} : { kopuk: 1 as const }), kay: y.d ?? 0, mekan: oda([w[0], w[1]]), bak: n[2] > 0.7 ? 'yukarı' : n[2] < -0.7 ? 'aşağı' : 'planda ' + YON.reduce((a, b) => (b[1][0] * n[0] + b[1][1] * n[1] > a[1][0] * n[0] + a[1][1] * n[1] ? b : a))[0], d, els: e });
+    out.push({ no: y.id.slice(0, L), id: y.id, ad: y.ad, ...(kim.startsWith('b:') ? { guid: kim.slice(2) } : kim.startsWith('k:b.') ? { guid: kim.slice(4).replace(/~$/, '') } : kim.startsWith('e:') ? { nesne: kim.slice(2) } : {}), yuz: kalan.join('|') || (kim.startsWith('s:') ? 'serbest' : kim.startsWith('k:') ? 'kesit' : kim.startsWith('g:') ? 'görünüş' : kim.startsWith('a:') ? 'bakış' : kim), ...(f || kim === 'zemin' || kim.startsWith('s:') || kim.startsWith('a:') ? {} : { kopuk: 1 as const }), kay: y.d ?? 0, mekan: y.kam ? '' : oda([w[0], w[1]]), ...(y.kam ? { kam: y.kam } : {}), bak: n[2] > 0.7 ? 'yukarı' : n[2] < -0.7 ? 'aşağı' : 'planda ' + YON.reduce((a, b) => (b[1][0] * n[0] + b[1][1] * n[1] > a[1][0] * n[0] + a[1][1] * n[1] ? b : a))[0], d, els: e });
   }
   return out;
 }

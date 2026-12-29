@@ -8,6 +8,7 @@ import type { BaseModel, BAxis, BColumn, BFurn, BOpening, BPoly, BRoom, BSection
 import { emptyBase } from './types';
 import { area, dist, normDeg, r1, rot, simplify, unpackStroke } from './geom';
 import { uzaya, type YuzeyOzet } from './hacim';
+import { gozu } from './aydinger';
 import { asilKimlik, butunYapi } from './govde';
 import { insanMi } from './siluet';
 import { eslestir, item } from './tefris';
@@ -182,6 +183,6 @@ export function bimDelta(base: BaseModel | null, els: El[], meta: DeltaMeta, yuz
     notes: els.filter((e): e is Note => e.k === 'note').map((n) => ({ id: n.id, at: p(n.at), text: n.t })),
     // Eskizin kendisi: BIM bunları yüzün üstünde gösterir, revizyonu isteyen çizgiyi nesnesine bağlar
     sketches: [...(els.some((e) => e.k === 'stroke' || e.k === 'line' || e.k === 'dim') ? [{ surface: 'plan', items: cizimler(els.filter((e) => e.k !== 'area' && e.k !== 'note'), null) }] : []),
-      ...yuz.map((y) => ({ surface: y.id, name: y.ad, ...(y.guid ? asilKimlik(y.guid) : {}), ...(y.nesne ? { element: y.nesne } : {}), face: y.yuz, ...(y.kopuk ? { lost: true } : {}), offset: y.kay, ...(y.mekan ? { room: y.mekan } : {}), origin: y.d.o.map(r1), u: y.d.u.map((v) => Math.round(v * 1e6) / 1e6), v: y.d.v.map((v) => Math.round(v * 1e6) / 1e6), items: cizimler(y.els, (q) => uzaya(y.d, q)) }))],
+      ...yuz.map((y) => ({ surface: y.id, name: y.ad, ...(y.guid ? asilKimlik(y.guid) : {}), ...(y.nesne ? { element: y.nesne } : {}), face: y.yuz, ...(y.kopuk ? { lost: true } : {}), offset: y.kay, ...(y.mekan ? { room: y.mekan } : {}), ...(y.kam ? { view: { eye: gozu(y.kam).map(r1), target: y.d.o.map(r1), up: y.d.v.map((v) => Math.round(v * 1e6) / 1e6), fov: r1(y.kam.fov), ...(y.kam.en ? { aspect: y.kam.en } : {}) }, behind: Object.fromEntries(y.els.flatMap((e) => { const l = y.degen?.get(e.id); return l?.length ? [[e.id, l.map((q) => ({ name: q.ad, ...(q.kim.startsWith('b:') ? asilKimlik(q.kim.slice(2)) : q.kim.startsWith('e:') ? { element: q.kim.slice(2) } : {}), ...(q.yuz ? { face: q.yuz } : {}), min: q.a, max: q.b }))]] : []; })) } : {}), origin: y.d.o.map(r1), u: y.d.u.map((v) => Math.round(v * 1e6) / 1e6), v: y.d.v.map((v) => Math.round(v * 1e6) / 1e6), items: cizimler(y.els, (q) => uzaya(y.d, q)) }))],
   };
 }
