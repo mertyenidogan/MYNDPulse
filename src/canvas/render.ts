@@ -124,7 +124,8 @@ export function drawFurn(d: Draw, e: Pick<Furn, 'f' | 'at' | 'r' | 'w' | 'd' | '
   if (dolu) { c.fillStyle = o.col ?? (t.koyu ? '#C9CCD1' : '#3A3A38'); c.fill(out[0]); c.restore(); return; }
   const bosluk = item(e.f)?.bosluk;
   for (const p of out) { if (!acik) { c.fillStyle = bosluk ? t.bg : t.fill; c.fill(p); } c.stroke(p); }
-  if (Math.min(e.w, e.d) * z > 7) { c.lineWidth = kalin * 0.6; c.strokeStyle = o.col ?? (t.koyu ? '#B9B9B4' : '#4E4E4B'); c.stroke(inn); }
+  // Kapı kanadı duvarın dışında çizilir: görünürlüğü ince duvarın kalınlığına değil kapının genişliğine bakar
+  if ((e.f === 'kapi' || e.f === 'kapi-cift' ? e.w / 2 : Math.min(e.w, e.d)) * z > 7) { c.lineWidth = kalin * 0.6; c.strokeStyle = o.col ?? (t.koyu ? '#B9B9B4' : '#4E4E4B'); c.stroke(inn); }
   c.restore();
   // 18 × 16,7 / 28: rıht sayısı, yüksekliği ve basış ilk kolun kenarında
   if (e.mer) { const { yazi: y } = merdivenPlan(e.f, e.mer), s = merdivenBilgi(e.f, e.mer).yazi, h = Math.min(11, y.en / (s.length * 0.62)), q = rot([e.mx ? -y.at[0] : y.at[0], y.at[1]], e.r), a = normDeg(e.r + y.r); if (h * z > 5.5) text(d, s, [e.at[0] + q[0], e.at[1] + q[1]], h, { bg: t.fill, col: o.col, r: a > 90.1 && a < 270.1 ? a + 180 : a, font: "'IBM Plex Mono', monospace" }); }
