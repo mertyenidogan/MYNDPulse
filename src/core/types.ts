@@ -55,8 +55,10 @@ interface ElBase extends Rec {
 }
 export interface Stroke extends ElBase {
   k: 'stroke'; m: 'kalem' | 'fosfor' | 'kursun'; col: string; w: number;
-  /** [x,y,basınç, dx,dy,basınç…] onda bir cm tamsayı, basınç 0-100, ilk nokta mutlak */
+  /** [x,y,basınç, dx,dy,basınç…] 1/u cm tamsayı, basınç 0-100, ilk nokta mutlak */
   p: number[];
+  /** 1 cm'deki adım sayısı; yoksa 10. Çok yakından çizilen çizgi 100 kullanır. */
+  u?: number;
 }
 export interface Line extends ElBase { k: 'line'; col: string; w: number; p: XY[]; closed?: 1; dash?: 1 }
 export interface Wall extends ElBase { k: 'wall'; p: XY[]; t: number; closed?: 1 }

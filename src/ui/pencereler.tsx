@@ -26,7 +26,7 @@ export function AiPencere() {
     if (!img) return; const c = (dur.current = new AbortController()); setHata(''); setTam(''); setAkis('');
     try { const t = await sor(srv, { metin: metin(), gorsel: img.b, sinyal: c.signal, yaz: setAkis }); setAkis(null); setTam(t); await ekle(t, srv); } catch (e) { setAkis(null); if ((e as Error).name !== 'AbortError') setHata((e as Error).message); }
   };
-  const kop = async () => { a.toast((await kopyala(metin())) ? `Metin kopyalandı. ${ad}’ye yapıştır, görseli de ekle.` : 'Kopyalanamadı. Metni indirip kullan.', 'tamam'); };
+  const kop = async () => { a.toast((await kopyala(metin())) ? `Metin kopyalandı. ${ad}’${srv === 'claude' ? 'a' : 'ye'} yapıştır, görseli de ekle.` : 'Kopyalanamadı. Metni indirip kullan.', 'tamam'); };
   return <Pencere ad="AI’a sor" cls="genis" on={() => ui.pen(null)}>
     <div class="ai"><div class="ai-sol"><div class="ai-gorsel">{img ? <img src={img.u} alt="Gönderilecek pafta görüntüsü" /> : <p class="bos-not">Görsel hazırlanıyor…</p>}</div><p class="ipucu">{a.sheet?.name}, Öneri {a.prop?.name}. Bu görsel; duvar, mekân ve tefriş koordinatlarıyla birlikte gider.</p></div>
       <div class="ai-sag"><Secim ad="AI servisi" v={srv} on={setSrv} sec={[['claude', 'Claude'], ['chatgpt', 'ChatGPT']]} />

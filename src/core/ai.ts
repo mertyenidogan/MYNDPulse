@@ -58,7 +58,7 @@ export function aiText(meta: AiMeta, base: BaseModel | null, els: El[]): string 
       else if (e.k === 'dim') L.push(`${h}ÖLÇÜ · ${n2(dist(e.a, e.b) / 100)} m · plan_cm ${J([P(e.a), P(e.b)])}`);
       else if (e.k === 'line') L.push(`${h}ÇİZGİ · renk ${colName(e.col)} · ${n2(pathLen(e.p, !!e.closed) / 100)} m · plan_cm ${J(e.p.map(P))}`);
       else {
-        const pts = unpackStroke(e.p).map((q) => [q.x, q.y] as XY); let tol = 4, s = simplify(pts, tol); while (s.length > 30 && tol < 1e4) { tol *= 1.6; s = simplify(pts, tol); }
+        const pts = unpackStroke(e.p, e.u).map((q) => [q.x, q.y] as XY); let tol = 4, s = simplify(pts, tol); while (s.length > 30 && tol < 1e4) { tol *= 1.6; s = simplify(pts, tol); }
         L.push(`${h}${e.m === 'fosfor' ? 'FOSFORLU' : 'KALEM'} · renk ${colName(e.col)} · kutu_cm ${J(boxOf(pts).map(Math.round))} · plan_cm(${s.length}/${pts.length} nokta) ${J(s.map(P))}${in_(centroid(pts))}`);
       }
     }

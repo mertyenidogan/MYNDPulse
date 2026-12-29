@@ -16,17 +16,19 @@ export const UiCtx = createContext<Ui>(null as unknown as Ui);
 export const useUi = () => useContext(UiCtx);
 /** Uygulama her değiştiğinde yeniden çizer */
 export function useApp(): App { const [, s] = useState(0); useEffect(() => app.on(() => s((n) => n + 1)), []); return app; }
-export function useDar(q = '(max-width: 719px)') { const m = useMemo(() => matchMedia(q), [q]), [d, s] = useState(m.matches); useEffect(() => { const f = () => s(m.matches); m.addEventListener('change', f); return () => m.removeEventListener('change', f); }, [m]); return d; }
+export function useDar(q = '(max-width: 719px), (max-height: 480px)') { const m = useMemo(() => matchMedia(q), [q]), [d, s] = useState(m.matches); useEffect(() => { const f = () => s(m.matches); m.addEventListener('change', f); return () => m.removeEventListener('change', f); }, [m]); return d; }
 
 type BP = { ikon?: string; ad: string; on: () => void; acik?: boolean; yazi?: boolean; cls?: string; off?: boolean; b?: number; ref?: any };
 /** Yalnız ikonlu düğme: adı hem ipucu hem ekran okuyucu etiketi */
 export const IB = ({ ikon, ad, on, acik, yazi, cls = '', off, b }: BP) => <button type="button" class={`ib ${cls}`} title={yazi ? undefined : ad} aria-label={ad} aria-pressed={acik === undefined ? undefined : acik} disabled={off} onClick={on}>{ikon && <Ikon ad={ikon} b={b} />}{yazi && <span>{ad}</span>}</button>;
 
+/** Bildirimler: pencere açıkken arkada kalmasın diye pencerenin içinde de çizilir */
+export function Bildirimler() { const a = useApp(); return <div class="bildirimler" role="status">{a.toasts.map((t) => <div key={t.id} class={'bildirim ' + (t.tip ?? '')}><span>{t.t}</span>{t.is && <button onClick={() => { t.is!.f(); a.kapat(t.id); }}>{t.is.ad}</button>}<IB ikon="x" b={16} ad="Bildirimi kapat" on={() => a.kapat(t.id)} /></div>)}</div>; }
 export function Pencere({ ad, on, children, cls = '', alt }: { ad: string; on: () => void; children: ComponentChildren; cls?: string; alt?: ComponentChildren }) {
   const r = useRef<HTMLDialogElement>(null);
-  useEffect(() => { const d = r.current!; if (!d.open) d.showModal(); return () => d.close(); }, []);
+  useEffect(() => { const d = r.current!, once = document.activeElement; if (!d.open) d.showModal(); return () => { d.close(); if (once instanceof HTMLElement && once.isConnected) once.focus(); }; }, []);
   return <dialog ref={r} class={'pencere ' + cls} aria-label={ad} onCancel={(e) => { e.preventDefault(); on(); }} onPointerDown={(e) => { if (e.target === r.current) on(); }}>
-    <div class="pencere-ic"><header><h2>{ad}</h2><IB ikon="x" ad="Kapat" on={on} /></header><div class="govde">{children}</div>{alt && <footer>{alt}</footer>}</div></dialog>;
+    <div class="pencere-ic"><header><h2>{ad}</h2><IB ikon="x" ad="Kapat" on={on} /></header><div class="govde">{children}</div>{alt && <footer>{alt}</footer>}</div><Bildirimler /></dialog>;
 }
 /** Tek satırlık soru: ad ver, yeniden adlandır */
 export function Sor({ ad, etiket, deger = '', tamam = 'Kaydet', on, kapat, tip = 'text', not }: { ad: string; etiket: string; deger?: string; tamam?: string; on: (v: string) => void; kapat: () => void; tip?: 'text' | 'number'; not?: string }) {

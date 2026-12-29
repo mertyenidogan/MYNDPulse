@@ -11,7 +11,7 @@ import { yayinda } from '../platform';
 import { AracAyari, ARACLAR, Cark, CarkDugme } from './Cark';
 import { Ikon } from './ikon';
 import { DURUM, KAYNAK, KatmanPanel, OneriPanel, RevizyonPanel, TefrisPanel } from './paneller';
-import { IB, Menu, MI, Sor, UiCtx, useApp, useDar, useUi, type Ui } from './parca';
+import { Bildirimler, IB, Menu, MI, Sor, UiCtx, useApp, useDar, useUi, type Ui } from './parca';
 import { AiPencere, AyarPencere, CiktiPencere, durumYazi } from './pencereler';
 import { Logo, PaftaMenu, Projeler } from './Projeler';
 
@@ -66,7 +66,7 @@ export function Ana({ bag }: { bag: Baglanti }) {
     {pencere === 'ai' && a.prop && <AiPencere />}{pencere === 'cikti' && a.prop && <CiktiPencere />}{pencere === 'ayar' && <AyarPencere />}
     {kal && <Sor ad="Görseli ölçekle" etiket="Bu çizginin gerçek uzunluğu (cm)" deger={String(Math.round(kal.d))} tip="number" tamam="Ölçekle" kapat={() => setKal(null)} on={(v) => { const n = parseFloat(v.replace(',', '.')); if (n > 0) kal.f(n); }} />}
     {bir && <div class="birak"><b>Bırak, açılsın</b><span>MYND BIM paketi, DXF, eski eskiz HTML’i, görsel ya da yedek</span></div>}
-    <div class="bildirimler" role="status">{a.toasts.map((t) => <div key={t.id} class={'bildirim ' + (t.tip ?? '')}><span>{t.t}</span>{t.is && <button onClick={() => { t.is!.f(); a.kapat(t.id); }}>{t.is.ad}</button>}<IB ikon="x" b={16} ad="Bildirimi kapat" on={() => a.kapat(t.id)} /></div>)}</div>
+    <Bildirimler />
     <input ref={dosya} type="file" class="gizli" tabIndex={-1} aria-hidden="true" multiple accept=".json,.dxf,.html,.htm,.png,.jpg,.jpeg,.webp,image/*,application/json,text/html" onChange={(e) => { const l = [...(e.currentTarget.files ?? [])]; if (l.length) void al(l); }} /></div></UiCtx.Provider>;
 }
 
@@ -96,13 +96,13 @@ function Bilgi() {
 
 /* ---- seçim ---- */
 const secili = () => app.els.filter((e) => app.sel.has(e.id) && app.editable(e));
-function kaydir(dx: number, dy: number) { const m = (p: [number, number]): [number, number] => [r1(p[0] + dx), r1(p[1] + dy)]; app.commit(secili().map((e): any => (e.k === 'stroke' ? { ...e, p: [e.p[0] + Math.round(dx * 10), e.p[1] + Math.round(dy * 10), ...e.p.slice(2)] } : 'at' in e ? { ...e, at: m(e.at) } : e.k === 'dim' ? { ...e, a: m(e.a), b: m(e.b) } : { ...e, p: e.p.map(m) }))); }
+function kaydir(dx: number, dy: number) { const m = (p: [number, number]): [number, number] => [r1(p[0] + dx), r1(p[1] + dy)]; app.commit(secili().map((e): any => (e.k === 'stroke' ? { ...e, p: [e.p[0] + Math.round(dx * (e.u ?? 10)), e.p[1] + Math.round(dy * (e.u ?? 10)), ...e.p.slice(2)] } : 'at' in e ? { ...e, at: m(e.at) } : e.k === 'dim' ? { ...e, a: m(e.a), b: m(e.b) } : { ...e, p: e.p.map(m) }))); }
 /** Tefriş kendi merkezinde, çoklu seçim ortak merkezde döner */
 function dondur(d: number) {
   const l = secili().filter((e): e is Furn | Img => e.k === 'furn' || e.k === 'img'); if (!l.length) return; const c: [number, number] = [l.reduce((s, e) => s + e.at[0], 0) / l.length, l.reduce((s, e) => s + e.at[1], 0) / l.length];
   app.commit(l.map((e) => { const q = l.length > 1 ? rot(e.at, d, c) : e.at; return { ...e, at: [r1(q[0]), r1(q[1])] as [number, number], r: r1(normDeg(e.r + d)) }; }));
 }
-function cogalt() { const l = secili(); if (!l.length) return; const z = app.zTop(), ids: string[] = []; const n = l.map((e, i) => { const id = Math.random().toString(36).slice(2, 8) + Date.now().toString(36) + i; ids.push(id); const { ref: _r, c: _c, ...r } = e as El & { ref?: string }; const o = 20; return { ...(r as any), id, z: z + i, ...('at' in e ? { at: [e.at[0] + o, e.at[1] - o] } : e.k === 'stroke' ? { p: [e.p[0] + o * 10, e.p[1] - o * 10, ...e.p.slice(2)] } : e.k === 'dim' ? { a: [e.a[0] + o, e.a[1] - o], b: [e.b[0] + o, e.b[1] - o] } : { p: e.p.map((q) => [q[0] + o, q[1] - o]) }) }; }); app.commit(n); app.sel = new Set(ids); app.changed('ustte'); }
+function cogalt() { const l = secili(); if (!l.length) return; const z = app.zTop(), ids: string[] = []; const n = l.map((e, i) => { const id = Math.random().toString(36).slice(2, 8) + Date.now().toString(36) + i; ids.push(id); const { ref: _r, c: _c, ...r } = e as El & { ref?: string }; const o = 20; return { ...(r as any), id, z: z + i, ...('at' in e ? { at: [e.at[0] + o, e.at[1] - o] } : e.k === 'stroke' ? { p: [e.p[0] + o * (e.u ?? 10), e.p[1] - o * (e.u ?? 10), ...e.p.slice(2)] } : e.k === 'dim' ? { a: [e.a[0] + o, e.a[1] - o], b: [e.b[0] + o, e.b[1] - o] } : { p: e.p.map((q) => [q[0] + o, q[1] - o]) }) }; }); app.commit(n); app.sel = new Set(ids); app.changed('ustte'); }
 function SecimCubugu({ ed }: { ed: Editor }) {
   const a = useApp(), r = useRef<HTMLDivElement>(null), l = a.readonly ? [] : a.els.filter((e) => a.sel.has(e.id)), e = l.length === 1 ? l[0] : null, donen = l.some((x) => x.k === 'furn' || x.k === 'img');
   useLayoutEffect(() => { if (!l.length) return; let f = 0; const y = () => { f = requestAnimationFrame(y); const n = r.current, b = ed.selBox(); if (!n || !b) return; const g = ed.busy; n.classList.toggle('sakli', g); if (g || document.querySelector('.uyg.dar')) return; const w = n.offsetWidth, h = n.offsetHeight, W = innerWidth, H = innerHeight; let t = b[1] - h - 18; if (t < 76) t = b[3] + 48; if (t + h > H - 12) t = Math.max(76, H - h - 12); const s = `translate(${Math.round(Math.max(10, Math.min(W - w - 10, (b[0] + b[2]) / 2 - w / 2)))}px,${Math.round(t)}px)`; if (n.style.transform !== s) n.style.transform = s; }; y(); return () => cancelAnimationFrame(f); });
@@ -129,6 +129,6 @@ function YaziKutusu({ ed }: { ed: Editor }) {
     if (t) { const id = app.add({ k: 'note', L: 'notlar', at: e.at, t, col: app.prefs.col, s: Math.max(8, Math.min(60, Math.round(16 / ed.cam.z))), ...(pinRef.current ? { pin: 1 } : {}) } as any); app.tool('sec'); app.sel = new Set([id]); app.changed('ustte'); }
   };
   const deger = useRef(e.t), pinRef = useRef(pin); pinRef.current = pin;
-  return <div class="yazi-kutu" style={{ left: Math.max(10, Math.min(p[0], ed.cam.w - 270)) + 'px', top: Math.max(70, Math.min(p[1] - 20, ed.cam.h - 190)) + 'px' }}><textarea ref={r} rows={alan ? 1 : 3} aria-label={alan ? 'Alanın adı' : 'Not'} placeholder={alan ? 'Alanın adı, ör. Mutfak' : 'Not yaz'} defaultValue={e.t} onInput={(x) => { deger.current = x.currentTarget.value; }} onKeyDown={(x) => { if (x.key === 'Escape' || (x.key === 'Enter' && (alan || x.ctrlKey || x.metaKey))) { x.preventDefault(); bitir(); } }} /><div>{!alan && <button type="button" class="d kucuk-d" aria-pressed={pin} onClick={() => setPin(!pin)}><Ikon ad="igne" b={16} />İğne</button>}<span class="bosluk" /><button type="button" class="d ana kucuk-d" onClick={bitir}>Tamam</button></div></div>;
+  return <div class="yazi-kutu" style={{ left: Math.max(10, Math.min(p[0], ed.cam.w - 270)) + 'px', top: Math.max(70, Math.min(p[1] - 20, ed.cam.h - 190)) + 'px' }}><textarea ref={r} rows={alan ? 1 : 3} aria-label={alan ? 'Alanın adı' : 'Not'} placeholder={alan ? 'Alanın adı, ör. Mutfak' : 'Not yaz'} defaultValue={e.t} onInput={(x) => { deger.current = x.currentTarget.value; }} onKeyDown={(x) => { if (x.key === 'Escape') { x.preventDefault(); son.current = true; app.edit = null; app.changed('ustte'); } else if ((x.key === 'Enter' && (alan || x.ctrlKey || x.metaKey))) { x.preventDefault(); bitir(); } }} /><div>{!alan && <button type="button" class="d kucuk-d" aria-pressed={pin} onClick={() => setPin(!pin)}><Ikon ad="igne" b={16} />İğne</button>}<span class="bosluk" /><button type="button" class="d ana kucuk-d" onClick={bitir}>Tamam</button></div></div>;
 }
 export { yayinda };

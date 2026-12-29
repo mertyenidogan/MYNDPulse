@@ -2,7 +2,7 @@
 import type { App } from '../app';
 import type { Box, El } from '../core/types';
 import { boxGrow } from '../core/geom';
-import { drawBase, drawEl, drawRooms, elBox, elsBox, KAGIT, type Draw } from '../canvas/render';
+import { drawBase, drawEl, drawEls, elBox, elsBox, KAGIT, type Draw } from '../canvas/render';
 import { baseBox } from '../core/base';
 import { boxOk, boxUnion } from '../core/geom';
 import wordmark from '../assets/mynd.svg?raw';
@@ -20,7 +20,7 @@ export function planCiz(app: App, c: CanvasRenderingContext2D, b: Box, k: number
   const d: Draw = { c, z: k, t: KAGIT.beyaz, img: (h) => app.image(h) }, ops = new Map(app.layers.map((l) => [l.id, l.op]));
   c.save(); c.beginPath(); c.rect(ox, oy, (b[2] - b[0]) * k, (b[3] - b[1]) * k); c.clip(); c.translate(ox - b[0] * k, oy + b[3] * k); c.scale(k, -k);
   for (const e of els) if (e.k === 'img') { c.globalAlpha = ops.get(e.L) ?? 1; drawEl(d, e, b); } c.globalAlpha = 1; if (app.base) drawBase(d, app.base, app.prefs.baseVis, b);
-  for (const e of els) if (e.k !== 'img') { c.globalAlpha = ops.get(e.L) ?? 1; drawEl(d, e, b); } c.globalAlpha = 1; if (app.base && app.prefs.baseVis.mekan) drawRooms(d, app.base, app.shown); c.restore();
+  drawEls(d, els, { base: app.prefs.baseVis.mekan ? app.base : null, hepsi: app.shown, op: (l) => ops.get(l) ?? 1, sira: (l) => app.layer(l).o, view: b }); c.restore();
 }
 export async function png(app: App, uzun = 2400): Promise<Blob> {
   await bekle(app); const b = ciktiKutusu(app), k = uzun / Math.max(b[2] - b[0], b[3] - b[1]), c = canvas((b[2] - b[0]) * k, (b[3] - b[1]) * k), x = c.getContext('2d')!; x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); planCiz(app, x, b, k); return toBlob(c, 'image/png');

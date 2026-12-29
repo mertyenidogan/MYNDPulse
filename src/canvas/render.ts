@@ -1,9 +1,9 @@
 /** Plan çizimi. Ekran, PNG ve PDF aynı işlevleri kullanır. */
-import getStroke from 'perfect-freehand';
 import type { BaseModel, Box, Dim, El, Furn, Img, Stroke, Wall, XY } from '../core/types';
 import { area, boxGrow, boxHit, boxOf, boxUnion, centroid, dist, inPoly, m2, NOBOX, offsetPath, rad, rot, unpackStroke, type PP } from '../core/geom';
 import { item, symbol, type Prim } from '../core/tefris';
 import { boxOk } from '../core/geom';
+import { cizgiYolu, ortu } from './murekkep';
 
 export type Kagit = 'beyaz' | 'eskiz' | 'siyah';
 export const KAGIT: Record<Kagit, { bg: string; ink: string; soft: string; faint: string; grid: string; grid2: string; fill: string; wall: string; koyu: boolean }> = {
@@ -18,7 +18,7 @@ const lum = (h: string) => { const n = parseInt(h.slice(1), 16); return (0.299 *
 export const murekkep = (c: string, t: Theme) => { if (!/^#[0-9a-f]{6}$/i.test(c)) return t.ink; const l = lum(c); return t.koyu && l < 0.22 ? t.ink : !t.koyu && l > 0.93 ? t.ink : c; };
 
 /* ---- yol önbelleği: kayıt nesnesi değişmez olduğu için anahtar kendisi ---- */
-interface Cache { path?: Path2D; path2?: Path2D; box: Box; pts?: PP[] }
+interface Cache { path?: Path2D; kalin?: number; path2?: Path2D; box: Box; pts?: PP[] }
 const cache = new WeakMap<object, Cache>();
 
 function primTo(p: Path2D, q: Prim) {
@@ -42,21 +42,7 @@ export function symPaths(f: string, w: number, d: number): [Path2D[], Path2D, bo
   return c;
 }
 
-export function strokePath(pts: PP[], w: number, m: Stroke['m'], bitti = true): Path2D {
-  // perfect-freehand piksel ölçeğinde ayarlı: kalınlık 8 birim olacak şekilde büyütüp geri küçült
-  const k = 8 / Math.max(0.01, w), sim = pts.every((q) => q.p === pts[0].p);
-  const o = getStroke(pts.map((q) => [q.x * k, q.y * k, q.p]), {
-    size: m === 'fosfor' ? 8 : 8 * 1.25, thinning: m === 'fosfor' ? 0 : m === 'kursun' ? 0.35 : 0.55, smoothing: 0.55, streamline: 0.32,
-    simulatePressure: sim && m !== 'fosfor', last: bitti, start: { cap: true }, end: { cap: true },
-  });
-  const p = new Path2D(); if (!o.length) return p;
-  for (let i = 0; i < o.length; i++) {
-    const [x0, y0] = o[i], [x1, y1] = o[(i + 1) % o.length];
-    if (i === 0) p.moveTo((x0 + x1) / 2 / k, (y0 + y1) / 2 / k); else p.quadraticCurveTo(x0 / k, y0 / k, (x0 + x1) / 2 / k, (y0 + y1) / 2 / k);
-  }
-  p.closePath(); return p;
-}
-export const strokePts = (e: Stroke): PP[] => { const c = cached(e); return (c.pts ??= unpackStroke(e.p)); };
+export const strokePts = (e: Stroke): PP[] => { const c = cached(e); return (c.pts ??= unpackStroke(e.p, e.u)); };
 
 const polyPath = (p: XY[], closed: boolean) => { const q = new Path2D(); p.forEach((v, i) => (i ? q.lineTo(v[0], v[1]) : q.moveTo(v[0], v[1]))); if (closed) q.closePath(); return q; };
 export const wallPoly = (e: Pick<Wall, 'p' | 't' | 'closed'>): { path: Path2D } => {
@@ -71,7 +57,7 @@ export const dimPts = (e: Pick<Dim, 'a' | 'b' | 'off'>): [XY, XY] => { const L =
 function cached(e: El): Cache {
   let c = cache.get(e); if (c) return c;
   switch (e.k) {
-    case 'stroke': { const pts = unpackStroke(e.p); c = { pts, box: pts.length ? boxGrow(boxOf(pts.map((q) => [q.x, q.y] as XY)), e.w) : NOBOX }; break; }
+    case 'stroke': { const pts = unpackStroke(e.p, e.u); c = { pts, box: pts.length ? boxGrow(boxOf(pts.map((q) => [q.x, q.y] as XY)), e.w) : NOBOX }; break; }
     case 'line': c = { path: polyPath(e.p, !!e.closed), box: boxGrow(boxOf(e.p), e.w) }; break;
     case 'wall': c = { path: e.p.length > 1 ? wallPoly(e).path : new Path2D(), box: boxGrow(boxOf(e.p), e.t) }; break;
     case 'area': c = { path: polyPath(e.p, true), box: boxOf(e.p) }; break;
@@ -103,9 +89,10 @@ export function drawEl(d: Draw, e: El, view?: Box): void {
   const { c, t, z } = d;
   switch (e.k) {
     case 'stroke': {
-      k.path ??= strokePath(k.pts!, e.w, e.m);
-      if (e.m === 'fosfor') { c.save(); c.globalAlpha *= 0.38; c.globalCompositeOperation = t.koyu ? 'screen' : 'multiply'; c.fillStyle = e.col; c.fill(k.path); c.restore(); }
-      else { c.save(); if (e.m === 'kursun') c.globalAlpha *= 0.72; c.fillStyle = murekkep(e.col, t); c.fill(k.path); c.restore(); }
+      if (!k.path) { const y = cizgiYolu(k.pts!, e.w, e.m); k.path = y.path; k.kalin = y.kalin; }
+      c.save(); c.globalAlpha *= ortu(e.m); const col = e.m === 'fosfor' ? e.col : murekkep(e.col, t); if (e.m === 'fosfor') c.globalCompositeOperation = t.koyu ? 'screen' : 'multiply';
+      if (k.kalin) { c.strokeStyle = col; c.lineWidth = Math.max(k.kalin, 0.6 / z); c.lineCap = c.lineJoin = 'round'; c.stroke(k.path); } else { c.fillStyle = col; c.fill(k.path); }
+      c.restore();
       break;
     }
     case 'line': c.strokeStyle = murekkep(e.col, t); c.lineWidth = Math.max(e.w, 0.8 / z); c.lineCap = c.lineJoin = 'round'; if (e.dash) c.setLineDash([e.w * 4 + 8, e.w * 3 + 6]); c.stroke(k.path!); c.setLineDash([]); break;
@@ -179,10 +166,17 @@ function mekanYerleri(m: BaseModel, els: El[], h: number): XY[] {
   });
   yerCache.set(m, { els, h, yer }); return yer;
 }
-/** Mekân adları tefrişin üstüne yazılır */
+/** Mekân adları tefrişin ve duvarın üstüne, eskizin altına yazılır */
 export function drawRooms(d: Draw, m: BaseModel, els: El[]) {
   const { t, z } = d; if (!m.rooms.length) return; const H = Math.round(Math.max(13, Math.min(24, 11.5 / z))), yer = mekanYerleri(m, els, H);
   m.rooms.forEach((r, i) => { const b = boxOf(r.outline), h = Math.min(H, ((b[2] - b[0]) / Math.max(5, r.name.length)) * 1.5), g = yer[i]; if (h * z < 5) return; text(d, r.name, [g[0], g[1] + h * 0.7], h, { col: t.soft, w: 620, hale: t.bg }); text(d, m2((r.area ?? area(r.outline) / 1e4) * 1e4), [g[0], g[1] - h * 0.7], h * 0.85, { col: t.soft, font: MONO, hale: t.bg }); });
+}
+
+/** Nesneleri katman sırasıyla çizer; mekân adları eskiz katmanından hemen önce girer */
+export function drawEls(d: Draw, els: El[], o: { base?: BaseModel | null; hepsi: El[]; op: (l: string) => number; sira: (l: string) => number; view?: Box; gizli?: Set<string> }) {
+  const es = o.sira('eskiz'); let ad = !o.base; const { c } = d;
+  for (const e of els) { if (e.k === 'img' || o.gizli?.has(e.id)) continue; if (!ad && o.sira(e.L) >= es) { ad = true; c.globalAlpha = 1; drawRooms(d, o.base!, o.hepsi); } c.globalAlpha = o.op(e.L); drawEl(d, e, o.view); }
+  c.globalAlpha = 1; if (!ad) drawRooms(d, o.base!, o.hepsi);
 }
 
 export function drawGrid(d: Draw, v: Box) {

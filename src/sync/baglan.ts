@@ -1,6 +1,6 @@
 /** Eşitleme bağlantısını kurar: hangi depo, izin, sekmeler arası nöbet, canlı imleç. */
 import type { App } from '../app';
-import type { Editor, Peer } from '../canvas/editor';
+import type { Canli, Editor, Peer } from '../canvas/editor';
 import type { XY } from '../core/types';
 import { yayinda, yetenek } from '../platform';
 import { IzinHatasi, Sync, type Remote } from './engine';
@@ -47,7 +47,7 @@ export class Baglanti {
   /** Aynı cihazda birden çok sekme açıksa yalnızca biri eşitler; öbürleri onun getirdiğini görür */
   private async ac(r: Remote) {
     this.durdur(); const n = ++this.n, app = this.app; await app.repo.addRemote(r.id); this.ad = r.ad;
-    const calis = async (tut: Promise<void>) => { if (n !== this.n) return; this.nobetci = true; const s = new Sync(app.repo, r, (x) => { if (n !== this.n) return; app.syncState = x; app.changed(); }); app.sync = s; await s.start(); await tut; s.stop(); };
+    const calis = async (tut: Promise<void>) => { if (n !== this.n) return; this.nobetci = true; const s = new Sync(app.repo, r, (x) => { if (n !== this.n) return; app.syncState = x; app.changed(); }); s.bekle = (gecen) => app.kalemde || (app.mesgul && gecen < 4000); app.sync = s; await s.start(); await tut; s.stop(); };
     if (!navigator.locks) { let bitir!: () => void; const p = new Promise<void>((k) => (bitir = k)); this.birak = bitir; void calis(p); return; }
     let bitir!: () => void; const p = new Promise<void>((k) => (bitir = k)), ac = new AbortController(); this.birak = () => { bitir(); ac.abort(); };
     const uyar = setTimeout(() => { if (n === this.n && !app.sync) { this.nobetci = false; app.syncState = { hal: 'esit', bekleyen: 0 }; app.changed(); } }, 600);
@@ -80,9 +80,11 @@ export class Baglanti {
 const RENK = ['#2563EB', '#0F9D76', '#B4530A', '#8B3FC7', '#C2185B'];
 /** Aynı öneriye bakan öteki cihazların imlecini ve çizmekte olduğu çizgiyi gösterir (yalnızca claude.ai yayınında) */
 export async function canliBagla(app: App, ed: Editor, cihaz: string) {
-  const room = await yetenek('room'); if (!room?.presence) return; let peers: any[] = []; let t: ReturnType<typeof setTimeout> | undefined, son: any = null;
+  const room = await yetenek('room'); if (!room?.presence) return; let peers: any[] = []; let t: ReturnType<typeof setTimeout> | undefined, son: any = null, bekler: (() => Canli | null) | null = null;
   const gonder = () => { t = undefined; try { void Promise.resolve(room.presence({ p: app.prefs.route.prop ?? null, c: cihaz, ad: app.prefs.ad || null, ...son })).catch(() => {}); } catch { /* bağlantı yok */ } };
-  ed.onLive = (l) => { son = { at: l?.at ? l.at.map(Math.round) : null, pts: l?.pts ? l.pts.slice(-60) : null, w: l?.pts ? l.w : null }; t ??= setTimeout(gonder, 45); };
+  // Aynı öneriye bakan başka cihaz yoksa hiçbir şey gönderilmez
+  const bakan = () => peers.some((x) => !x.sameTab && x.presence?.p === app.prefs.route.prop);
+  ed.onLive = (f) => { if (t || !bakan()) { if (t) bekler = f; return; } bekler = f; t = setTimeout(() => { const l = bekler!(); son = { at: l?.at ? l.at.map(Math.round) : null, pts: l?.pts ?? null, w: l?.pts ? l.w : null }; gonder(); }, 110); };
   const ciz = () => { const p = app.prefs.route.prop; ed.peers = peers.filter((x) => !x.sameTab && x.presence?.p === p && x.presence?.at).map((x): Peer => ({ id: x.peer, ad: x.isMe ? x.presence.c ?? 'Cihaz' : x.presence.ad ?? x.by?.name ?? 'Konuk', col: RENK[[...String(x.peer)].reduce((a, c) => a + c.charCodeAt(0), 0) % RENK.length], at: x.presence.at as XY, pts: Array.isArray(x.presence.pts) ? x.presence.pts : undefined, w: x.presence.w })); ed.redrawLive(); };
   room.onPeers?.((e: any) => { peers = e.peers ?? []; ciz(); }); let sonP = app.prefs.route.prop; app.on(() => { if (sonP !== app.prefs.route.prop) { sonP = app.prefs.route.prop; son = { at: null, pts: null, w: null }; gonder(); ciz(); } }); gonder();
 }

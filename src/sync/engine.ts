@@ -46,7 +46,10 @@ export class Sync {
     await this.run();
   }
   stop() { this.stopped = true; clearTimeout(this.timer); this.off.forEach((f) => f()); this.set({ hal: 'kapali' }); }
-  soon(ms: number) { if (this.stopped) return; clearTimeout(this.timer); this.timer = setTimeout(() => void this.run(), ms); }
+  /** Çizim sürerken true döner: zamanlanmış turlar kalemin kalkmasını bekler */
+  bekle: (gecen: number) => boolean = () => false; private ilk = 0;
+  private kur(ms: number) { clearTimeout(this.timer); this.timer = setTimeout(() => { if (!this.busy && this.bekle((this.ilk ||= Date.now()) && Date.now() - this.ilk)) { this.kur(250); return; } this.ilk = 0; void this.run(); }, ms); }
+  soon(ms: number) { if (!this.stopped) this.kur(ms); }
   private set(p: Partial<SyncState>) { this.state = { ...this.state, ...p }; this.onState(this.state); }
 
   private canli = Date.now();
@@ -67,7 +70,7 @@ export class Sync {
         this.set({ hal: e instanceof IzinHatasi ? 'izin' : off ? 'cevrimdisi' : 'hata', hata: e instanceof Error ? e.message : (e as any)?.message ?? String(e), bekleyen: n });
       } finally {
         this.busy = null;
-        if (!this.stopped) this.timer = setTimeout(() => void this.run(), this.ara());
+        if (!this.stopped) this.kur(this.ara());
       }
     })();
     return this.busy;

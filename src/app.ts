@@ -42,16 +42,23 @@ export class App {
   sel = new Set<string>(); edit: Edit | null = null; place: string | null = null; viewRev: string | null = null;
   ghost: { ad: string; els: El[] } | null = null;
   toasts: Toast[] = []; ver = 0;
-  private subs = new Set<() => void>(); private canvasSubs = new Set<(k: 'icerik' | 'sayfa' | 'ustte') => void>();
+  private subs = new Set<() => void>(); private canvasSubs = new Set<(k: 'icerik' | 'sayfa' | 'ustte', hasar?: Box) => void>();
   private hist = new Map<string, { undo: Rec[][][]; redo: Rec[][][] }>(); private images = new Map<string, CanvasImageSource | null | 'bekle'>();
   private geo: { faces: Seg[]; axes: { a: XY; b: XY; t: number }[]; snap: SnapIndex } | null = null; private geoKey: unknown[] = [];
   private revEls: Map<string, El[]> = new Map();
 
   /* ---- bildirim ---- */
   on = (f: () => void) => { this.subs.add(f); return () => void this.subs.delete(f); };
-  onCanvas = (f: (k: 'icerik' | 'sayfa' | 'ustte') => void) => { this.canvasSubs.add(f); return () => void this.canvasSubs.delete(f); };
-  private q = false;
-  changed(k?: 'icerik' | 'sayfa' | 'ustte') { if (k) for (const f of this.canvasSubs) f(k); if (this.q) return; this.q = true; queueMicrotask(() => { this.q = false; this.ver++; for (const f of this.subs) f(); }); }
+  onCanvas = (f: (k: 'icerik' | 'sayfa' | 'ustte', hasar?: Box) => void) => { this.canvasSubs.add(f); return () => void this.canvasSubs.delete(f); };
+  private q = false; private bekleyen = false;
+  /** Kalem kâğıttayken ve hemen sonrasında true: arayüz ve eşitleme çizimin önüne geçmez */
+  mesgul = false; kalemde = false;
+  setMesgul(v: boolean) { this.mesgul = v; if (!v && this.bekleyen) { this.bekleyen = false; this.changed(); } }
+  /** hasar: tuvalde yalnız bu kutu değişti */
+  changed(k?: 'icerik' | 'sayfa' | 'ustte', hasar?: Box) {
+    if (k) for (const f of this.canvasSubs) f(k, hasar); if (this.mesgul) { this.bekleyen = true; return; } if (this.q) return; this.q = true;
+    queueMicrotask(() => { this.q = false; if (this.mesgul) { this.bekleyen = true; return; } this.ver++; for (const f of this.subs) f(); });
+  }
   toast(t: string, tip?: Toast['tip'], is?: Toast['is']) { const x = { id: Math.random(), t, tip, is }; this.toasts = [...this.toasts.slice(-2), x]; this.changed(); setTimeout(() => this.kapat(x.id), is || tip === 'hata' ? 9000 : 4200); }
   kapat(id: number) { this.toasts = this.toasts.filter((x) => x.id !== id); this.changed(); }
   hata(e: unknown, on = '') { console.error(e); this.toast((on ? on + ' ' : '') + (e instanceof Error ? e.message : (e as any)?.message ?? String(e)), 'hata'); }
@@ -70,7 +77,7 @@ export class App {
   private onChange(doc: string, recs: Rec[], origin: string) {
     if (doc === 'ws') {
       const p = this.prefs.route; if (origin !== 'local' && recs.some((r) => r.id === p.prop || r.id === p.sheet || r.id === p.project || r.k === 'base' || (r as any).sheet === p.sheet)) void this.go(p.project, p.sheet, p.prop, true);
-    } else if (this.prop && doc === docOf(this.prop.id)) this.refresh();
+    } else if (this.prop && doc === docOf(this.prop.id)) { if (this.hafif && recs.length === 1) this.ekle(recs[0] as unknown as El); else this.refresh(); }
     this.changed();
   }
 
@@ -133,14 +140,20 @@ export class App {
     else { this.baseState = 'bekliyor'; this.baseHash = ''; setTimeout(() => { if (this.baseRec?.hash === b.hash && !this.base) void this.loadBase(this.goN).then(() => this.changed('sayfa')); }, 3000); }
   }
 
+  private hafif = false; private geoN = 0;
+  /** Kalem çizgisi en üste eklenir: sıralama, geometri ve tuval baştan kurulmaz; çizgiyi tuvale çağıran basar. */
+  addStroke(e: NewEl): El | null { this.hafif = true; let id = ''; try { id = this.add(e); } finally { this.hafif = false; } return this.els.find((x) => x.id === id) ?? null; }
+  private ekle(e: El) { const o = new Map(this.layers.map((l, i) => [l.id, i])), s = o.get(e.L) ?? 99; let i = this.els.length; while (i && (o.get(this.els[i - 1].L) ?? 99) > s) i--; this.els = [...this.els.slice(0, i), e, ...this.els.slice(i)]; }
   refresh() {
-    const p = this.prop, m = p ? this.repo.get(docOf(p.id)) : undefined, over = new Map(live<LayerRec>(m?.values(), 'layer').map((l) => [l.id, l]));
+    const eskiEls = this.els, eskiKat = JSON.stringify(this.layers), p = this.prop, m = p ? this.repo.get(docOf(p.id)) : undefined, over = new Map(live<LayerRec>(m?.values(), 'layer').map((l) => [l.id, l]));
     const all: Layer[] = LAYERS.map((l) => ({ id: l.id, name: l.name, o: l.o, vis: 1, lock: 0, op: 1 })); all.unshift({ id: 'altresim', name: 'Altlık görseli', o: 0, vis: 1, lock: 0, op: 1 });
     for (const l of over.values()) { const i = all.findIndex((x) => x.id === l.id), v = { id: l.id, name: l.name, o: l.o, vis: l.vis, lock: l.lock, op: l.op }; if (i >= 0) all[i] = v; else all.push(v); }
     this.layers = all.sort(byO); const ord = new Map(this.layers.map((l, i) => [l.id, i]));
     this.els = [...(m?.values() ?? [])].filter((r): r is El => !r.x && isEl(r as PropRec)).sort((a, b) => (ord.get(a.L) ?? 99) - (ord.get(b.L) ?? 99) || a.z - b.z || (a.id < b.id ? -1 : 1));
     if (this.sel.size) { const ids = new Set(this.els.map((e) => e.id)); this.sel = new Set([...this.sel].filter((i) => ids.has(i))); }
-    this.changed('icerik');
+    // Yalnız çizgi değiştiyse tuvalin o parçası yenilenir; tefriş ve not mekân adlarının yerini de oynatır
+    this.geoN++; const a = new Set(eskiEls), b = new Set(this.els), fark = [...eskiEls.filter((e) => !b.has(e)), ...this.els.filter((e) => !a.has(e))];
+    const parca = fark.length < 400 && eskiKat === JSON.stringify(this.layers) && fark.every((e) => e.k === 'stroke' || e.k === 'line'); this.changed('icerik', parca ? elsBox(fark) : undefined);
   }
   /** Ekranda görünen: canlı öneri ya da açılan revizyon */
   get shown(): El[] { return this.viewRev ? this.revEls.get(this.viewRev) ?? [] : this.els; }
@@ -151,7 +164,7 @@ export class App {
   setLayer(l: Layer) { if (!this.prop) return; this.commit([{ k: 'layer', ...l } as any], false); }
   addLayer(name: string) { const id = rid(6); this.setLayer({ id, name, o: Math.max(...this.layers.map((l) => l.o)) + 10, vis: 1, lock: 0, op: 1 }); return id; }
 
-  get geometry() { const k = [this.base, this.els]; if (!this.geo || k.some((v, i) => v !== this.geoKey[i])) { this.geoKey = k; this.geo = { faces: wallFaces(this.base, this.els), axes: wallAxes(this.base, this.els), snap: snapPoints(this.base, this.els) }; } return this.geo; }
+  get geometry() { const k = [this.base, this.geoN]; if (!this.geo || k.some((v, i) => v !== this.geoKey[i])) { this.geoKey = k; this.geo = { faces: wallFaces(this.base, this.els), axes: wallAxes(this.base, this.els), snap: snapPoints(this.base, this.els) }; } return this.geo; }
   /** Paftanın açılış alanı */
   home(): Box { let b = this.sheet?.box; if (b && boxOk(b)) return b; b = this.base ? baseBox(this.base) : elsBox(this.shown); if (this.base && this.shown.length) { const e = elsBox(this.shown); if (boxOk(e)) b = boxOk(b) ? boxUnion(b, e) : e; } return boxOk(b) ? boxGrow(b, Math.max(20, (b[2] - b[0]) * 0.02)) : [-300, -200, 300, 200]; }
 

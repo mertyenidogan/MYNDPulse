@@ -113,17 +113,18 @@ export const snapGrid = (p: XY, g: number): XY => (g > 0 ? [Math.round(p[0] / g)
 
 /* ---- Kalem noktalarının sıkıştırılması ---- */
 export interface PP { x: number; y: number; p: number }
-export function packStroke(pts: PP[]): number[] {
+/** birim: 1 cm kaç adım (kayıttaki u; yoksa 10) */
+export function packStroke(pts: PP[], birim = 10): number[] {
   const out: number[] = []; let px = 0, py = 0;
   for (const q of pts) {
-    const x = Math.round(q.x * 10), y = Math.round(q.y * 10);
+    const x = Math.round(q.x * birim), y = Math.round(q.y * birim);
     out.push(x - px, y - py, Math.round(Math.max(0, Math.min(1, q.p)) * 100)); px = x; py = y;
   }
   return out;
 }
-export function unpackStroke(p: number[]): PP[] {
+export function unpackStroke(p: number[], birim = 10): PP[] {
   const out: PP[] = []; let x = 0, y = 0;
-  for (let i = 0; i + 2 < p.length; i += 3) { x += p[i]; y += p[i + 1]; out.push({ x: x / 10, y: y / 10, p: p[i + 2] / 100 }); }
+  for (let i = 0; i + 2 < p.length; i += 3) { x += p[i]; y += p[i + 1]; out.push({ x: x / birim, y: y / birim, p: p[i + 2] / 100 }); }
   return out;
 }
 /** Göze görünmeyen ara noktaları atar; basıncı korur */

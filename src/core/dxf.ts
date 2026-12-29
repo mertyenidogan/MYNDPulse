@@ -197,7 +197,7 @@ export function writeDxf(els: El[]): string {
       if (e.closed) { poly(l, a, true); poly(l, b, true); } else poly(l, [...a, ...b.reverse()], true);
     } else if (e.k === 'line') poly(l, e.p, !!e.closed);
     else if (e.k === 'area') { poly(l, e.p, true); if (e.name) text(l, e.p[0], 15, e.name); }
-    else if (e.k === 'stroke') poly(l, simplify(unpackStroke(e.p).map((q) => [q.x, q.y]), 0.4), false);
+    else if (e.k === 'stroke') poly(l, simplify(unpackStroke(e.p, e.u).map((q) => [q.x, q.y]), 0.4), false);
     else if (e.k === 'note') text(l, e.at, e.s || 15, e.t);
     else if (e.k === 'dim') {
       const L = Math.hypot(e.b[0] - e.a[0], e.b[1] - e.a[1]) || 1, n: XY = [-(e.b[1] - e.a[1]) / L, (e.b[0] - e.a[0]) / L];
