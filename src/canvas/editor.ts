@@ -6,12 +6,12 @@ import { item } from '../core/tefris';
 import { snapIntoWall, snapToWall, wallAxes } from '../core/base';
 import { Camera } from './camera';
 import { dimPts, drawBase, drawDim, drawEl, drawEls, drawFurn, drawGrid, elBox, elsBox, furnCorners, imgCorners, KAGIT, murekkep, strokePts, wallPoly, type Draw } from './render';
-import { CanliCizgi, ortu } from './murekkep';
+import { CanliCizgi, hizBasinci, ortu, uc, type Mod } from './murekkep';
 
 const MAVI = '#2563EB', UYARI = '#D7262B', /** uç tuvalinin kenarı, piksel */ UC = 200;
 type Handle = { t: 'don' | 'kose' | 'uc' | 'olcu'; i: number; p: XY };
 type Drag =
-  | { t: 'ciz'; id: number; cz: CanliCizgi; tahmin: PP[]; m: Stroke['m']; col: string; w: number; pen: boolean; at: number; hold?: ReturnType<typeof setTimeout>; duz?: [XY, XY]; from: XY }
+  | { t: 'ciz'; id: number; cz: CanliCizgi; tahmin: PP[]; /** hızdan gelen basınç ve son noktanın anı */ hp: number; ht: number; m: Stroke['m']; col: string; w: number; pen: boolean; at: number; hold?: ReturnType<typeof setTimeout>; duz?: [XY, XY]; from: XY }
   | { t: 'sekil'; id: number; k: 'cizgi' | 'dikdortgen' | 'olcu' | 'kalibre'; a: XY; b: XY; moved: boolean }
   | { t: 'tasi'; id: number; from: XY; els: El[]; now: El[]; moved: boolean; esik: number; tek?: string; yeni?: boolean }
   | { t: 'tutamac'; id: number; h: Handle; e: El; now: El }
@@ -147,19 +147,21 @@ export class Editor {
   }
   private hidden(): Set<string> { const g = this.drag; if (g?.t === 'tasi' && g.moved) return new Set(g.els.map((e) => e.id)); if (g?.t === 'tutamac') return new Set([g.e.id]); if (g?.t === 'sil') return new Set(g.hit.keys()); return new Set(); }
 
-  private renk(g: Extract<Drag, { t: 'ciz' }>) { return g.m === 'fosfor' ? g.col : murekkep(g.col, KAGIT[this.app.prefs.paper]); }
+  private renk(g: Extract<Drag, { t: 'ciz' }>) { return uc(g.m).carp ? g.col : murekkep(g.col, KAGIT[this.app.prefs.paper]); }
+  /** Kalemin yatıklığı: 48° altında ucun yanı değmeye başlar, 20°’de tam yan */
+  private yatik(e: PointerEvent) { let a = (e as any).altitudeAngle as number | undefined; if (a === undefined || (!e.tiltX && !e.tiltY && !a)) { const x = Math.tan(rad(e.tiltX || 0)), y = Math.tan(rad(e.tiltY || 0)); a = Math.atan(1 / Math.max(1e-6, Math.hypot(x, y))); } return Math.max(0, Math.min(1, (0.84 - a) / 0.49)); }
   /** Çizginin kesinleşmemiş ucu: küçük tuval kalemin altına taşınır ve yalnız o yenilenir */
   private paintU() {
     this.dirtyU = false; const g = this.drag, c = this.uk, D = this.dpr, cam = this.cam; if (g?.t !== 'ciz' || g.duz) { this.ucGizle(); return; }
     const l = g.cz.uclar, [x, y] = cam.toScreen([l[1].x, l[1].y]), X = Math.round(x - UC / 2), Y = Math.round(y - UC / 2); c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, this.u.width, this.u.height);
-    c.setTransform(cam.z * D, 0, 0, -cam.z * D, (cam.w / 2 - cam.x * cam.z - X) * D, (cam.h / 2 + cam.y * cam.z - Y) * D); c.strokeStyle = this.renk(g); g.cz.uc(c, [...l, ...g.tahmin]); this.u.style.transform = `translate(${X}px,${Y}px)`; this.u.style.visibility = 'visible';
+    c.setTransform(cam.z * D, 0, 0, -cam.z * D, (cam.w / 2 - cam.x * cam.z - X) * D, (cam.h / 2 + cam.y * cam.z - Y) * D); g.cz.uc(c, [...l, ...g.tahmin]); this.u.style.transform = `translate(${X}px,${Y}px)`; this.u.style.visibility = 'visible';
   }
   private ucGizle() { if (this.u.style.visibility !== 'hidden') this.u.style.visibility = 'hidden'; }
   private murekkepSil() { if (this.mDolu) { this.mc.setTransform(1, 0, 0, 1, 0, 0); this.mc.clearRect(0, 0, this.m.width, this.m.height); this.mDolu = false; } }
   /** Mürekkep tuvalini boşaltır; sürmekte olan çizgi varsa baştan basar */
-  private yenidenMurekkep() { this.murekkepSil(); const g = this.drag; if (g?.t === 'ciz' && !g.duz) { this.cam.apply(this.mc, this.dpr); this.mc.strokeStyle = this.renk(g); g.cz.hepsi(this.mc); this.mDolu = true; } }
+  private yenidenMurekkep() { this.murekkepSil(); const g = this.drag; if (g?.t === 'ciz' && !g.duz) { this.cam.apply(this.mc, this.dpr); g.cz.hepsi(this.mc); this.mDolu = true; } }
   /** Saydam kalemlerde çizgi kendi üstünden geçince koyulaşmasın: opak çizilir, katman bütün olarak saydamlaşır */
-  private katman(m: Stroke['m'] | null) { const o = m && ortu(m) < 1 ? String(ortu(m)) : '', b = m === 'fosfor' ? (KAGIT[this.app.prefs.paper].koyu ? 'screen' : 'multiply') : ''; if (this.ust.style.opacity !== o) this.ust.style.opacity = o; if (this.ust.style.mixBlendMode !== b) this.ust.style.mixBlendMode = b; }
+  private katman(m: Stroke['m'] | null) { const o = m && ortu(m) < 1 ? String(ortu(m)) : '', b = m && uc(m).carp ? (KAGIT[this.app.prefs.paper].koyu ? 'screen' : 'multiply') : ''; if (this.ust.style.opacity !== o) this.ust.style.opacity = o; if (this.ust.style.mixBlendMode !== b) this.ust.style.mixBlendMode = b; }
   private cekT?: ReturnType<typeof setTimeout>;
   /** Çizerken kenar şeritleri geri çekilir. Dokunuşta kıpırdamaz, art arda çizgide titremez, ilk mürekkebi bekletmez. */
   private cekil(v: boolean) { clearTimeout(this.cekT); this.cekT = setTimeout(() => document.body.classList.toggle('ciziyor', v), v ? 120 : 420); }
@@ -281,8 +283,8 @@ export class Editor {
   private begin(e: PointerEvent, s: XY, w: XY, tool: string, finger: boolean) {
     const { app } = this, P = app.prefs, id = e.pointerId; if (!this.poly) this.girdi = '';
     switch (tool) {
-      case 'kalem': case 'kursun': case 'fosfor': { if (!this.canDraw(this.app.cizKat)) return; const pen = e.pointerType === 'pen', kal = Math.max(0.02, Math.round((P.w[tool] / this.cam.z) * 100) / 100), g: Drag = { t: 'ciz', id, m: tool, col: P.col, w: kal, pen, at: performance.now(), cz: new CanliCizgi(kal, tool), tahmin: [], from: s }; this.drag = g; clearTimeout(this.bos); app.kalemde = true; app.setMesgul(true);
-        if (ortu(tool) < 1 || !this.guncel) this.isle(); this.katman(tool); this.cam.apply(this.mc, this.dpr); this.mc.strokeStyle = this.renk(g); this.mDolu = true; g.cz.ekle(this.mc, { x: w[0], y: w[1], p: pen ? e.pressure || 0.3 : 0.5 }); this.dirtyU = true; if (app.sel.size) this.dirtyL = true; this.ask(); return; }
+      case 'kalem': case 'kursun': case 'kara': case 'komur': case 'firca': case 'kece': case 'sulu': case 'fosfor': { if (!this.canDraw(this.app.cizKat)) return; const pen = e.pointerType === 'pen', kal = Math.max(0.02, Math.round((P.w[tool] / this.cam.z) * 100) / 100), g: Drag = { t: 'ciz', id, m: tool, col: P.col, w: kal, pen, at: performance.now(), cz: this.yeniCizgi(kal, tool), tahmin: [], from: s, hp: 0.5, ht: e.timeStamp }; this.drag = g; clearTimeout(this.bos); app.kalemde = true; app.setMesgul(true);
+        if (ortu(tool) < 1 || !this.guncel) this.isle(); this.katman(tool); this.cam.apply(this.mc, this.dpr); this.mDolu = true; g.cz.ekle(this.mc, { x: w[0], y: w[1], p: pen ? e.pressure || 0.3 : 0.5, e: pen ? this.yatik(e) : 0 }); this.dirtyU = true; if (app.sel.size) this.dirtyL = true; this.ask(); return; }
       case 'cizgi': case 'dikdortgen': case 'olcu': case 'kalibre': { if (tool !== 'kalibre' && !this.canDraw(tool === 'olcu' ? 'yapi' : this.app.cizKat)) return; const a = this.snap(w, undefined, e.altKey); this.drag = { t: 'sekil', id, k: tool, a, b: a, moved: false }; break; }
       case 'duvar': case 'alan': { if (!this.canDraw(tool === 'duvar' ? 'yapi' : this.app.cizKat)) return; if (this.poly && this.poly.k !== tool) this.bitir(); const f = this.poly?.p.at(-1), p = this.hedef(f, w, e.altKey); if (!this.poly) this.poly = { k: tool, p: [p], cur: p }; else this.poly.cur = p; this.drag = { t: 'koy', id }; app.changed(); break; }
       case 'silgi': { this.drag = { t: 'sil', id, last: w, hit: new Map(), bas: s, tol: finger ? 13 : 7, ...(P.silNesne ? { nesne: [] } : {}) }; this.erase(w, w); break; }
@@ -313,12 +315,12 @@ export class Editor {
       case 'kaydir': if (g.tap && dist(s, g.from) < 8) return; g.tap = false; this.cam.pan(s[0] - g.last[0], s[1] - g.last[1]); g.last = s; this.camChanged(); return;
       case 'ciz': {
         if (g.duz) { g.duz[1] = this.snap(w, g.duz[0]); break; }
-        const co = e.getCoalescedEvents?.(), P = g.cz.pts, z = this.cam.z; for (const q of co?.length ? co : [e]) { const v = this.cam.toWorld(this.pos(q)), l = P.at(-1)!; if (Math.hypot(v[0] - l.x, v[1] - l.y) * z < 0.6) continue; g.cz.ekle(this.mc, { x: v[0], y: v[1], p: g.pen ? q.pressure || 0.05 : 0.5 }); }
+        const co = e.getCoalescedEvents?.(), P = g.cz.pts, z = this.cam.z; for (const q of co?.length ? co : [e]) { const v = this.cam.toWorld(this.pos(q)), l = P.at(-1)!; const y = Math.hypot(v[0] - l.x, v[1] - l.y) * z; if (y < 0.6) continue; if (!g.pen) { g.hp = hizBasinci(g.m, g.hp, y / Math.max(1, q.timeStamp - g.ht)); g.ht = q.timeStamp; } g.cz.ekle(this.mc, { x: v[0], y: v[1], p: g.pen ? q.pressure || 0.05 : g.hp, e: g.pen ? this.yatik(q) : 0 }); }
         // Tarayıcının tahmin ettiği sonraki noktalar ucu kaleme yaklaştırır; kayda girmez
-        const son = P.at(-1)!; g.tahmin = []; if (g.pen) for (const q of (e.getPredictedEvents?.() ?? []).slice(0, 2)) { const v = this.cam.toWorld(this.pos(q)); if (Math.hypot(v[0] - son.x, v[1] - son.y) * z < 16) g.tahmin.push({ x: v[0], y: v[1], p: son.p }); }
+        const son = P.at(-1)!; g.tahmin = []; if (g.pen) for (const q of (e.getPredictedEvents?.() ?? []).slice(0, 2)) { const v = this.cam.toWorld(this.pos(q)); if (Math.hypot(v[0] - son.x, v[1] - son.y) * z < 16) g.tahmin.push({ x: v[0], y: v[1], p: son.p, e: son.e }); }
         // Çizginin sonunda bekleyince düz çizgiye döner
         if (dist(s, g.from) > 5) { g.from = s; clearTimeout(g.hold); g.hold = setTimeout(() => { const Q = g.cz.pts; if (this.drag !== g || g.duz || Q.length < 8) return; const a = Q[0], b = Q.at(-1)!, A: XY = [a.x, a.y], B: XY = [b.x, b.y], L = dist(A, B); if (L * this.cam.z < 40 || Q.some((q) => closestOnSeg([q.x, q.y], A, B).d > L * 0.09)) return; const a2 = this.snap(A); g.duz = [a2, this.snap(B, a2)]; this.snapAt = null; navigator.vibrate?.(12); this.isle(); this.murekkepSil(); this.redrawLive(); }, 520); }
-        if (P.length > 4000) { const once = g.cz; g.cz = new CanliCizgi(g.w, g.m); this.finishStroke(g, once); this.cam.apply(this.mc, this.dpr); this.mc.strokeStyle = this.renk(g); this.mDolu = true; g.cz.ekle(this.mc, son); }
+        if (P.length > 4000) { const once = g.cz; g.cz = this.yeniCizgi(g.w, g.m); this.finishStroke(g, once); this.cam.apply(this.mc, this.dpr); this.mDolu = true; g.cz.ekle(this.mc, son); }
         this.onLive?.(() => ({ at: w, pts: g.cz.pts.slice(-40).map((q) => [Math.round(q.x), Math.round(q.y)] as XY), col: g.col, w: g.w })); this.dirtyU = true; this.ask(); return;
       }
       case 'sekil': g.b = this.hedef(g.a, w, e.altKey); if (g.k === 'dikdortgen') g.b = this.snap(w, undefined, e.altKey); g.moved ||= dist(g.a, g.b) * this.cam.z > 4; break;
@@ -350,7 +352,7 @@ export class Editor {
     const g = this.drag; if (!g || g.id !== e.pointerId) return; this.drag = null; this.gizliydi(g); const { app } = this;
     if (cancel && g.t !== 'ciz') { this.ghostFurn = null; this.redrawLive(); return; }
     switch (g.t) {
-      case 'ciz': clearTimeout(g.hold); if (g.duz) { this.dirtyL = true; this.ask(); if (dist(...g.duz) > 1) app.add((ortu(g.m) < 1 ? { k: 'stroke', L: this.app.cizKat, m: g.m, col: g.col, w: g.w, p: packStroke(g.duz.map(([x, y]) => ({ x, y, p: 0.5 }))) } : { k: 'line', L: this.app.cizKat, col: g.col, w: g.w, p: g.duz }) as any); } else if (!cancel || g.cz.pts.length > 12) this.finishStroke(g); else this.isle(), this.yenidenMurekkep(); this.onLive?.(() => ({ at: w })); this.snapAt = null; this.cizBitti(); return;
+      case 'ciz': clearTimeout(g.hold); if (g.duz) { this.dirtyL = true; this.ask(); if (dist(...g.duz) > 1) app.add((ortu(g.m) < 1 || uc(g.m).kuru ? { k: 'stroke', L: this.app.cizKat, m: g.m, col: g.col, w: g.w, p: packStroke(g.duz.map(([x, y]) => ({ x, y, p: 0.5 }))), ...this.dokusu(g.cz) } : { k: 'line', L: this.app.cizKat, col: g.col, w: g.w, p: g.duz }) as any); } else if (!cancel || g.cz.pts.length > 12) this.finishStroke(g); else this.isle(), this.yenidenMurekkep(); this.onLive?.(() => ({ at: w })); this.snapAt = null; this.cizBitti(); return;
       case 'kaydir': if (g.tap) { const h = this.pick(w, 14 / this.cam.z); app.sel = new Set(h ? [h.id] : []); this.tapSel(h, w); app.changed('ustte'); } break;
       case 'sekil': {
         if (!g.moved) break; if (g.k === 'cizgi') app.add({ k: 'line', L: this.app.cizKat, col: app.prefs.col, w: r1(app.prefs.w.cizgi / this.cam.z), p: [g.a, g.b], ...(app.prefs.dash ? { dash: 1 } : {}) } as any); else if (g.k === 'dikdortgen') { if (Math.abs(g.a[0] - g.b[0]) > 0.5 && Math.abs(g.a[1] - g.b[1]) > 0.5) app.add({ k: 'area', L: this.app.cizKat, col: app.prefs.col, name: '', p: rectPts(g.a, g.b) } as any); }
@@ -373,10 +375,12 @@ export class Editor {
   private lastId = '';
   openText(h: El) { if (this.app.readonly || !this.app.editable(h)) return; if (h.k === 'note') { this.app.edit = { at: h.at, id: h.id, t: h.t, pin: h.pin }; this.app.changed('ustte'); } else if (h.k === 'area') { const b = boxOf(h.p); this.app.edit = { at: [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2], id: h.id, t: h.name }; this.app.changed('ustte'); } }
   private dbl(_e: MouseEvent) { if (this.poly) this.bitir(); }
+  private yeniCizgi(w: number, m: Mod) { return new CanliCizgi(w, m, this.renk({ m, col: this.app.prefs.col } as any), KAGIT[this.app.prefs.paper].bg, 1 / this.cam.z, this.dpr, Math.floor(Math.random() * 100)); }
+  private dokusu(cz: CanliCizgi) { const k = uc(cz.m); return k.kuru || k.sulu ? { d: +cz.olcek.toPrecision(3), f: cz.f } : {}; }
   private finishStroke(g: Extract<Drag, { t: 'ciz' }>, cz = g.cz) {
     // Yakından çizilen çizgi daha ince adımla saklanır, yoksa kademeli görünür
     const u = this.cam.z > 3 ? 100 : 10; let p = cz.pts; if (p.length === 1) p = [p[0], { ...p[0], x: p[0].x + 1 / u }]; p = thinStroke(p, Math.max(0.5 / u, 0.15 / this.cam.z));
-    const e = this.app.addStroke({ k: 'stroke', L: this.app.cizKat, m: g.m, col: g.col, w: g.w, p: packStroke(p, u), ...(u === 10 ? {} : { u }) } as any); cz.uc(this.mc); if (e) this.asili.push(e); if (ortu(g.m) < 1) this.isle();
+    const e = this.app.addStroke({ k: 'stroke', L: this.app.cizKat, m: g.m, col: g.col, w: g.w, p: packStroke(p, u), ...(u === 10 ? {} : { u }), ...this.dokusu(cz) } as any); cz.uc(this.mc); if (e) this.asili.push(e); if (ortu(g.m) < 1) this.isle();
   }
   /** Sürüklenirken plandan kaldırılan nesnelerin yeri yenilenir */
   private gizliydi(g: Drag) { if (g.t === 'tasi' && g.moved) this.hasarla(elsBox(g.els)); else if (g.t === 'tutamac') this.hasarla(elBox(g.e)); else if (g.t === 'sil' && g.hit.size) this.hasarla(elsBox(this.app.els.filter((e) => g.hit.has(e.id)))); }
@@ -444,7 +448,7 @@ const pathHit = (e: El, p: XY, tol: number) => (e.k === 'area' ? pathDist(p, e.p
 const rectPts = (a: XY, b: XY): XY[] => [[a[0], a[1]], [b[0], a[1]], [b[0], b[1]], [a[0], b[1]]];
 const dedupe = (p: XY[]) => p.filter((q, i) => !i || dist(q, p[i - 1]) > 0.2);
 /** Seyreltilmiş çizgide silgi arası atlamasın diye ara nokta koyar */
-const sik = (p: PP[], m: number): PP[] => { const o: PP[] = [p[0]]; for (let i = 1; i < p.length; i++) { const a = p[i - 1], b = p[i], n = Math.min(200, Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / m)); for (let k = 1; k <= n; k++) o.push({ x: a.x + ((b.x - a.x) * k) / n, y: a.y + ((b.y - a.y) * k) / n, p: a.p + ((b.p - a.p) * k) / n }); } return o; };
+const sik = (p: PP[], m: number): PP[] => { const o: PP[] = [p[0]]; for (let i = 1; i < p.length; i++) { const a = p[i - 1], b = p[i], n = Math.min(200, Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / m)); for (let k = 1; k <= n; k++) o.push({ x: a.x + ((b.x - a.x) * k) / n, y: a.y + ((b.y - a.y) * k) / n, p: a.p + ((b.p - a.p) * k) / n, e: (a.e ?? 0) + (((b.e ?? 0) - (a.e ?? 0)) * k) / n }); } return o; };
 import { rid as newId } from '../core/merge';
 export const yaziyor = (t: EventTarget | null) => t instanceof HTMLElement && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName));
 export type { Note };

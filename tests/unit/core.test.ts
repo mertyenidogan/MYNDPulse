@@ -44,6 +44,9 @@ describe('geometri', () => {
     const o = 9e6, p: XY[] = [[o, o], [o + 400, o], [o + 400, o + 300], [o, o + 300]];
     expect(area(p) / 1e4).toBeCloseTo(12, 6); expect(centroid(p)[0]).toBeCloseTo(o + 200, 3); expect(centroid(p)[1]).toBeCloseTo(o + 150, 3);
   });
+  it('kalem basıncı ve yatıklığı aynı sayıda saklanır', () => {
+    const r = unpackStroke(packStroke([{ x: 0, y: 0, p: 0, e: 0 }, { x: 5, y: 0, p: 1, e: 0 }, { x: 10, y: 0, p: 0.37, e: 1 }, { x: 15, y: 0, p: 1, e: 0.56 }])); expect(r.map((q) => q.p)).toEqual([0, 1, 0.37, 1]); expect(r.map((q) => Math.round((q.e ?? 0) * 9))).toEqual([0, 0, 9, 5]); expect(r[0].e).toBeUndefined();
+  });
   it('kalem sıkıştırma 0,05 cm içinde geri açılır, hata birikmez', () => {
     const pts = Array.from({ length: 500 }, (_, i) => ({ x: 1234.567 + i * 0.333, y: -987.654 + Math.sin(i / 9) * 40, p: (i % 10) / 10 }));
     unpackStroke(packStroke(pts)).forEach((q, i) => { expect(Math.abs(q.x - pts[i].x)).toBeLessThan(0.0501); expect(Math.abs(q.y - pts[i].y)).toBeLessThan(0.0501); expect(q.p).toBeCloseTo(pts[i].p, 2); });

@@ -54,8 +54,12 @@ interface ElBase extends Rec {
   ref?: string;
 }
 export interface Stroke extends ElBase {
-  k: 'stroke'; m: 'kalem' | 'fosfor' | 'kursun'; col: string; w: number;
-  /** [x,y,basınç, dx,dy,basınç…] 1/u cm tamsayı, basınç 0-100, ilk nokta mutlak */
+  k: 'stroke'; /** kalem: keçe uçlu, kara: 6B, kece: kesik uçlu marker, sulu: suluboya */ m: 'kalem' | 'kursun' | 'kara' | 'komur' | 'firca' | 'kece' | 'sulu' | 'fosfor'; col: string; w: number;
+  /** çizildiği yakınlıkta bir ekran noktası kaç cm; kâğıt dokusu bu ölçekte basılır */
+  d?: number;
+  /** kâğıda oturuşu 0-99: üst üste tarayınca çizgiler aynı tepelere basmaz, koyulaşır */
+  f?: number;
+  /** [x,y,basınç, dx,dy,basınç…] 1/u cm tamsayı, basınç 0-100 (kalem yatıksa + 101 × yatıklık 1-9), ilk nokta mutlak */
   p: number[];
   /** 1 cm'deki adım sayısı; yoksa 10. Çok yakından çizilen çizgi 100 kullanır. */
   u?: number;
@@ -115,3 +119,10 @@ export const PALETTE = [
   { ad: 'Gri', hex: '#8A8A86' },
   { ad: 'Sarı', hex: '#F2C230' },
 ] as const;
+/** Eskiz renk takımları */
+export const TAKIMLAR: { id: string; ad: string; r: readonly { ad: string; hex: string }[] }[] = [
+  { id: 'eskiz', ad: 'Eskiz', r: PALETTE },
+  { id: 'gri', ad: 'Gri', r: [{ ad: 'Sıcak gri 1', hex: '#D9D6D0' }, { ad: 'Sıcak gri 3', hex: '#BDB8B0' }, { ad: 'Sıcak gri 5', hex: '#98928A' }, { ad: 'Sıcak gri 7', hex: '#6B665F' }, { ad: 'Soğuk gri 1', hex: '#D3D9DE' }, { ad: 'Soğuk gri 3', hex: '#AEB8C1' }, { ad: 'Soğuk gri 5', hex: '#808D99' }, { ad: 'Soğuk gri 7', hex: '#4F5B66' }] },
+  { id: 'toprak', ad: 'Toprak', r: [{ ad: 'Sanguin', hex: '#A5432D' }, { ad: 'Sepya', hex: '#6B4A32' }, { ad: 'Umbra', hex: '#4A3728' }, { ad: 'Bordo', hex: '#7A2631' }, { ad: 'Terrakotta', hex: '#CC6B49' }, { ad: 'Aşı boyası', hex: '#C8892F' }, { ad: 'Kil', hex: '#A88A72' }, { ad: 'Kum', hex: '#D9BE94' }] },
+  { id: 'peyzaj', ad: 'Peyzaj', r: [{ ad: 'Çim', hex: '#7FA650' }, { ad: 'Zeytin', hex: '#6E7B3A' }, { ad: 'Çam', hex: '#2F5D46' }, { ad: 'Adaçayı', hex: '#A3B59A' }, { ad: 'Gök', hex: '#A9CFE3' }, { ad: 'Su', hex: '#7FB4CC' }, { ad: 'Deniz', hex: '#2F7A94' }, { ad: 'Gölge', hex: '#6F6A9A' }] },
+];

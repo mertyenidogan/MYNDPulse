@@ -13,17 +13,17 @@ import { boxOk, boxUnion, boxGrow } from './core/geom';
 import { elsBox, type Kagit } from './canvas/render';
 import type { Sync, SyncState } from './sync/engine';
 
-export type ToolId = 'sec' | 'el' | 'kalem' | 'kursun' | 'fosfor' | 'cizgi' | 'duvar' | 'alan' | 'dikdortgen' | 'olcu' | 'not' | 'silgi' | 'tefris' | 'kalibre';
+export type ToolId = 'sec' | 'el' | 'kalem' | 'kursun' | 'kara' | 'komur' | 'firca' | 'kece' | 'sulu' | 'fosfor' | 'cizgi' | 'duvar' | 'alan' | 'dikdortgen' | 'olcu' | 'not' | 'silgi' | 'tefris' | 'kalibre';
 export interface Layer { id: string; name: string; o: number; vis: 0 | 1; lock: 0 | 1; op: number }
 export interface Prefs {
-  tool: ToolId; col: string; w: Record<string, number>; wallT: number; paper: Kagit; /** adım, cm; 0: serbest */ grid: number; /** çizilenlere yapış */ snap: boolean; /** altlık planına da yapış */ snapBase: boolean; /** yalnız yatay ve düşey */ dik: boolean; showGrid: boolean; gridTip: 'nokta' | 'cizgi'; /** simgelerin altında ad */ yazili: boolean; /** kadran ve düğmelerde hafif titreşim */ titre: boolean; /** silgi çizgiyi bölmez, dokunduğu nesneyi bütün siler */ silNesne: boolean; /** kalemin yazdığı katman */ kat: string; /** altlığın saydamlığı */ baseOp: number; /** altlık planı görünür */ baseGor: boolean; /** başlık başına son araç */ son: Record<string, ToolId>; pen: 'auto' | 'on' | 'off';
+  tool: ToolId; col: string; w: Record<string, number>; wallT: number; paper: Kagit; /** adım, cm; 0: serbest */ grid: number; /** çizilenlere yapış */ snap: boolean; /** altlık planına da yapış */ snapBase: boolean; /** yalnız yatay ve düşey */ dik: boolean; showGrid: boolean; gridTip: 'nokta' | 'cizgi'; /** simgelerin altında ad */ yazili: boolean; /** kadran ve düğmelerde hafif titreşim */ titre: boolean; /** silgi çizgiyi bölmez, dokunduğu nesneyi bütün siler */ silNesne: boolean; /** kalemin yazdığı katman */ kat: string; /** altlığın saydamlığı */ baseOp: number; /** altlık planı görünür */ baseGor: boolean; /** başlık başına son araç */ son: Record<string, ToolId>; /** her kalem kendi rengini hatırlar */ renk: Partial<Record<ToolId, string>>; /** açık renk takımı ve kullanıcının kendi renkleri */ takim: string; ozel: string[]; pen: 'auto' | 'on' | 'off';
   route: { project?: string; sheet?: string; prop?: string }; fav: string[]; ad: string; sag: boolean; dash: boolean; baseVis: { tefris: boolean; mekan: boolean; cizgi: boolean; aks: boolean; yazi: boolean; duvar: boolean };
 }
 const PREFS: Prefs = {
-  tool: 'kalem', col: '#D7262B', w: { kalem: 3, kursun: 2.4, fosfor: 16, cizgi: 2.4, silgi: 22 }, wallT: 10, paper: 'beyaz', grid: 5, snap: true, snapBase: true, dik: false, showGrid: true, gridTip: 'nokta', yazili: false, titre: true, silNesne: false, kat: 'eskiz', baseOp: 1, baseGor: true, son: {}, pen: 'auto', route: {}, fav: ['koltuk-uclu', 'masa-6', 'yatak-cift', 'gardirop', 'klozet', 'lavabo'], ad: '', sag: false, dash: false,
+  tool: 'kalem', col: '#D7262B', w: { kalem: 3, kursun: 2.6, kara: 6, komur: 16, firca: 7, kece: 18, sulu: 34, fosfor: 16, cizgi: 2.4, silgi: 22 }, wallT: 10, paper: 'beyaz', grid: 5, snap: true, snapBase: true, dik: false, showGrid: true, gridTip: 'nokta', yazili: false, titre: true, silNesne: false, kat: 'eskiz', baseOp: 1, baseGor: true, son: {}, renk: { kalem: '#D7262B', kursun: '#1E1E1E', kara: '#1E1E1E', komur: '#1E1E1E', firca: '#1E1E1E', kece: '#AEB8C1', sulu: '#7FB4CC', fosfor: '#F2C230' }, takim: 'eskiz', ozel: [], pen: 'auto', route: {}, fav: ['koltuk-uclu', 'masa-6', 'yatak-cift', 'gardirop', 'klozet', 'lavabo'], ad: '', sag: false, dash: false,
   baseVis: { tefris: false, mekan: true, cizgi: true, aks: true, yazi: true, duvar: true },
 };
-const loadPrefs = (): Prefs => { try { const p = JSON.parse(localStorage.getItem('mynd-eskiz-tercih') ?? '{}'); return { ...PREFS, ...p, w: { ...PREFS.w, ...p.w }, baseVis: { ...PREFS.baseVis, ...p.baseVis } }; } catch { return structuredClone(PREFS); } };
+const loadPrefs = (): Prefs => { try { const p = JSON.parse(localStorage.getItem('mynd-eskiz-tercih') ?? '{}'); return { ...PREFS, ...p, w: { ...PREFS.w, ...p.w }, renk: { ...PREFS.renk, ...p.renk }, baseVis: { ...PREFS.baseVis, ...p.baseVis } }; } catch { return structuredClone(PREFS); } };
 
 export interface Toast { id: number; t: string; tip?: 'hata' | 'tamam'; is?: { ad: string; f: () => void } }
 export interface Snapshot { v: 1; recs: PropRec[] }
@@ -68,7 +68,9 @@ export class App {
   hata(e: unknown, on = '') { console.error(e); this.toast((on ? on + ' ' : '') + (e instanceof Error ? e.message : (e as any)?.message ?? String(e)), 'hata'); }
 
   setPrefs(p: Partial<Prefs>, k: 'ustte' | 'icerik' = 'ustte') { this.prefs = { ...this.prefs, ...p }; try { localStorage.setItem('mynd-eskiz-tercih', JSON.stringify(this.prefs)); } catch { /* özel sekme */ } this.changed(k); }
-  tool(t: ToolId) { if (t !== 'tefris') this.place = null; if (t !== 'sec' && t !== 'tefris') this.sel = new Set(); this.setPrefs({ tool: t }); }
+  tool(t: ToolId) { if (t !== 'tefris') this.place = null; if (t !== 'sec' && t !== 'tefris') this.sel = new Set(); const c = this.prefs.renk[t]; this.setPrefs(c ? { tool: t, col: c } : { tool: t }); }
+  /** Rengi seçer; elde kalem varsa renk o kalemin olur */
+  renkSec(col: string) { const { tool, renk } = this.prefs; this.setPrefs(renk[tool] ? { col, renk: { ...renk, [tool]: col } } : { col }); }
 
   /* ---- açılış ---- */
   async open(dbName?: string) {

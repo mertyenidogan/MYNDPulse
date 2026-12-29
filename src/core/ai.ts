@@ -3,7 +3,7 @@ import type { Area, BaseModel, Box, Dim, El, Furn, Line, Note, Stroke, Wall, XY 
 import { area, boxGrow, boxOf, centroid, dist, normDeg, pathLen, r1, simplify, unpackStroke } from './geom';
 import { item, TEFRIS, KATEGORILER } from './tefris';
 import type { NewEl } from './legacy';
-import { PALETTE } from './types';
+import { TAKIMLAR } from './types';
 
 export const AI_FORMAT = 'mynd-eskiz-oneri';
 
@@ -13,7 +13,8 @@ const one = (t: string) => String(t).replace(/\s*\r?\n\s*/g, ' / ').trim();
 const n2 = (x: number) => (Math.round(x * 100) / 100).toFixed(2);
 const P = (p: XY) => [Math.round(p[0]), Math.round(p[1])] as XY;
 const J = (v: unknown) => JSON.stringify(v);
-const colName = (h: string) => PALETTE.find((c) => c.hex.toUpperCase() === h.toUpperCase())?.ad ?? h;
+const KALEM_AD: Partial<Record<Stroke['m'], string>> = { fosfor: 'FOSFORLU', kece: 'MARKER BOYAMA', sulu: 'SULUBOYA BOYAMA' };
+const colName = (h: string) => TAKIMLAR.flatMap((t) => t.r).find((c) => c.hex.toUpperCase() === h.toUpperCase())?.ad ?? h;
 
 /** Kısa ama tekil kimlik: yanıt başka cihazda, günler sonra yapıştırılsa da eşleşir. */
 export function shortIds(els: { id: string }[]): Map<string, string> {
@@ -59,7 +60,7 @@ export function aiText(meta: AiMeta, base: BaseModel | null, els: El[]): string 
       else if (e.k === 'line') L.push(`${h}ÇİZGİ · renk ${colName(e.col)} · ${n2(pathLen(e.p, !!e.closed) / 100)} m · plan_cm ${J(e.p.map(P))}`);
       else {
         const pts = unpackStroke(e.p, e.u).map((q) => [q.x, q.y] as XY); let tol = 4, s = simplify(pts, tol); while (s.length > 30 && tol < 1e4) { tol *= 1.6; s = simplify(pts, tol); }
-        L.push(`${h}${e.m === 'fosfor' ? 'FOSFORLU' : 'KALEM'} · renk ${colName(e.col)} · kutu_cm ${J(boxOf(pts).map(Math.round))} · plan_cm(${s.length}/${pts.length} nokta) ${J(s.map(P))}${in_(centroid(pts))}`);
+        L.push(`${h}${KALEM_AD[e.m] ?? 'KALEM'} · renk ${colName(e.col)} · kutu_cm ${J(boxOf(pts).map(Math.round))} · plan_cm(${s.length}/${pts.length} nokta) ${J(s.map(P))}${in_(centroid(pts))}`);
       }
     }
   }

@@ -2,9 +2,11 @@
 import type { ComponentChildren } from 'preact';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { app, type ToolId } from '../app';
+import { dokuHazir } from '../canvas/doku';
+import { cizgiBas, cizgiYolu, uc, type Mod } from '../canvas/murekkep';
 import { KAGIT, murekkep } from '../canvas/render';
 import { araTefris, item, KATEGORILER, type Item } from '../core/tefris';
-import { PALETTE } from '../core/types';
+import { TAKIMLAR } from '../core/types';
 import { Ikon } from './ikon';
 import { Sembol, titre, useApp, useUi } from './parca';
 
@@ -42,6 +44,13 @@ function Kadran({ yon, R, v, min, max, adim, on, ad, renk }: { yon: Yon; R: numb
 }
 const Orta = ({ yon, tek, children }: { yon: Yon; tek?: boolean; children: ComponentChildren }) => <div class={'yay-orta o-' + yon + (tek ? ' tek' : '')}>{children}</div>;
 
+/** Kalemin gerçek izi: düğmedeki örnek de tuvaldeki motorla çizilir */
+function Iz({ m, w, col, b }: { m: Mod; w: number; col: string; b: number }) {
+  const r = useRef<HTMLCanvasElement>(null), h = 24, k = KAGIT[app.prefs.paper], renk = uc(m).carp ? col : murekkep(col, k), hazir = dokuHazir();
+  useEffect(() => { const c = r.current!, D = Math.min(3, devicePixelRatio || 1), x = c.getContext('2d')!, pay = 5 + w / 2; c.width = b * D; c.height = h * D; x.setTransform(D, 0, 0, -D, 0, h * D); cizgiBas(x, cizgiYolu(Array.from({ length: 25 }, (_, i) => { const t = i / 24; return { x: pay + (b - 2 * pay) * t, y: h / 2 + (h / 2 - 3 - w / 2) * Math.sin(t * Math.PI * 2 + 0.3) * 0.9, p: 0.3 + 0.55 * Math.sin(t * Math.PI) }; }), w, m), w, m, renk, k.bg, 1, 1, 23); }, [m, w, renk, b, hazir, k]);
+  return <canvas ref={r} class="iz" style={{ width: b + 'px', height: h + 'px', background: !!k.koyu === (document.documentElement.dataset.theme === 'dark') ? undefined : k.bg }} aria-hidden="true" />;
+}
+
 /* ================= tefrişi plana sürükleme ================= */
 /** Sembolü sürükle ya da dokunup plana yerleştir. liste: parmakla kaydırılan panelde sürükleme yönü ayrılır */
 export function useTefSur(liste = false) {
@@ -58,19 +67,21 @@ export function useTefSur(liste = false) {
 /* ================= başlıklar ================= */
 const KISA: Record<string, [string, string]> = { Sık: ['Sık', 'yildiz'], Oturma: ['Oturma', 'tefris'], Yemek: ['Yemek', 'yemek'], Yatak: ['Yatak', 'yatak'], Mutfak: ['Mutfak', 'mutfak'], 'Islak hacim': ['Islak', 'islak'], 'Antre ve depo': ['Antre', 'antre'], Ofis: ['Ofis', 'ofis'], 'Dış alan': ['Dış', 'dis'] };
 const TKAT = ['Sık', ...KATEGORILER.filter((k) => k !== 'Yapı')], YAPI: [string, string, string][] = [['kapi', 'Kapı', 'kapi'], ['kapi-cift', 'Çift kapı', 'kapi2'], ['kapi-surme', 'Sürme', 'surme'], ['pencere', 'Pencere', 'pencere']], YAPI2: [string, string, string][] = [['kolon', 'Kolon', 'kolon'], ['merdiven', 'Merdiven', 'merdiven'], ['asansor', 'Asansör', 'asansor'], ['donus-150', 'Ø150', 'donus']];
+/** Kalemler: araç, ad, simge, örnek izin kalınlığı */
+const KALEMLER: [Mod, string, string, number][] = [['kalem', 'Kalem', 'kalem', 2.4], ['kursun', 'Kurşun', 'kursun', 2.6], ['kara', 'Kara kalem', 'kara', 5.5], ['komur', 'Kömür', 'komur', 11], ['firca', 'Fırça', 'firca', 6], ['kece', 'Marker', 'kece', 10], ['sulu', 'Suluboya', 'sulu', 13], ['fosfor', 'Fosforlu', 'fosfor', 10]];
 export interface BaslikT { id: string; ad: string; ikon: string; arac: ToolId[]; R: number }
 export const BASLIKLAR: BaslikT[] = [
-  { id: 'sec', ad: 'Seç', ikon: 'sec', arac: ['sec', 'el', 'kalibre'], R: 128 }, { id: 'ciz', ad: 'Çiz', ikon: 'kalem', arac: ['kalem', 'kursun', 'fosfor', 'cizgi'], R: 204 }, { id: 'yapi', ad: 'Yapı', ikon: 'duvar', arac: ['duvar'], R: 212 },
-  { id: 'tefris', ad: 'Tefriş', ikon: 'tefris', arac: [], R: 252 }, { id: 'olcu', ad: 'Ölçü', ikon: 'olcu', arac: ['olcu', 'not', 'alan', 'dikdortgen'], R: 146 }, { id: 'silgi', ad: 'Silgi', ikon: 'silgi', arac: ['silgi'], R: 158 }, { id: 'proje', ad: 'Proje', ikon: 'oneri', arac: [], R: 164 },
+  { id: 'sec', ad: 'Seç', ikon: 'sec', arac: ['sec', 'el', 'kalibre'], R: 128 }, { id: 'ciz', ad: 'Çiz', ikon: 'kalem', arac: KALEMLER.map((k) => k[0]), R: 236 }, { id: 'yapi', ad: 'Yapı', ikon: 'duvar', arac: ['duvar'], R: 212 },
+  { id: 'tefris', ad: 'Tefriş', ikon: 'tefris', arac: [], R: 252 }, { id: 'olcu', ad: 'Şekil', ikon: 'olcu', arac: ['cizgi', 'dikdortgen', 'alan', 'olcu', 'not'], R: 178 }, { id: 'silgi', ad: 'Silgi', ikon: 'silgi', arac: ['silgi'], R: 158 }, { id: 'proje', ad: 'Proje', ikon: 'oneri', arac: [], R: 164 },
 ];
 /** Klavye: harf → araç */
-export const TUSLAR: Record<string, ToolId> = { k: 'kalem', f: 'fosfor', ç: 'cizgi', c: 'cizgi', d: 'duvar', a: 'alan', o: 'olcu', n: 'not', e: 'silgi', v: 'sec', h: 'el' };
-const ALET: Partial<Record<ToolId, [string, string]>> = { kursun: ['Kurşun', 'kursun'], fosfor: ['Fosforlu', 'fosfor'], cizgi: ['Çizgi', 'cizgi'], el: ['Kaydır', 'el'], not: ['Not', 'yazi'], alan: ['Alan', 'alan'], dikdortgen: ['Alan', 'dikdortgen'] };
+export const TUSLAR: Record<string, ToolId> = { k: 'kalem', p: 'kursun', b: 'kara', m: 'kece', u: 'sulu', f: 'fosfor', ç: 'cizgi', c: 'cizgi', d: 'duvar', a: 'alan', o: 'olcu', n: 'not', e: 'silgi', v: 'sec', h: 'el' };
+const ALET: Partial<Record<ToolId, [string, string]>> = { ...Object.fromEntries(KALEMLER.slice(1).map(([id, ad, ikon]) => [id, [ad, ikon]])), cizgi: ['Çizgi', 'cizgi'], olcu: ['Ölçü', 'olcu'], el: ['Kaydır', 'el'], not: ['Not', 'yazi'], alan: ['Alan', 'alan'], dikdortgen: ['Dikdörtgen', 'dikdortgen'] };
 const KISAYOL: Record<string, string> = { sec: 'V', ciz: 'K', yapi: 'D', tefris: 'T', olcu: 'O', silgi: 'E' };
 /** Parmakla kullanılan ekran: hedefler 44 px'e büyür */
 const KABA = matchMedia('(pointer: coarse)').matches;
 const NESNESIL: [string, string] = ['Nesne sil', 'nesnesil'];
-const KALIN: Partial<Record<ToolId, [number, number]>> = { kalem: [0.8, 14], kursun: [0.8, 10], fosfor: [6, 44], cizgi: [0.8, 12], silgi: [8, 80] };
+const KALIN: Partial<Record<ToolId, [number, number]>> = { kalem: [0.8, 14], kursun: [0.8, 10], kara: [2, 24], komur: [5, 50], firca: [2, 32], kece: [6, 60], sulu: [10, 120], fosfor: [6, 44], cizgi: [0.8, 12], silgi: [8, 80] };
 
 export function Basliklar() {
   const a = useApp(), ui = useUi(), p = a.prefs, nav = useRef<HTMLElement>(null), yon: Yon = ui.dar ? 'alt' : p.sag ? 'sag' : 'sol', [, ciz] = useState(0), klavye = useRef(false), yapiMi = !!a.place && item(a.place)?.kat === 'Yapı', cizim = !!a.prop && !a.viewRev;
@@ -83,11 +94,11 @@ export function Basliklar() {
   const acik = BASLIKLAR.find((b) => b.id === ui.yay), o = (() => {
     const n = acik && nav.current, d = n && n.querySelector<HTMLElement>(`[data-b="${acik.id}"]`); if (!n || !d) return null; const N = n.getBoundingClientRect(), D = d.getBoundingClientRect(), W = innerWidth, H = innerHeight;
     if (yon === 'alt') { const R = Math.min(acik.id === 'tefris' ? 186 : acik.R, W / 2 - 6, N.top - 60); return { R, y: N.top - 4, x: Math.min(W - R - 6, Math.max(R + 6, (D.left + D.right) / 2)) }; }
-    const R = Math.min(acik.R + (KABA && acik.id === 'ciz' ? 24 : 0), H / 2 - 8); return { R, x: yon === 'sol' ? N.right + 5 : N.left - 5, y: Math.min(H - R - 8, Math.max(R + 8, (D.top + D.bottom) / 2)) };
+    const R = Math.min(acik.R + (KABA && acik.id === 'ciz' ? 24 : 0), H / 2 - 8); return { R, x: yon === 'sol' ? N.right + 5 : N.left - 5, y: Math.max(R + 8, Math.min(H - R - 8, Math.max(R + 70, (D.top + D.bottom) / 2))) };
   })();
   // Mercek açık başlığın, yoksa etkin aracın altında durur
   const sira = BASLIKLAR.findIndex((b) => b.id === (ui.yay ?? aktif)), n = ui.dar && p.sag ? 6 - sira : sira;
-  return <><nav ref={nav} class={'basliklar yuzen' + (p.yazili ? ' yazili' : '')} aria-label="Ana başlıklar"><em class={'mercek' + (ui.yay ? ' dolu' : '') + (sira < 0 ? ' yok' : '')} style={{ '--n': String(Math.max(0, n)) }} aria-hidden="true" />{BASLIKLAR.map((b) => { const t = b.id === 'silgi' && p.silNesne ? NESNESIL : b.id === aktif && ALET[p.tool] && !a.place ? ALET[p.tool]! : null, on = b.id === aktif; return <button key={b.id} type="button" data-b={b.id} class={'bs' + (on ? ' on' : '') + (ui.yay === b.id ? ' acik' : '')} aria-expanded={ui.yay === b.id} aria-controls={ui.yay === b.id ? 'yay' : undefined} aria-label={b.ad} data-ad={ui.dar ? undefined : (t?.[0] ?? b.ad) + (KISAYOL[b.id] ? '  ' + KISAYOL[b.id] : '')} disabled={!cizim && b.id !== 'proje' && b.id !== 'sec'} onClick={(e) => bas(b, e)}><Ikon ad={t?.[1] ?? b.ikon} b={21} />{p.yazili && <span>{t?.[0] ?? b.ad}</span>}{b.id === 'ciz' && <i style={{ background: goster(p.col) }} />}</button>; })}</nav>
+  return <><nav ref={nav} class={'basliklar yuzen' + (p.yazili ? ' yazili' : '')} aria-label="Ana başlıklar"><em class={'mercek' + (ui.yay ? ' dolu' : '') + (sira < 0 ? ' yok' : '')} style={{ '--n': String(Math.max(0, n)) }} aria-hidden="true" />{BASLIKLAR.map((b) => { const t = b.id === 'silgi' && p.silNesne ? NESNESIL : b.id === aktif && ALET[p.tool] && !a.place ? ALET[p.tool]! : null, on = b.id === aktif; return <button key={b.id} type="button" data-b={b.id} class={'bs' + (on ? ' on' : '') + (ui.yay === b.id ? ' acik' : '')} aria-expanded={ui.yay === b.id} aria-controls={ui.yay === b.id ? 'yay' : undefined} aria-label={b.ad} data-ad={ui.dar ? undefined : (t?.[0] ?? b.ad) + (KISAYOL[b.id] ? '  ' + KISAYOL[b.id] : '')} disabled={!cizim && b.id !== 'proje' && b.id !== 'sec'} onClick={(e) => bas(b, e)}><Ikon ad={t?.[1] ?? b.ikon} b={21} />{p.yazili && <span>{t?.[0] ?? b.ad}</span>}{b.id === 'ciz' && <i style={{ background: goster(p.renk[p.tool] ?? p.renk[p.son.ciz ?? 'kalem'] ?? p.col) }} />}</button>; })}</nav>
     {acik && o && <Yay yon={yon} R={o.R} x={o.x} y={o.y} ad={acik.ad} key={acik.id} id="yay" klavye={klavye.current} donus={() => nav.current?.querySelector<HTMLElement>(`[data-b="${acik.id}"]`)} cikis={() => ui.yayAc(null)}><Icerik b={acik.id} yon={yon} R={o.R} /></Yay>}</>;
 }
 
@@ -96,16 +107,19 @@ function Icerik({ b, yon, R }: { b: string; yon: Yon; R: number }) {
   const kalin = (t: ToolId) => { const k = KALIN[t]; return k && <Kadran yon={yon} R={R} v={p.w[t]} min={k[0]} max={k[1]} ad="Kalınlık" renk={t === 'silgi' ? undefined : goster(p.col)} on={(v) => a.setPrefs({ w: { ...p.w, [t]: v } })} />; };
   if (b === 'sec') return <><YaySec {...S} r={R * 0.66} i={0} n={3} ikon="sec" ad="Seç" acik={p.tool === 'sec' && !a.place} on={() => { a.tool('sec'); kapat(); }} /><YaySec {...S} r={R * 0.66} i={1} n={3} ikon="el" ad="Kaydır" acik={p.tool === 'el'} on={() => { a.tool('el'); kapat(); }} /><YaySec {...S} r={R * 0.66} i={2} n={3} ikon="tumu" ad="Tümü" off={a.readonly} on={() => { a.tool('sec'); a.sel = new Set(a.visible().filter((x) => a.editable(x) && x.k !== 'img').map((x) => x.id)); a.changed('ustte'); kapat(); }} /></>;
   if (b === 'ciz') {
-    const l: [ToolId, string, string, boolean?][] = [['kalem', 'Kalem', 'kalem'], ['kursun', 'Kurşun', 'kursun'], ['fosfor', 'Fosforlu', 'fosfor'], ['cizgi', 'Çizgi', 'cizgi', false], ['cizgi', 'Kesik', 'kesik', true]], t = KALIN[p.tool] && p.tool !== 'silgi' ? p.tool : 'kalem', w = p.w[t];
-    return <>{kalin(t)}{l.map(([id, ad, ikon, dash], i) => <YaySec {...S} key={ad} r={R - (yon === 'alt' ? 45 : 56)} i={i} n={5} ikon={ikon} ad={ad} acik={p.tool === id && (dash === undefined || p.dash === dash)} on={arac(id, dash === undefined ? {} : { dash })} />)}
-      {PALETTE.map((c, i) => <YaySec {...S} key={c.hex} cls="renk" r={R - (yon === 'alt' ? 92 : 112)} i={i} n={PALETTE.length} ad={c.ad} acik={p.col === c.hex} on={() => { if (!KALIN[p.tool] || p.tool === 'silgi') a.tool('kalem'); a.setPrefs({ col: c.hex }); }}><i style={{ background: goster(c.hex) }} /></YaySec>)}
-      <Orta yon={yon}><b>{say(w)}</b><i class="uc" style={{ height: Math.min(22, Math.max(1, w / (t === 'fosfor' ? 2 : 1))) + 'px', background: goster(p.col), opacity: t === 'fosfor' ? 0.5 : 1 }} /></Orta></>;
+    const t = KALIN[p.tool] && p.renk[p.tool] ? p.tool : 'kalem', ic = yon === 'alt' ? 96 : 118, takim = TAKIMLAR.find((x) => x.id === p.takim), renkler = takim?.r ?? p.ozel.map((hex) => ({ ad: hex, hex })), sira = [...TAKIMLAR.map((x) => x.id), 'kendi'], sonraki = sira[(sira.indexOf(takim?.id ?? 'kendi') + 1) % sira.length], ornek = TAKIMLAR.find((x) => x.id === sonraki)?.r.map((x) => x.hex) ?? p.ozel, n = Math.max(9, renkler.length + (takim ? 1 : 2));
+    const sec = (hex: string) => { if (!p.renk[p.tool]) a.tool('kalem'); a.renkSec(hex); };
+    return <>{kalin(t)}{KALEMLER.map(([id, ad, , w], i) => <YaySec {...S} key={id} cls="kal" r={R - (yon === 'alt' ? 45 : 58)} i={i} n={KALEMLER.length} ad={ad} acik={p.tool === id && !a.place} on={arac(id)}><Iz m={id} w={w} col={p.renk[id]!} b={yon === 'alt' ? 42 : 52} /><span>{ad}</span></YaySec>)}
+      {renkler.map((c, i) => <YaySec {...S} key={p.takim + c.hex} cls="renk" r={R - ic} i={i} n={n} ad={c.ad} acik={p.col === c.hex} on={() => sec(c.hex)}><i style={{ background: goster(c.hex) }} /></YaySec>)}
+      {!takim && <label class="ys renk ekle" style={yer(yon, R - ic, renkler.length, n)} title="Renk ekle"><Ikon ad="arti" b={18} /><input type="color" aria-label="Renk ekle" value={p.col} onChange={(e) => { const hex = e.currentTarget.value.toUpperCase(); a.setPrefs({ ozel: [...p.ozel.filter((x) => x !== hex), hex].slice(-8) }); sec(hex); }} /></label>}
+      <YaySec {...S} cls="renk takim" r={R - ic} i={n - 1} n={n} ad={`Renk takımı: ${TAKIMLAR.find((x) => x.id === sonraki)?.ad ?? 'Kendi renklerim'}`} on={() => a.setPrefs({ takim: sonraki })}>{ornek.length ? <i>{[0, 2, 4, 6].map((k) => <b key={k} style={{ background: goster(ornek[k % ornek.length]) }} />)}</i> : <Ikon ad="arti" b={16} />}</YaySec>
+      <Orta yon={yon}><b>{say(p.w[t])}</b><small>{takim?.ad ?? 'Kendi'}</small></Orta></>;
   }
   if (b === 'yapi') { const dis = R - (yon === 'alt' ? 54 : 66); return <><Kadran yon={yon} R={R} v={p.wallT} min={5} max={50} adim={5} ad="Duvar kalınlığı, cm" on={(v) => { a.setPrefs({ wallT: v }); if (p.tool !== 'duvar') a.tool('duvar'); }} />
     <YaySec {...S} r={dis} i={0} n={5} ikon="duvar" ad="Duvar" acik={p.tool === 'duvar'} on={arac('duvar')} />{YAPI.map(([id, ad, ikon], i) => <YaySec {...S} key={id} r={dis} i={i + 1} n={5} ikon={ikon} ad={ad} acik={a.place === id} {...sur(id)} />)}
     {R < 185 && yon !== 'alt' ? <YaySec {...S} r={R - 122} i={1} n={3} ikon="arti" ad="Diğer" on={() => { ui.tefKatSec('Yapı'); ui.ac('tefris'); }} /> : YAPI2.map(([id, ad, ikon], i) => <YaySec {...S} key={id} r={yon === 'alt' ? R - 105 : R - 128} i={i} n={4} ikon={ikon} ad={ad} acik={a.place === id} {...sur(id)} />)}<Orta yon={yon} tek><b>{p.wallT}</b><small>cm</small></Orta></>; }
   if (b === 'tefris') return <TefYay yon={yon} R={R} sur={sur} />;
-  if (b === 'olcu') return <>{([['olcu', 'Ölçü', 'olcu'], ['not', 'Not', 'yazi'], ['alan', 'Alan', 'alan'], ['dikdortgen', 'Dikdörtgen', 'dikdortgen']] as [ToolId, string, string][]).map(([id, ad, ikon], i) => <YaySec {...S} key={id} r={R * 0.68} i={i} n={4} ikon={ikon} ad={ad} acik={p.tool === id} on={() => { a.tool(id); kapat(); }} />)}</>;
+  if (b === 'olcu') { const l: [ToolId, string, string, boolean?][] = [['cizgi', 'Çizgi', 'cizgi', false], ['cizgi', 'Kesik', 'kesik', true], ['dikdortgen', 'Dikdörtgen', 'dikdortgen'], ['alan', 'Alan', 'alan'], ['olcu', 'Ölçü', 'olcu'], ['not', 'Not', 'yazi']]; return <>{p.tool === 'cizgi' && kalin('cizgi')}{l.map(([id, ad, ikon, dash], i) => <YaySec {...S} key={ad} r={R - 58} i={i} n={l.length} ikon={ikon} ad={ad} acik={p.tool === id && (dash === undefined || p.dash === dash)} on={() => { a.tool(id); if (dash !== undefined) a.setPrefs({ dash }); else kapat(); }} />)}{p.tool === 'cizgi' && <Orta yon={yon}><b>{say(p.w.cizgi)}</b></Orta>}</>; }
   if (b === 'silgi') return <>{p.silNesne ? null : kalin('silgi')}<YaySec {...S} r={R - 58} i={0} n={4} ikon="nesnesil" ad="Nesne sil" acik={p.silNesne} on={() => { a.setPrefs({ silNesne: true }); kapat(); }} />{[12, 26, 54].map((w, i) => <YaySec {...S} key={w} cls="boy" r={R - 58} i={i + 1} n={4} ad={['İnce silgi', 'Orta silgi', 'Geniş silgi'][i]} acik={!p.silNesne && p.w.silgi === w} on={() => a.setPrefs({ silNesne: false, w: { ...p.w, silgi: w } })}><i style={{ width: [10, 18, 30][i] + 'px', height: [10, 18, 30][i] + 'px' }} /></YaySec>)}{!p.silNesne && <Orta yon={yon}><b>{say(p.w.silgi)}</b></Orta>}</>;
   const git = (f: () => void) => () => { kapat(); f(); };
   return <>{([['oneri', 'Öneriler', () => ui.ac('oneri'), false], ['revizyon', 'Revizyon', () => ui.ac('revizyon'), !a.prop], ['kopya', 'Çoğalt', () => void a.duplicate(), !a.prop], ['ice', 'Dosya aç', () => ui.dosyaSec(), false], ['disa', 'Dışa aktar', () => ui.pen('cikti'), !a.prop], ['ayar', 'Ayarlar', () => ui.pen('ayar'), false]] as [string, string, () => void, boolean][]).map(([ikon, ad, f, off], i) => <YaySec {...S} key={ad} r={R * 0.7} i={i} n={6} ikon={ikon} ad={ad} off={off} on={git(f)} />)}</>;

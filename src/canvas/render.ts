@@ -3,7 +3,7 @@ import type { BaseModel, Box, Dim, El, Furn, Img, Stroke, Wall, XY } from '../co
 import { area, boxGrow, boxHit, boxOf, boxUnion, centroid, dist, inPoly, m2, NOBOX, offsetPath, rad, rot, unpackStroke, type PP } from '../core/geom';
 import { item, symbol, type Prim } from '../core/tefris';
 import { boxOk } from '../core/geom';
-import { cizgiYolu, ortu } from './murekkep';
+import { cizgiBas, cizgiYolu, tasma, uc, type CizgiYolu } from './murekkep';
 
 export type Kagit = 'beyaz' | 'eskiz' | 'siyah';
 export const KAGIT: Record<Kagit, { bg: string; ink: string; soft: string; faint: string; grid: string; grid2: string; nokta: string; nokta2: string; fill: string; wall: string; koyu: boolean }> = {
@@ -18,7 +18,7 @@ const lum = (h: string) => { const n = parseInt(h.slice(1), 16); return (0.299 *
 export const murekkep = (c: string, t: Theme) => { if (!/^#[0-9a-f]{6}$/i.test(c)) return t.ink; const l = lum(c); return t.koyu && l < 0.22 ? t.ink : !t.koyu && l > 0.93 ? t.ink : c; };
 
 /* ---- yol önbelleği: kayıt nesnesi değişmez olduğu için anahtar kendisi ---- */
-interface Cache { path?: Path2D; kalin?: number; path2?: Path2D; box: Box; pts?: PP[] }
+interface Cache { path?: Path2D; cizgi?: CizgiYolu; path2?: Path2D; box: Box; pts?: PP[] }
 const cache = new WeakMap<object, Cache>();
 
 function primTo(p: Path2D, q: Prim) {
@@ -57,7 +57,7 @@ export const dimPts = (e: Pick<Dim, 'a' | 'b' | 'off'>): [XY, XY] => { const L =
 function cached(e: El): Cache {
   let c = cache.get(e); if (c) return c;
   switch (e.k) {
-    case 'stroke': { const pts = unpackStroke(e.p, e.u); c = { pts, box: pts.length ? boxGrow(boxOf(pts.map((q) => [q.x, q.y] as XY)), e.w) : NOBOX }; break; }
+    case 'stroke': { const pts = unpackStroke(e.p, e.u); c = { pts, box: pts.length ? boxGrow(boxOf(pts.map((q) => [q.x, q.y] as XY)), tasma(pts, e.w, e.m)) : NOBOX }; break; }
     case 'line': c = { path: polyPath(e.p, !!e.closed), box: boxGrow(boxOf(e.p), e.w) }; break;
     case 'wall': c = { path: e.p.length > 1 ? wallPoly(e).path : new Path2D(), box: boxGrow(boxOf(e.p), e.t) }; break;
     case 'area': c = { path: polyPath(e.p, true), box: boxOf(e.p) }; break;
@@ -89,10 +89,8 @@ export function drawEl(d: Draw, e: El, view?: Box): void {
   const { c, t, z } = d;
   switch (e.k) {
     case 'stroke': {
-      if (!k.path) { const y = cizgiYolu(k.pts!, e.w, e.m); k.path = y.path; k.kalin = y.kalin; }
-      c.save(); c.globalAlpha *= ortu(e.m); const col = e.m === 'fosfor' ? e.col : murekkep(e.col, t); if (e.m === 'fosfor') c.globalCompositeOperation = t.koyu ? 'screen' : 'multiply';
-      if (k.kalin) { c.strokeStyle = col; c.lineWidth = Math.max(k.kalin, 0.6 / z); c.lineCap = c.lineJoin = 'round'; c.stroke(k.path); } else { c.fillStyle = col; c.fill(k.path); }
-      c.restore();
+      k.cizgi ??= cizgiYolu(k.pts!, e.w, e.m); const carp = uc(e.m).carp;
+      c.save(); if (carp) c.globalCompositeOperation = t.koyu ? 'screen' : 'multiply'; cizgiBas(c, k.cizgi, e.w, e.m, carp ? e.col : murekkep(e.col, t), t.bg, z, e.d ?? e.w / 3, e.f); c.restore();
       break;
     }
     case 'line': c.strokeStyle = murekkep(e.col, t); c.lineWidth = Math.max(e.w, 0.8 / z); c.lineCap = c.lineJoin = 'round'; if (e.dash) c.setLineDash([e.w * 4 + 8, e.w * 3 + 6]); c.stroke(k.path!); c.setLineDash([]); break;

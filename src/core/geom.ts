@@ -112,19 +112,19 @@ export function ortho(a: XY, b: XY, tolDeg = 180, step = 45): XY {
 export const snapGrid = (p: XY, g: number): XY => (g > 0 ? [Math.round(p[0] / g) * g, Math.round(p[1] / g) * g] : p);
 
 /* ---- Kalem noktalarının sıkıştırılması ---- */
-export interface PP { x: number; y: number; p: number }
+export interface PP { x: number; y: number; p: number; /** yatıklık: 0 dik, 1 yan yatmış */ e?: number }
 /** birim: 1 cm kaç adım (kayıttaki u; yoksa 10) */
 export function packStroke(pts: PP[], birim = 10): number[] {
   const out: number[] = []; let px = 0, py = 0;
   for (const q of pts) {
     const x = Math.round(q.x * birim), y = Math.round(q.y * birim);
-    out.push(x - px, y - py, Math.round(Math.max(0, Math.min(1, q.p)) * 100)); px = x; py = y;
+    out.push(x - px, y - py, Math.round(Math.max(0, Math.min(1, q.p)) * 100) + 101 * Math.round((q.e ?? 0) * 9)); px = x; py = y;
   }
   return out;
 }
 export function unpackStroke(p: number[], birim = 10): PP[] {
   const out: PP[] = []; let x = 0, y = 0;
-  for (let i = 0; i + 2 < p.length; i += 3) { x += p[i]; y += p[i + 1]; out.push({ x: x / birim, y: y / birim, p: p[i + 2] / 100 }); }
+  for (let i = 0; i + 2 < p.length; i += 3) { x += p[i]; y += p[i + 1]; const v = p[i + 2], e = Math.floor(v / 101); out.push(e ? { x: x / birim, y: y / birim, p: (v % 101) / 100, e: e / 9 } : { x: x / birim, y: y / birim, p: v / 100 }); }
   return out;
 }
 /** Göze görünmeyen ara noktaları atar; basıncı korur */
@@ -133,7 +133,7 @@ export function thinStroke(pts: PP[], tol: number): PP[] {
   const keep = new Set(simplify(pts.map((q) => [q.x, q.y] as XY), tol).map((q) => q[0] + ',' + q[1]));
   let last = 0;
   return pts.filter((q, i) => {
-    const k = i === 0 || i === pts.length - 1 || keep.has(q.x + ',' + q.y) || Math.abs(q.p - pts[last].p) > 0.12;
+    const k = i === 0 || i === pts.length - 1 || keep.has(q.x + ',' + q.y) || Math.abs(q.p - pts[last].p) > 0.12 || Math.abs((q.e ?? 0) - (pts[last].e ?? 0)) > 0.2;
     if (k) last = i;
     return k;
   });
