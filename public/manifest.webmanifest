@@ -1,0 +1,22 @@
+{
+  "id": "mynd-eskiz",
+  "name": "MYND Eskiz",
+  "short_name": "Eskiz",
+  "description": "Mimari eskiz: plan altlığı, tefriş, öneri ve revizyon.",
+  "lang": "tr",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#111111",
+  "categories": ["productivity", "graphics"],
+  "icons": [
+    { "src": "./ikon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "./ikon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "./ikon-maske-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "file_handlers": [
+    { "action": "./", "accept": { "application/json": [".json"], "image/vnd.dxf": [".dxf"], "text/html": [".html"] } }
+  ],
+  "launch_handler": { "client_mode": "focus-existing" }
+}

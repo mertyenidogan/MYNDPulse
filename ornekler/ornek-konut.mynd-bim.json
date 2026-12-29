@@ -1,0 +1,713 @@
+{
+ "format": "mynd-bim-exchange",
+ "version": 1,
+ "units": "cm",
+ "source": {
+  "app": "MYND BIM",
+  "file": "ORNEK-KONUT",
+  "revision": "R00",
+  "exportedAt": "2026-12-01T09:00:00Z"
+ },
+ "project": {
+  "name": "Örnek konut",
+  "code": "ORNEK-01",
+  "guid": "ORNEK-P1"
+ },
+ "levels": [
+  {
+   "guid": "ORNEK-L1",
+   "name": "Zemin kat",
+   "elevation": 0,
+   "height": 300,
+   "walls": [
+    {
+     "guid": "ORNEK-W01",
+     "a": [0, 0],
+     "b": [1200, 0],
+     "thickness": 20,
+     "type": "Dış duvar 20"
+    },
+    {
+     "guid": "ORNEK-W02",
+     "a": [1200, 0],
+     "b": [1200, 900],
+     "thickness": 20,
+     "type": "Dış duvar 20"
+    },
+    {
+     "guid": "ORNEK-W03",
+     "a": [1200, 900],
+     "b": [0, 900],
+     "thickness": 20,
+     "type": "Dış duvar 20"
+    },
+    {
+     "guid": "ORNEK-W04",
+     "a": [0, 900],
+     "b": [0, 0],
+     "thickness": 20,
+     "type": "Dış duvar 20"
+    },
+    {
+     "guid": "ORNEK-W05",
+     "a": [0, 440],
+     "b": [1200, 440],
+     "thickness": 10,
+     "type": "İç duvar 10"
+    },
+    {
+     "guid": "ORNEK-W06",
+     "a": [300, 560],
+     "b": [1200, 560],
+     "thickness": 10,
+     "type": "İç duvar 10"
+    },
+    {
+     "guid": "ORNEK-W07",
+     "a": [300, 440],
+     "b": [300, 560],
+     "thickness": 10,
+     "type": "İç duvar 10"
+    },
+    {
+     "guid": "ORNEK-W08",
+     "a": [560, 0],
+     "b": [560, 440],
+     "thickness": 10,
+     "type": "İç duvar 10"
+    },
+    {
+     "guid": "ORNEK-W09",
+     "a": [860, 0],
+     "b": [860, 440],
+     "thickness": 10,
+     "type": "İç duvar 10"
+    },
+    {
+     "guid": "ORNEK-W10",
+     "a": [1040, 0],
+     "b": [1040, 440],
+     "thickness": 10,
+     "type": "İç duvar 10"
+    },
+    {
+     "guid": "ORNEK-W11",
+     "a": [450, 560],
+     "b": [450, 900],
+     "thickness": 10,
+     "type": "İç duvar 10"
+    },
+    {
+     "guid": "ORNEK-W12",
+     "a": [820, 560],
+     "b": [820, 900],
+     "thickness": 10,
+     "type": "İç duvar 10"
+    }
+   ],
+   "openings": [
+    {
+     "guid": "ORNEK-O01",
+     "kind": "door",
+     "wall": "ORNEK-W02",
+     "at": [1200, 500],
+     "width": 100,
+     "angle": 90,
+     "depth": 20,
+     "hinge": "left",
+     "side": 1
+    },
+    {
+     "guid": "ORNEK-O02",
+     "kind": "door",
+     "wall": "ORNEK-W05",
+     "at": [430, 440],
+     "width": 140,
+     "angle": 0,
+     "depth": 10,
+     "leaf": "double",
+     "side": -1
+    },
+    {
+     "guid": "ORNEK-O03",
+     "kind": "door",
+     "wall": "ORNEK-W05",
+     "at": [640, 440],
+     "width": 90,
+     "angle": 0,
+     "depth": 10,
+     "hinge": "left",
+     "side": -1
+    },
+    {
+     "guid": "ORNEK-O04",
+     "kind": "door",
+     "wall": "ORNEK-W05",
+     "at": [985, 440],
+     "width": 80,
+     "angle": 0,
+     "depth": 10,
+     "hinge": "right",
+     "side": -1
+    },
+    {
+     "guid": "ORNEK-O05",
+     "kind": "door",
+     "wall": "ORNEK-W05",
+     "at": [1095, 440],
+     "width": 75,
+     "angle": 0,
+     "depth": 10,
+     "hinge": "left",
+     "side": -1
+    },
+    {
+     "guid": "ORNEK-O06",
+     "kind": "door",
+     "wall": "ORNEK-W06",
+     "at": [380, 560],
+     "width": 90,
+     "angle": 0,
+     "depth": 10,
+     "hinge": "right",
+     "side": 1
+    },
+    {
+     "guid": "ORNEK-O07",
+     "kind": "door",
+     "wall": "ORNEK-W06",
+     "at": [510, 560],
+     "width": 90,
+     "angle": 0,
+     "depth": 10,
+     "hinge": "left",
+     "side": 1
+    },
+    {
+     "guid": "ORNEK-O08",
+     "kind": "door",
+     "wall": "ORNEK-W06",
+     "at": [880, 560],
+     "width": 90,
+     "angle": 0,
+     "depth": 10,
+     "hinge": "left",
+     "side": 1
+    },
+    {
+     "guid": "ORNEK-O09",
+     "kind": "window",
+     "wall": "ORNEK-W01",
+     "at": [165, 0],
+     "width": 180,
+     "angle": 0,
+     "depth": 20
+    },
+    {
+     "guid": "ORNEK-O10",
+     "kind": "window",
+     "wall": "ORNEK-W01",
+     "at": [395, 0],
+     "width": 160,
+     "angle": 0,
+     "depth": 20
+    },
+    {
+     "guid": "ORNEK-O11",
+     "kind": "window",
+     "wall": "ORNEK-W01",
+     "at": [710, 0],
+     "width": 140,
+     "angle": 0,
+     "depth": 20
+    },
+    {
+     "guid": "ORNEK-O12",
+     "kind": "window",
+     "wall": "ORNEK-W01",
+     "at": [950, 0],
+     "width": 60,
+     "angle": 0,
+     "depth": 20
+    },
+    {
+     "guid": "ORNEK-O13",
+     "kind": "window",
+     "wall": "ORNEK-W01",
+     "at": [1120, 0],
+     "width": 60,
+     "angle": 0,
+     "depth": 20
+    },
+    {
+     "guid": "ORNEK-O14",
+     "kind": "window",
+     "wall": "ORNEK-W03",
+     "at": [230, 900],
+     "width": 200,
+     "angle": 0,
+     "depth": 20
+    },
+    {
+     "guid": "ORNEK-O15",
+     "kind": "window",
+     "wall": "ORNEK-W03",
+     "at": [635, 900],
+     "width": 160,
+     "angle": 0,
+     "depth": 20
+    },
+    {
+     "guid": "ORNEK-O16",
+     "kind": "window",
+     "wall": "ORNEK-W03",
+     "at": [1010, 900],
+     "width": 180,
+     "angle": 0,
+     "depth": 20
+    }
+   ],
+   "columns": [
+    {
+     "guid": "ORNEK-C01",
+     "outline": [
+      [-10.0, -15.0],
+      [40.0, -15.0],
+      [40.0, 15.0],
+      [-10.0, 15.0]
+     ]
+    },
+    {
+     "guid": "ORNEK-C02",
+     "outline": [
+      [535.0, -15.0],
+      [585.0, -15.0],
+      [585.0, 15.0],
+      [535.0, 15.0]
+     ]
+    },
+    {
+     "guid": "ORNEK-C03",
+     "outline": [
+      [835.0, -15.0],
+      [885.0, -15.0],
+      [885.0, 15.0],
+      [835.0, 15.0]
+     ]
+    },
+    {
+     "guid": "ORNEK-C04",
+     "outline": [
+      [1160.0, -15.0],
+      [1210.0, -15.0],
+      [1210.0, 15.0],
+      [1160.0, 15.0]
+     ]
+    },
+    {
+     "guid": "ORNEK-C05",
+     "outline": [
+      [-10.0, 885.0],
+      [40.0, 885.0],
+      [40.0, 915.0],
+      [-10.0, 915.0]
+     ]
+    },
+    {
+     "guid": "ORNEK-C06",
+     "outline": [
+      [425.0, 885.0],
+      [475.0, 885.0],
+      [475.0, 915.0],
+      [425.0, 915.0]
+     ]
+    },
+    {
+     "guid": "ORNEK-C07",
+     "outline": [
+      [795.0, 885.0],
+      [845.0, 885.0],
+      [845.0, 915.0],
+      [795.0, 915.0]
+     ]
+    },
+    {
+     "guid": "ORNEK-C08",
+     "outline": [
+      [1160.0, 885.0],
+      [1210.0, 885.0],
+      [1210.0, 915.0],
+      [1160.0, 915.0]
+     ]
+    },
+    {
+     "guid": "ORNEK-C09",
+     "outline": [
+      [-15.0, 415.0],
+      [15.0, 415.0],
+      [15.0, 465.0],
+      [-15.0, 465.0]
+     ]
+    },
+    {
+     "guid": "ORNEK-C10",
+     "outline": [
+      [535.0, 427.5],
+      [585.0, 427.5],
+      [585.0, 452.5],
+      [535.0, 452.5]
+     ]
+    },
+    {
+     "guid": "ORNEK-C11",
+     "outline": [
+      [1185.0, 415.0],
+      [1215.0, 415.0],
+      [1215.0, 465.0],
+      [1185.0, 465.0]
+     ]
+    }
+   ],
+   "stairs": [],
+   "rooms": [
+    {
+     "guid": "ORNEK-R01",
+     "no": "01",
+     "name": "Salon",
+     "outline": [
+      [10, 10],
+      [555, 10],
+      [555, 435],
+      [10, 435]
+     ]
+    },
+    {
+     "guid": "ORNEK-R02",
+     "no": "02",
+     "name": "Mutfak",
+     "outline": [
+      [565, 10],
+      [855, 10],
+      [855, 435],
+      [565, 435]
+     ]
+    },
+    {
+     "guid": "ORNEK-R03",
+     "no": "03",
+     "name": "Banyo",
+     "outline": [
+      [865, 10],
+      [1035, 10],
+      [1035, 435],
+      [865, 435]
+     ]
+    },
+    {
+     "guid": "ORNEK-R04",
+     "no": "04",
+     "name": "WC",
+     "outline": [
+      [1045, 10],
+      [1190, 10],
+      [1190, 435],
+      [1045, 435]
+     ]
+    },
+    {
+     "guid": "ORNEK-R05",
+     "no": "05",
+     "name": "Antre ve hol",
+     "outline": [
+      [305, 445],
+      [1190, 445],
+      [1190, 555],
+      [305, 555]
+     ]
+    },
+    {
+     "guid": "ORNEK-R06",
+     "no": "06",
+     "name": "Ebeveyn yatak odası",
+     "outline": [
+      [10, 445],
+      [295, 445],
+      [295, 565],
+      [445, 565],
+      [445, 890],
+      [10, 890]
+     ]
+    },
+    {
+     "guid": "ORNEK-R07",
+     "no": "07",
+     "name": "Çocuk odası",
+     "outline": [
+      [455, 565],
+      [815, 565],
+      [815, 890],
+      [455, 890]
+     ]
+    },
+    {
+     "guid": "ORNEK-R08",
+     "no": "08",
+     "name": "Çalışma odası",
+     "outline": [
+      [825, 565],
+      [1190, 565],
+      [1190, 890],
+      [825, 890]
+     ]
+    }
+   ],
+   "furniture": [
+    {
+     "guid": "ORNEK-F01",
+     "type": "Üçlü koltuk",
+     "at": [55, 215],
+     "angle": 90,
+     "width": 220,
+     "depth": 90
+    },
+    {
+     "guid": "ORNEK-F02",
+     "type": "Orta sehpa",
+     "at": [165, 215],
+     "angle": 90,
+     "width": 110,
+     "depth": 60
+    },
+    {
+     "guid": "ORNEK-F03",
+     "type": "TV ünitesi",
+     "at": [532.5, 215],
+     "angle": 270,
+     "width": 180,
+     "depth": 45
+    },
+    {
+     "guid": "ORNEK-F04",
+     "type": "Berjer",
+     "at": [170, 390],
+     "angle": 0,
+     "width": 80,
+     "depth": 85
+    },
+    {
+     "guid": "ORNEK-F05",
+     "type": "Buzdolabı",
+     "at": [822, 45],
+     "angle": 270,
+     "width": 70,
+     "depth": 65
+    },
+    {
+     "guid": "ORNEK-F06",
+     "type": "Mutfak tezgahı",
+     "at": [825, 240],
+     "angle": 270,
+     "width": 310,
+     "depth": 60
+    },
+    {
+     "guid": "ORNEK-F07",
+     "type": "Evye",
+     "at": [825, 180],
+     "angle": 270,
+     "width": 80,
+     "depth": 50
+    },
+    {
+     "guid": "ORNEK-F08",
+     "type": "Ocak",
+     "at": [825, 300],
+     "angle": 270,
+     "width": 60,
+     "depth": 52
+    },
+    {
+     "guid": "ORNEK-F09",
+     "type": "Yemek masası 4",
+     "at": [660, 150],
+     "angle": 90,
+     "width": 120,
+     "depth": 156
+    },
+    {
+     "guid": "ORNEK-F10",
+     "type": "Lavabo",
+     "at": [888, 330],
+     "angle": 90,
+     "width": 80,
+     "depth": 46
+    },
+    {
+     "guid": "ORNEK-F11",
+     "type": "Klozet",
+     "at": [892, 230],
+     "angle": 90,
+     "width": 38,
+     "depth": 54
+    },
+    {
+     "guid": "ORNEK-F12",
+     "type": "Duş 90",
+     "at": [910, 60],
+     "angle": 180,
+     "width": 90,
+     "depth": 90
+    },
+    {
+     "guid": "ORNEK-F13",
+     "type": "Çamaşır makinesi",
+     "at": [1005, 60],
+     "angle": 270,
+     "width": 60,
+     "depth": 60
+    },
+    {
+     "guid": "ORNEK-F14",
+     "type": "Klozet",
+     "at": [1118, 42],
+     "angle": 180,
+     "width": 38,
+     "depth": 54
+    },
+    {
+     "guid": "ORNEK-F15",
+     "type": "Lavabo",
+     "at": [1167, 180],
+     "angle": 270,
+     "width": 60,
+     "depth": 46
+    },
+    {
+     "guid": "ORNEK-F16",
+     "type": "Vestiyer",
+     "at": [700, 462],
+     "angle": 180,
+     "width": 120,
+     "depth": 35
+    },
+    {
+     "guid": "ORNEK-F17",
+     "type": "Çift kişilik yatak",
+     "at": [115, 730],
+     "angle": 90,
+     "width": 160,
+     "depth": 210
+    },
+    {
+     "guid": "ORNEK-F18",
+     "type": "Komodin",
+     "at": [35, 630],
+     "angle": 90,
+     "width": 45,
+     "depth": 40
+    },
+    {
+     "guid": "ORNEK-F19",
+     "type": "Komodin",
+     "at": [35, 830],
+     "angle": 90,
+     "width": 45,
+     "depth": 40
+    },
+    {
+     "guid": "ORNEK-F20",
+     "type": "Gardırop",
+     "at": [150, 475],
+     "angle": 180,
+     "width": 260,
+     "depth": 60
+    },
+    {
+     "guid": "ORNEK-F21",
+     "type": "Tek kişilik yatak",
+     "at": [715, 625],
+     "angle": 270,
+     "width": 90,
+     "depth": 200
+    },
+    {
+     "guid": "ORNEK-F22",
+     "type": "Çalışma masası",
+     "at": [620, 837.5],
+     "angle": 0,
+     "width": 140,
+     "depth": 105
+    },
+    {
+     "guid": "ORNEK-F23",
+     "type": "Gardırop",
+     "at": [485, 790],
+     "angle": 90,
+     "width": 160,
+     "depth": 60
+    },
+    {
+     "guid": "ORNEK-F24",
+     "type": "Çalışma masası",
+     "at": [1010, 837.5],
+     "angle": 0,
+     "width": 160,
+     "depth": 105
+    },
+    {
+     "guid": "ORNEK-F25",
+     "type": "Kitaplık",
+     "at": [1172, 720],
+     "angle": 270,
+     "width": 240,
+     "depth": 35
+    },
+    {
+     "guid": "ORNEK-F26",
+     "type": "Berjer",
+     "at": [880, 820],
+     "angle": 45,
+     "width": 80,
+     "depth": 85
+    }
+   ],
+   "axes": [
+    {
+     "name": "1",
+     "a": [0, -70],
+     "b": [0, 970]
+    },
+    {
+     "name": "2",
+     "a": [560, -70],
+     "b": [560, 970]
+    },
+    {
+     "name": "3",
+     "a": [860, -70],
+     "b": [860, 970]
+    },
+    {
+     "name": "4",
+     "a": [1200, -70],
+     "b": [1200, 970]
+    },
+    {
+     "name": "A",
+     "a": [-70, 0],
+     "b": [1270, 0]
+    },
+    {
+     "name": "B",
+     "a": [-70, 440],
+     "b": [1270, 440]
+    },
+    {
+     "name": "C",
+     "a": [-70, 900],
+     "b": [1270, 900]
+    }
+   ]
+  }
+ ]
+}

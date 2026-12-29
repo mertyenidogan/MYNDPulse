@@ -175,7 +175,9 @@ export class App {
     const p = this.prop; if (!p || this.viewRev) return; const d = docOf(p.id), h = this.hist.get(d), s = h?.[from].pop(); if (!h || !s) return; const m = this.repo.get(d)!, [before, after] = s;
     // Bu sırada başka cihaz aynı nesneyi değiştirdiyse onun değişikliği korunur
     const ok = after.map((a, i) => [a, before[i]] as const).filter(([a]) => { const c = m.get(a.id)?.c; return !!c && cmpClock(c, a.c) === 0; });
-    if (ok.length) { const out = this.repo.commit(d, ok.map(([, b]) => { const { c: _c, ...r } = b; return r; })); h[to].push([ok.map(([a]) => a), out]); }
+    if (ok.length) { const out = this.repo.commit(d, ok.map(([, b]) => { const { c: _c, ...r } = b; return r; })); h[to].push([ok.map(([a]) => a), out]);
+      // Geri yazılan kayıt yeni saat alır; aynı nesnenin öteki adımları bu saati tanımalı, yoksa zincir kopar
+      const eski = new Map(ok.flatMap(([, b], i) => (b.c ? [[b.id, [b.c, out[i]]] as const] : []))); for (const l of [h.undo, h.redo]) for (const adim of l) adim[1] = adim[1].map((a) => { const y = eski.get(a.id); return y && a.c && cmpClock(a.c, y[0]) === 0 ? y[1] : a; }); }
     if (ok.length < after.length) this.toast('Başka cihazda değişen nesneler geri alınmadı.');
     this.sel = new Set();
   }

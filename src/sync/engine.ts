@@ -41,7 +41,7 @@ export class Sync {
   async start() {
     await this.repo.addRemote(this.remote.id);
     this.repo.fetchBlob = (h) => this.fetchBlob(h);
-    this.off.push(this.repo.on((c) => { if (c.origin !== 'remote') this.soon(700); }));
+    this.off.push(this.repo.on((c) => { this.canli = Date.now(); if (c.origin !== 'remote') this.soon(700); }));
     if (this.remote.watch) this.off.push(this.remote.watch(() => this.soon(60)));
     await this.run();
   }
@@ -49,6 +49,9 @@ export class Sync {
   soon(ms: number) { if (this.stopped) return; clearTimeout(this.timer); this.timer = setTimeout(() => void this.run(), ms); }
   private set(p: Partial<SyncState>) { this.state = { ...this.state, ...p }; this.onState(this.state); }
 
+  private canli = Date.now();
+  /** Çalışılırken sık, boştayken seyrek bakar; hata sürerse aralığı açar */
+  private ara() { const p = this.remote.pollMs; if (this.fails) return Math.min(60_000, p * 2 ** Math.min(4, this.fails)); if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return p * 6; return Date.now() - this.canli < 180_000 ? p / 2 : p * 2; }
   /** Bir tur: önce al, sonra gönder. Üst üste çağrılar tek tura iner. */
   run(): Promise<void> {
     if (this.stopped) return Promise.resolve();
@@ -64,7 +67,7 @@ export class Sync {
         this.set({ hal: e instanceof IzinHatasi ? 'izin' : off ? 'cevrimdisi' : 'hata', hata: e instanceof Error ? e.message : (e as any)?.message ?? String(e), bekleyen: n });
       } finally {
         this.busy = null;
-        if (!this.stopped) this.timer = setTimeout(() => void this.run(), Math.min(60_000, this.remote.pollMs * 2 ** Math.min(4, this.fails)));
+        if (!this.stopped) this.timer = setTimeout(() => void this.run(), this.ara());
       }
     })();
     return this.busy;

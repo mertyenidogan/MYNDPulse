@@ -1,0 +1,43 @@
+/** Proje tarayıcısı: klasörler, projeler, paftalar. */
+import { useState } from 'preact/hooks';
+import type { Folder, Project, Sheet } from '../core/types';
+import { Ikon } from './ikon';
+import { IB, Menu, MI, OneriKucuk, Pencere, Sor, tarih, useApp, useUi } from './parca';
+import logo from '../assets/mynd.svg?raw';
+
+export const Logo = ({ h = 20 }: { h?: number }) => <span class="logo" style={{ '--lh': h + 'px' }} role="img" aria-label="MYND" dangerouslySetInnerHTML={{ __html: logo }} />;
+
+export function Projeler({ kapat, git }: { kapat: (() => void) | null; /** proje açılınca çizime geçer */ git: () => void }) {
+  const a = useApp(), ui = useUi(), [kl, setKl] = useState<string | null>(a.project?.folder && a.rec<Folder>(a.project.folder) ? a.project.folder : null), [ara, setAra] = useState(''), [w, setW] = useState<{ t: string; r?: Folder | Project } | null>(null);
+  const yol: Folder[] = []; for (let f = a.rec<Folder>(kl), i = 0; f && i < 20; f = a.rec<Folder>(f.parent), i++) yol.unshift(f);
+  const n = (s: string) => s.toLocaleLowerCase('tr'), hepsi = a.allProjects(), pr = ara ? hepsi.filter((p) => n(p.name + ' ' + p.code).includes(n(ara))) : a.projects(kl), fo = ara ? [] : a.folders(kl);
+  const ac = async (p: Project) => { await a.go(p.id); git(); };
+  return <div class="projeler"><header class="pr-bas"><Logo h={24} /><h1>Eskiz</h1><span class="bosluk" /><IB ikon="ayar" ad="Ayarlar" on={() => ui.pen('ayar')} />{kapat && <IB ikon="x" ad="Çizime dön" on={kapat} />}</header>
+    <div class="pr-ic"><div class="pr-cubuk"><div class="ara"><Ikon ad="ara" b={18} /><input type="search" aria-label="Proje ara" placeholder="Proje adı ya da kodu" value={ara} onInput={(e) => setAra(e.currentTarget.value)} /></div><div class="dugmeler"><button class="d ana" onClick={() => setW({ t: 'proje' })}><Ikon ad="arti" b={18} />Yeni proje</button><button class="d" onClick={() => ui.dosyaSec()}><Ikon ad="ice" b={18} />Dosya aç</button><button class="d" onClick={() => setW({ t: 'klasor' })}><Ikon ad="klasor" b={18} />Yeni klasör</button></div></div>
+      {(yol.length > 0 || kl) && !ara && <nav class="yol" aria-label="Klasör yolu"><button onClick={() => setKl(null)}>Bütün projeler</button>{yol.map((f) => <span key={f.id}><Ikon ad="sag" b={16} /><button aria-current={f.id === kl ? 'page' : undefined} onClick={() => setKl(f.id)}>{f.name}</button></span>)}</nav>}
+      {fo.length > 0 && <ul class="klasorler">{fo.map((f) => <li key={f.id}><button class="klasor" onClick={() => setKl(f.id)}><Ikon ad="klasor" b={24} /><span><b>{f.name}</b><small>{a.projects(f.id).length} proje{a.folders(f.id).length ? `, ${a.folders(f.id).length} klasör` : ''}</small></span></button><Menu ad={f.name + ' işlemleri'} dcls="ib" dugme={<Ikon ad="menu" b={20} />}>{(k) => <><MI ikon="yazi" ad="Adını değiştir" on={() => { k(); setW({ t: 'klasor-ad', r: f }); }} /><MI ikon="sil" cls="kir" ad="Klasörü sil" not="İçindeki projeler kalır" on={() => { k(); a.remove(f.id, f.name); }} /></>}</Menu></li>)}</ul>}
+      {pr.length > 0 && <ul class="projeler-iz">{pr.map((p) => { const s = a.sheets(p.id), on = s.reduce((t, x) => t + a.props(x.id).length, 0), ilk = s[0]; return <li key={p.id} class="proje"><button class="proje-d" onClick={() => void ac(p)}><OneriKucuk prop={ilk && a.props(ilk.id).at(-1)?.id} base={ilk && a.bases(ilk.id)[0]} box={ilk?.box} w={300} h={190} /><span class="proje-ad">{p.code && <i>{p.code}</i>}<b>{p.name}</b><small>{s.length} pafta, {on} öneri · {tarih(p.at)}</small></span></button>
+        <Menu ad={p.name + ' işlemleri'} dcls="ib" dugme={<Ikon ad="menu" b={20} />}>{(k) => <><MI ikon="yazi" ad="Ad ve kod" on={() => { k(); setW({ t: 'proje-ad', r: p }); }} /><MI ikon="klasor" ad="Klasöre taşı" on={() => { k(); setW({ t: 'tasi', r: p }); }} /><MI ikon="sil" cls="kir" ad="Çöp kutusuna taşı" on={() => { k(); a.remove(p.id, p.name); }} /></>}</Menu></li>; })}</ul>}
+      {!pr.length && !fo.length && (ara ? <p class="bos-not">“{ara}” ile eşleşen proje yok.</p> : hepsi.length ? <p class="bos-not">Bu klasör boş.</p> : <div class="ilk"><h2>İlk eskizini aç</h2><p>MYND BIM paketi, DXF, eski eskiz HTML’i ya da plan görseli seç; kat planı altlık olarak gelir. Dosyan yoksa örnek konutla dene.</p><div class="dugmeler"><button class="d ana buyuk" onClick={() => ui.dosyaSec()}>Dosya aç</button><button class="d buyuk" onClick={async () => { const { ORNEK } = await import('../ornek'); try { await a.importBim(ORNEK); git(); } catch (e) { a.hata(e); } }}>Örnek konutu aç</button></div></div>)}
+    </div>
+    {w && (w.t === 'proje' || w.t === 'proje-ad') && <ProjeForm r={w.r as Project | undefined} kapat={() => setW(null)} on={async (ad, kod) => { if (w.r) a.patch(w.r.id, { name: ad, code: kod }); else { const id = a.addProject(ad, kod, kl); const s = a.addSheet(id, 'Zemin kat'); await a.addProp(s); a.changed('sayfa'); git(); } }} />}
+    {w && (w.t === 'klasor' || w.t === 'klasor-ad') && <Sor ad={w.r ? 'Klasörün adı' : 'Yeni klasör'} etiket="Klasör adı" deger={w.r?.name} tamam={w.r ? 'Kaydet' : 'Oluştur'} kapat={() => setW(null)} on={(v) => (w.r ? a.patch(w.r.id, { name: v }) : a.addFolder(v, kl))} />}
+    {w?.t === 'tasi' && <Tasi p={w.r as Project} kapat={() => setW(null)} />}</div>;
+}
+function ProjeForm({ r, on, kapat }: { r?: Project; on: (ad: string, kod: string) => void; kapat: () => void }) {
+  const [ad, setAd] = useState(r?.name ?? ''), [kod, setKod] = useState(r?.code ?? ''), git = () => { if (!ad.trim()) return; kapat(); on(ad.trim(), kod.trim()); };
+  return <Pencere ad={r ? 'Proje bilgisi' : 'Yeni proje'} cls="dar" on={kapat} alt={<><button class="d" onClick={kapat}>Vazgeç</button><button class="d ana" disabled={!ad.trim()} onClick={git}>{r ? 'Kaydet' : 'Oluştur'}</button></>}><label class="alan"><span>Proje adı</span><input type="text" autofocus value={ad} onInput={(e) => setAd(e.currentTarget.value)} onKeyDown={(e) => e.key === 'Enter' && git()} /></label><label class="alan"><span>Proje kodu</span><input type="text" value={kod} placeholder="2026-014" onInput={(e) => setKod(e.currentTarget.value)} onKeyDown={(e) => e.key === 'Enter' && git()} /></label><p class="ipucu">BIM’den gelen paket aynı kodu taşıyorsa bu projeye düşer.</p></Pencere>;
+}
+function Tasi({ p, kapat }: { p: Project; kapat: () => void }) {
+  const a = useApp(), sat = (par: string | null, d: number): [Folder, number][] => (d > 8 ? [] : a.folders(par).flatMap((f) => [[f, d] as [Folder, number], ...sat(f.id, d + 1)])), git = (id: string | null) => { a.patch(p.id, { folder: id }); kapat(); };
+  return <Pencere ad={`${p.name}: klasör seç`} cls="dar" on={kapat}><ul class="klasor-sec"><li><button onClick={() => git(null)}>Bütün projeler (klasörsüz)</button></li>{sat(null, 0).map(([f, d]) => <li key={f.id}><button style={{ paddingLeft: 14 + d * 20 + 'px' }} aria-current={p.folder === f.id ? 'true' : undefined} onClick={() => git(f.id)}><Ikon ad="klasor" b={18} />{f.name}</button></li>)}</ul></Pencere>;
+}
+
+/** Üst çubuktaki pafta listesi */
+export function PaftaMenu({ projeler }: { projeler: () => void }) {
+  const a = useApp(), ui = useUi(), p = a.project, s = a.sheet, [w, setW] = useState<{ t: string; r?: Sheet } | null>(null); if (!p) return null;
+  return <><Menu ad="Proje ve paftalar" cls="pafta-menu" dcls="pafta-d" dugme={<><span class="pafta-ad"><small>{p.code || p.name}</small><b>{s?.name ?? 'Pafta yok'}</b></span><Ikon ad="asagi" b={18} /></>}>{(k) => <><div class="menu-bas"><b>{p.name}</b></div>
+    {a.sheets(p.id).map((x) => <div key={x.id} class={'pafta-sat' + (x.id === s?.id ? ' on' : '')}><button role="menuitem" class="mi" onClick={() => { k(); void a.go(p.id, x.id); }}><span>{x.name}<small>{a.props(x.id).length} öneri{a.bases(x.id)[0] ? ' · ' + a.bases(x.id)[0].label : ''}</small></span></button><IB ikon="yazi" b={18} ad={x.name + ' adını değiştir'} on={() => { k(); setW({ t: 'ad', r: x }); }} /><IB ikon="sil" b={18} ad={x.name + ' paftasını sil'} on={() => { k(); a.remove(x.id, x.name); }} /></div>)}<hr />
+    <MI ikon="arti" ad="Pafta ekle" on={() => { k(); setW({ t: 'yeni' }); }} /><MI ikon="ice" ad="Dosyadan pafta aç" not="BIM, DXF, eski eskiz, görsel" on={() => { k(); ui.dosyaSec(); }} />{s && <MI ikon="esit" ad="Bu paftanın altlığını yenile" not="DXF; öneriler korunur" on={() => { k(); ui.dosyaSec(true); }} />}<MI ikon="klasor" ad="Bütün projeler" on={() => { k(); projeler(); }} /></>}</Menu>
+    {w && <Sor ad={w.r ? 'Paftanın adı' : 'Pafta ekle'} etiket="Pafta adı" deger={w.r?.name} tamam={w.r ? 'Kaydet' : 'Ekle'} kapat={() => setW(null)} on={async (v) => { if (w.r) a.patch(w.r.id, { name: v }); else { const id = a.addSheet(p.id, v); await a.addProp(id); a.changed('sayfa'); } }} />}</>;
+}

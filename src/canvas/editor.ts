@@ -5,7 +5,7 @@ import { area, boxHit, boxOf, closestOnSeg, dist, inPoly, m2, mt, normDeg, ortho
 import { item } from '../core/tefris';
 import { snapIntoWall, snapToWall } from '../core/base';
 import { Camera } from './camera';
-import { dimPts, drawBase, drawDim, drawEl, drawFurn, drawGrid, elBox, furnCorners, imgCorners, KAGIT, murekkep, strokePath, strokePts, wallPoly, type Draw } from './render';
+import { dimPts, drawBase, drawDim, drawEl, drawFurn, drawGrid, drawRooms, elBox, furnCorners, imgCorners, KAGIT, murekkep, strokePath, strokePts, wallPoly, type Draw } from './render';
 
 const MAVI = '#2563EB', UYARI = '#D7262B';
 type Handle = { t: 'don' | 'kose' | 'uc' | 'olcu'; i: number; p: XY };
@@ -94,6 +94,7 @@ export class Editor {
     if (app.base) drawBase(d, app.base, app.prefs.baseVis, v);
     if (app.ghost) { c.save(); c.globalAlpha = 0.32; for (const e of app.ghost.els) if (e.k === 'furn') drawFurn(d, e, { col: MAVI }); else if (e.k !== 'img') drawEl(d, e, v); c.restore(); }
     for (const e of els) if (e.k !== 'img' && !gizli.has(e.id)) { c.globalAlpha = ops.get(e.L) ?? 1; drawEl(d, e, v); } c.globalAlpha = 1;
+    if (app.base && app.prefs.baseVis.mekan) drawRooms(d, app.base, app.shown);
     if (s?.clip && s.box) { c.restore(); }
     if (s?.box) { c.strokeStyle = d.t.faint; c.lineWidth = 1 / cam.z; c.setLineDash([10 / cam.z, 6 / cam.z]); c.strokeRect(s.box[0], s.box[1], s.box[2] - s.box[0], s.box[3] - s.box[1]); c.setLineDash([]); }
     this.drawn = { x: cam.x, y: cam.y, z: cam.z }; this.cost = this.cost * 0.6 + (performance.now() - t0) * 0.4;
@@ -164,7 +165,10 @@ export class Editor {
   /* ================= yakalama ================= */
   /** Uç nokta > yön > ızgara */
   private snap(p: XY, from?: XY, skip = false): XY {
-    this.snapAt = null; if (skip) return p; const P = this.app.prefs, r = 12 / this.cam.z; if (P.snap) { let q = this.app.geometry.snap.near(p, r); if (this.poly) for (const v of this.poly.p) if (dist(v, p) < r && (!q || dist(v, p) < dist(q, p))) q = v; if (q && !(from && dist(q, from) < 0.01)) { this.snapAt = q; return [q[0], q[1]]; } }
+    this.snapAt = null; if (skip) return p; const P = this.app.prefs, r = 12 / this.cam.z; if (P.snap) { let q = this.app.geometry.snap.near(p, r); if (this.poly) for (const v of this.poly.p) if (dist(v, p) < r && (!q || dist(v, p) < dist(q, p))) q = v; if (q && !(from && dist(q, from) < 0.01)) {
+      // Yatay ya da düşey giderken yakalanan nokta yalnız boyu belirler, çizgi eğrilmez
+      const o = from && ortho(from, p, 4); if (from && o && o !== p) { const yatay = Math.abs(o[1] - from[1]) < 1e-6, dusey = Math.abs(o[0] - from[0]) < 1e-6; if ((yatay && Math.abs(q[1] - from[1]) > 0.5) || (dusey && Math.abs(q[0] - from[0]) > 0.5)) { this.snapAt = q; return yatay ? [r1(q[0]), from[1]] : [from[0], r1(q[1])]; } }
+      this.snapAt = q; return [q[0], q[1]]; } }
     if (from) { const o = ortho(from, p, 4); if (o !== p) { const L = dist(from, o); if (P.grid && L > 0) { const k = (Math.round(L / P.grid) * P.grid) / L; return [r1(from[0] + (o[0] - from[0]) * k), r1(from[1] + (o[1] - from[1]) * k)]; } return [r1(o[0]), r1(o[1])]; } }
     const g = snapGrid(p, P.grid); return [r1(g[0]), r1(g[1])];
   }
@@ -304,8 +308,11 @@ export class Editor {
   cancel() { this.cancelDrag(); this.poly = null; this.ghostFurn = null; this.touches.clear(); this.pinch = null; this.snapAt = null; }
 
   /* ---- tefriş koyma ---- */
-  private preview(w: XY) { const t = item(this.app.place ?? ''); if (!t) return; const o = this.ghostFurn; this.ghostFurn = this.snapFurn({ id: '', k: 'furn', c: [0, ''], L: 'tefris', z: 0, f: t.id, at: w, r: o?.f === t.id ? o.r : 0, w: t.w, d: t.d }, w); }
-  placeAt(w: XY, id = this.app.place) { const t = item(id ?? ''); if (!t || this.app.readonly || !this.canDraw('tefris')) return; this.app.place = t.id; this.preview(w); const { id: _i, c: _c, z: _z, ...f } = this.ghostFurn!; const n = this.app.add(f as any); this.app.place = null; this.ghostFurn = null; this.app.tool('sec'); this.app.sel = new Set([n]); this.app.changed('ustte'); }
+  private preview(w: XY) { const t = item(this.app.place ?? ''); if (!t) return; if (this.ghostFurn?.f !== t.id && this.koyId !== t.id) { this.koyR = 0; this.koyId = t.id; } this.koyAt = w; this.ghostFurn = this.snapFurn({ id: '', k: 'furn', c: [0, ''], L: 'tefris', z: 0, f: t.id, at: w, r: this.koyR, w: t.w, d: t.d }, w); }
+  private koyR = 0; private koyId = ''; private koyAt: XY | null = null;
+  /** Yerleştirirken R: parçayı koymadan döndürür */
+  koyDondur(d: number) { if (!this.app.place) return false; this.koyR = normDeg(this.koyR + d); if (this.koyAt) this.preview(this.koyAt); this.redrawLive(); return true; }
+  placeAt(w: XY, id = this.app.place) { const t = item(id ?? ''); if (!t || this.app.readonly || !this.canDraw('tefris')) return; this.app.place = t.id; this.preview(w); const { id: _i, c: _c, z: _z, ...f } = this.ghostFurn!; const n = this.app.add(f as any); this.app.place = null; this.ghostFurn = null; this.koyId = ''; this.app.tool('sec'); this.app.sel = new Set([n]); this.app.changed('ustte'); }
   /** Kütüphaneden sürükle-bırak */
   dragFrom(id: string, ev: { clientX: number; clientY: number }, end: 'surukle' | 'birak' | 'iptal') { const r = this.host.getBoundingClientRect(), s = this.pos(ev), ic = document.elementFromPoint(ev.clientX, ev.clientY) === this.l && s[0] >= 0 && s[1] >= 0 && s[0] <= r.width && s[1] <= r.height; if (this.app.readonly) return; this.app.place = id; if (end === 'iptal' || (end === 'birak' && !ic)) { this.app.place = null; this.ghostFurn = null; } else if (end === 'birak') this.placeAt(this.cam.toWorld(s), id); else if (ic) this.preview(this.cam.toWorld(s)); else this.ghostFurn = null; this.redrawLive(); }
 

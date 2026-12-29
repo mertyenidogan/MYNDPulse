@@ -1,7 +1,7 @@
 /** Plan çizimi. Ekran, PNG ve PDF aynı işlevleri kullanır. */
 import getStroke from 'perfect-freehand';
 import type { BaseModel, Box, Dim, El, Furn, Img, Stroke, Wall, XY } from '../core/types';
-import { area, boxGrow, boxHit, boxOf, boxUnion, centroid, dist, m2, NOBOX, offsetPath, rad, rot, unpackStroke, type PP } from '../core/geom';
+import { area, boxGrow, boxHit, boxOf, boxUnion, centroid, dist, inPoly, m2, NOBOX, offsetPath, rad, rot, unpackStroke, type PP } from '../core/geom';
 import { item, symbol, type Prim } from '../core/tefris';
 import { boxOk } from '../core/geom';
 
@@ -87,11 +87,12 @@ export const elBox = (e: El): Box => { try { return cached(e).box; } catch { ret
 export interface Draw { c: CanvasRenderingContext2D; /** piksel / cm (CSS) */ z: number; t: Theme; img: (hash: string) => CanvasImageSource | null }
 
 /** Yazıyı Y yukarı düzlemde düz basar */
-function text(d: Draw, s: string, at: XY, h: number, o: { col?: string; align?: CanvasTextAlign; base?: CanvasTextBaseline; r?: number; bg?: string; w?: number; font?: string } = {}) {
+function text(d: Draw, s: string, at: XY, h: number, o: { col?: string; align?: CanvasTextAlign; base?: CanvasTextBaseline; r?: number; bg?: string; w?: number; font?: string; /** harf çevresindeki kâğıt rengi pay */ hale?: string } = {}) {
   const { c } = d; c.save(); c.translate(at[0], at[1]); if (o.r) c.rotate(rad(o.r)); c.scale(1, -1);
   // Çok küçük yazı boyutlarında tarayıcı yuvarlar: 100 birimde çizip ölçekle
   const k = h / 100; c.scale(k, k); c.font = `${o.w ?? 500} 100px ${o.font ?? "'Archivo Variable', Archivo, system-ui, sans-serif"}`; c.textAlign = o.align ?? 'center'; c.textBaseline = o.base ?? 'middle';
   if (o.bg) { const w = c.measureText(s).width, x = c.textAlign === 'center' ? -w / 2 : 0; c.fillStyle = o.bg; c.beginPath(); c.roundRect(x - 26, -66, w + 52, 128, 24); c.fill(); }
+  if (o.hale) { c.strokeStyle = o.hale; c.lineWidth = 26; c.lineJoin = 'round'; c.setLineDash([]); c.strokeText(s, 0, 0); }
   c.fillStyle = o.col ?? d.t.ink; c.fillText(s, 0, 0); c.restore();
 }
 const MONO = "'IBM Plex Mono', ui-monospace, monospace";
@@ -166,7 +167,22 @@ export function drawBase(d: Draw, m: BaseModel, vis: BaseVis = {}, view?: Box) {
   }
   if (vis.tefris) { c.save(); c.globalAlpha *= 0.4; for (const f of m.furniture) drawFurn(d, { f: f.type, at: f.at, r: f.angle, w: f.width, d: f.depth, mx: f.mirrored ? 1 : undefined }); c.restore(); }
   if (vis.yazi !== false) for (const q of m.texts) if (q.h * z > 4 && (!view || boxHit([q.at[0] - 300, q.at[1] - 100, q.at[0] + 600, q.at[1] + 100], view))) q.t.split('\n').slice(0, 12).forEach((s, i) => text(d, s, [q.at[0], q.at[1] - i * q.h * 1.5], q.h, { col: t.soft, align: 'left', base: 'alphabetic', r: q.r }));
-  if (vis.mekan !== false) for (const r of m.rooms) { const g = centroid(r.outline), b = boxOf(r.outline), h = Math.min(13, (b[2] - b[0]) / Math.max(5, r.name.length) * 1.3); if (h * z < 4.5) continue; text(d, r.name, [g[0], g[1] + h * 0.7], h, { col: t.soft, w: 600 }); text(d, m2((r.area ?? area(r.outline) / 1e4) * 1e4), [g[0], g[1] - h * 0.75], h * 0.82, { col: t.faint, font: MONO }); }
+}
+
+/** Mekân adı için tefrişin örtmediği yer: önce ağırlık merkezi, doluysa odanın içindeki en yakın boşluk */
+const yerCache = new WeakMap<BaseModel, { els: El[]; h: number; yer: XY[] }>();
+function mekanYerleri(m: BaseModel, els: El[], h: number): XY[] {
+  const o = yerCache.get(m); if (o && o.els === els && o.h === h) return o.yer;
+  const dolu = els.filter((e) => e.k === 'furn' || e.k === 'note').map((e) => (e.k === 'furn' ? boxOf(furnCorners(e)) : elBox(e))), yer = m.rooms.map((r): XY => {
+    const g = centroid(r.outline), b = boxOf(r.outline), w = Math.min((b[2] - b[0]) * 0.9, r.name.length * h * 0.6) / 2, hh = h * 1.5, bos = (p: XY) => ([[-w, -hh], [w, -hh], [w, hh], [-w, hh]] as XY[]).every(([x, y]) => inPoly([p[0] + x, p[1] + y], r.outline)) && !dolu.some((k) => boxHit(k, [p[0] - w, p[1] - hh, p[0] + w, p[1] + hh]));
+    if (bos(g)) return g; let en: XY | null = null, ed = Infinity; const N = 14; for (let i = 1; i < N; i++) for (let j = 1; j < N; j++) { const p: XY = [b[0] + ((b[2] - b[0]) * i) / N, b[1] + ((b[3] - b[1]) * j) / N], q = dist(p, g); if (q < ed && bos(p)) { en = p; ed = q; } } return en ?? g;
+  });
+  yerCache.set(m, { els, h, yer }); return yer;
+}
+/** Mekân adları tefrişin üstüne yazılır */
+export function drawRooms(d: Draw, m: BaseModel, els: El[]) {
+  const { t, z } = d; if (!m.rooms.length) return; const H = Math.round(Math.max(13, Math.min(24, 11.5 / z))), yer = mekanYerleri(m, els, H);
+  m.rooms.forEach((r, i) => { const b = boxOf(r.outline), h = Math.min(H, ((b[2] - b[0]) / Math.max(5, r.name.length)) * 1.5), g = yer[i]; if (h * z < 5) return; text(d, r.name, [g[0], g[1] + h * 0.7], h, { col: t.soft, w: 620, hale: t.bg }); text(d, m2((r.area ?? area(r.outline) / 1e4) * 1e4), [g[0], g[1] - h * 0.7], h * 0.85, { col: t.soft, font: MONO, hale: t.bg }); });
 }
 
 export function drawGrid(d: Draw, v: Box) {

@@ -1,25 +1,25 @@
 {
   "name": "mynd-eskiz",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "private": true,
   "type": "module",
   "description": "MYND Eskiz: tablet, telefon ve bilgisayar için mimari eskiz programı",
   "scripts": {
     "dev": "vite",
-    "build": "tsc --noEmit && vite build",
+    "build": "tsc --noEmit && vite build && node scripts/yapi.mjs",
     "build:tek": "tsc --noEmit && vite build --mode tek && node scripts/tek-dosya.mjs",
     "preview": "vite preview",
     "test": "vitest run",
     "e2e": "node tests/e2e/run.mjs"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.25.0",
     "@fontsource-variable/archivo": "^6.0.1",
     "@fontsource/ibm-plex-mono": "^6.0.1",
     "perfect-freehand": "^1.2.3",
     "preact": "^11.3.0"
   },
   "devDependencies": {
-    "@preact/preset-vite": "^2.10.6",
     "@types/node": "^26.6.12",
     "ajv": "^8.21.0",
     "fake-indexeddb": "^6.2.9",

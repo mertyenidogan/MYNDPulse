@@ -31,7 +31,7 @@ export class Repo {
   constructor(readonly local: Local, chanName: string | null = 'mynd-eskiz') {
     if (chanName && typeof BroadcastChannel !== 'undefined') {
       this.chan = new BroadcastChannel(chanName);
-      this.chan.onmessage = (e) => { const d = e.data; if (d?.doc && Array.isArray(d.recs)) this.fromTab(d.doc, d.recs); };
+      this.chan.onmessage = (e) => { const d = e.data; if (d?.doc && Array.isArray(d.recs)) void this.fromTab(d.doc, d.recs, !!d.uzak); };
     }
   }
 
@@ -89,8 +89,10 @@ export class Repo {
     return this.write(ops);
   }
 
-  private async fromTab(doc: string, recs: unknown[]) {
+  private async fromTab(doc: string, recs: unknown[], uzak: boolean) {
     const ok = recs.filter(isRec); ok.forEach((r) => this.clock.see(r.c));
+    // Öteki sekme, bu sekmede sonradan bağlanan depoyu bilmeyebilir: gönderim işaretini burada da koy
+    if (!uzak && this.remotes.length) await this.write(this.remotes.flatMap((rm) => ok.map((r) => ['dirty', `${rm}|${doc}|${r.id}`, r.c] as ['dirty', string, Clock]))).catch(() => {});
     const m = this.docs.get(doc); if (!m) { this.emit({ doc, recs: ok, origin: 'tab' }); return; }
     this.emit({ doc, recs: mergeInto(m, ok), origin: 'tab' });
   }
@@ -103,7 +105,7 @@ export class Repo {
     for (const r of ok) if (cmpClock(m.get(r.id)!.c, r.c) === 0) extra.push(['dirty', `${remote}|${doc}|${r.id}`, undefined]);
     if (seen) extra.push(['seen', `${remote}|${seen[0]}`, seen[1]]);
     await this.persist(doc, ch, this.remotes.filter((x) => x !== remote), extra);
-    if (ch.length) this.chan?.postMessage({ doc, recs: ch });
+    if (ch.length) this.chan?.postMessage({ doc, recs: ch, uzak: true });
     this.emit({ doc, recs: ch, origin: 'remote' });
     return ch.length;
   }
