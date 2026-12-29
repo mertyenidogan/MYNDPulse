@@ -1,13 +1,12 @@
 /** Yan paneller: tefriş, katmanlar, öneriler, revizyonlar. */
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
-import { SABIT } from '../app';
 import type { Grup } from '../core/katman';
-import { AltKatmanlar } from './Katman';
+import { KatIkon, KatmanAyar, useKatTasi } from './Katman';
 import type { El, Prop, PropStatus, Rev } from '../core/types';
 import { araTefris, item, KATEGORILER } from '../core/tefris';
 import { fark } from '../core/ai';
 import { Ikon } from './ikon';
-import { Anahtar, IB, Menu, MI, OneriKucuk, Sembol, Sor, tarih, useApp, useUi } from './parca';
+import { Anahtar, IB, Menu, MI, OneriKucuk, Sembol, Sor, tarih, titre, useApp, useUi } from './parca';
 import { useTefSur } from './Yay';
 
 export const Baslik = ({ ad, not }: { ad: string; not?: string }) => { const ui = useUi(); return <header class="panel-bas"><h2>{ad}{not && <small>{not}</small>}</h2><IB ikon="x" ad="Paneli kapat" on={() => ui.ac(null)} /></header>; };
@@ -30,13 +29,16 @@ export function TefrisPanel() {
 
 /* ================= katmanlar ================= */
 export function KatmanPanel() {
-  const a = useApp(), [yeni, setYeni] = useState(false), v = a.prefs.baseVis, n = (g: Grup) => a.hepsi.filter((e) => g.yaprak.some((y) => y.id === e.L)).length, aktif = a.grup(a.aktifKat).id;
-  const tasi = a.els.filter((e) => a.sel.has(e.id)), ozel = (g: Grup) => !SABIT.includes(g.id) && g.id !== 'eskiz';
-  return <><Baslik ad="Katmanlar" /><ul class="katman">{[...a.gruplar].reverse().map((g) => <li key={g.id} class={(g.vis ? '' : 'gizli-k') + (g.id === aktif ? ' aktif' : '')}><div class="kat-ust"><IB ikon={g.vis ? 'goz' : 'gozyok'} b={20} ad={g.vis ? `${g.name} katmanını gizle` : `${g.name} katmanını göster`} on={() => a.setLayer({ id: g.id, vis: g.vis ? 0 : 1 })} /><div><b>{g.name}</b><small>{g.id === aktif ? 'aktif' : `${n(g)} nesne`}</small><input type="range" min="0.1" max="1" step="0.05" value={g.op} aria-label={g.name + ' saydamlığı'} onChange={(e) => a.setLayer({ id: g.id, op: +e.currentTarget.value })} /></div>{tasi.length > 0 && !tasi.every((e) => a.layer(e.L).grup === g.id) && g.id !== 'altresim' && <button class="d kucuk-d" onClick={() => a.commit(tasi.map((e) => ({ ...e, L: g.ac })))}>Buraya al</button>}{!tasi.length && !SABIT.includes(g.id) && g.ac !== a.cizKat && <IB ikon="kalem" b={18} ad={`Kalemi ${g.name} katmanına al`} on={() => a.altSec(g.ac)} />}
-      {ozel(g) && !a.readonly && <Menu ad={`${g.name} işlemleri`} dcls="ib" dugme={<Ikon ad="menu" b={18} />}>{(kapat) => <>{a.gruplar.filter((x) => x.id !== g.id && x.id !== 'altresim').map((x) => <button key={x.id} role="menuitem" onClick={() => { kapat(); a.grupla(g.id, x.id); }}>{x.name} grubuna al</button>)}<button role="menuitem" class="kir" onClick={() => { kapat(); a.katSil(g.id); }}>Sil</button></>}</Menu>}<IB ikon={g.lock ? 'kilit' : 'acikkilit'} b={20} ad={g.lock ? `${g.name} kilidini aç` : `${g.name} katmanını kilitle`} acik={!!g.lock} on={() => a.setLayer({ id: g.id, lock: g.lock ? 0 : 1 })} /></div>
-      {g.id !== 'altresim' && (g.yaprak.length > 1 || g.id === aktif) && <AltKatmanlar g={g} />}{g.yaprak.length > 1 && <Anahtar ad="Aynı anda biri açık" acik={g.tek} on={() => a.setLayer({ id: g.id, tek: g.tek ? 0 : 1 })} />}</li>)}</ul>
-    <button class="d gen" disabled={!a.prop} onClick={() => setYeni(true)}><Ikon ad="arti" b={18} />Katman ekle</button>
-    {a.base && <><h3>Altlık</h3><label class="kaydir satir"><span>Koyuluk</span><input type="range" min="0.15" max="1" step="0.05" value={a.prefs.baseOp} aria-label="Altlık koyuluğu" onInput={(e) => a.setPrefs({ baseOp: +e.currentTarget.value }, 'icerik')} /></label><div class="altlik-sec">{([['duvar', 'Duvar ve boşluk', a.base.walls.length + a.base.columns.length], ['mekan', 'Mekân adı ve m²', a.base.rooms.length], ['aks', 'Akslar', a.base.axes.length], ['tefris', 'BIM tefrişi (soluk)', a.base.furniture.length], ['cizgi', 'DXF çizgileri', a.base.lines.length], ['yazi', 'DXF yazıları', a.base.texts.length]] as const).filter(([, , c]) => c).map(([k, ad]) => <label key={k} class="anahtar"><span>{ad}</span><input type="checkbox" role="switch" checked={v[k]} onChange={(e) => a.setPrefs({ baseVis: { ...v, [k]: e.currentTarget.checked } }, 'icerik')} /></label>)}</div></>}
+  const a = useApp(), [yeni, setYeni] = useState(false), v = a.prefs.baseVis, aktif = a.grup(a.aktifKat).id, [ac, setAc] = useState<string | null>(aktif), tasi = useKatTasi(), n = (g: Grup) => a.hepsi.filter((e) => g.yaprak.some((y) => y.id === e.L)).length, sec = a.els.filter((e) => a.sel.has(e.id));
+  // Aktif katman değişince onun ayarı açılır
+  useEffect(() => setAc(aktif), [aktif]);
+  return <><Baslik ad="Katmanlar" /><div class="cam-ic" onTouchMove={tasi.onTouchMove}><ul class="katman" data-tk="">{[...a.gruplar].reverse().filter((g) => g.id !== 'altresim' || a.els.some((e) => e.k === 'img')).map((g) => { const T = g.id === 'altresim' ? {} : tasi.tut(g.id); return <li key={g.id} {...(g.id === 'altresim' ? {} : { 'data-t': g.id })} class={(g.vis ? '' : 'gizli-k') + (g.id === aktif ? ' aktif' : '') + (ac === g.id ? ' acik' : '')}>
+      <div class="kat-ust" data-ic={g.id}><button type="button" class="yaprak kat-ik" aria-pressed={!!g.vis} aria-label={g.vis ? `${g.name} katmanını gizle` : `${g.name} katmanını göster`} title={g.vis ? 'Gizle' : 'Göster'} {...T} onClick={() => { titre(); a.setLayer({ id: g.id, vis: g.vis ? 0 : 1 }); }}><span class="ks-i"><KatIkon g={g} b={18} /></span></button>
+        <button type="button" class="kat-ad" aria-expanded={ac === g.id} aria-label={`${g.name} ayarları`} {...T} onClick={() => setAc(ac === g.id ? null : g.id)}><b>{g.name}</b>{!!g.lock && <Ikon ad="kilit" b={13} />}<small>{g.yaprak.length > 1 ? g.yaprak.find((y) => y.id === g.ac)?.ad : n(g) || ''}</small></button>
+        {sec.length > 0 && !sec.every((e) => a.layer(e.L).grup === g.id) && g.id !== 'altresim' && <button class="d kucuk-d" onClick={() => a.commit(sec.map((e) => ({ ...e, L: g.ac })))}>Buraya al</button>}</div>
+      {ac === g.id && <div class="kat-ic"><KatmanAyar g={g} tasi={tasi} />{g.yaprak.length > 1 && <Anahtar ad="Aynı anda biri açık" acik={g.tek} on={() => a.setLayer({ id: g.id, tek: g.tek ? 0 : 1 })} />}</div>}</li>; })}</ul>
+    {!a.readonly && <button class="kat-ekle" disabled={!a.prop} onClick={() => setYeni(true)}><Ikon ad="arti" b={17} />Katman ekle</button>}
+    {a.base && <section class="kat-altlik"><label class="kaydir satir"><b>Altlık</b><input type="range" min="0.15" max="1" step="0.05" value={a.prefs.baseOp} aria-label="Altlık koyuluğu" onInput={(e) => a.setPrefs({ baseOp: +e.currentTarget.value }, 'icerik')} /></label><div class="altlik-sec">{([['duvar', 'Duvar ve boşluk', a.base.walls.length + a.base.columns.length], ['mekan', 'Mekân adı ve m²', a.base.rooms.length], ['aks', 'Akslar', a.base.axes.length], ['tefris', 'BIM tefrişi (soluk)', a.base.furniture.length], ['cizgi', 'DXF çizgileri', a.base.lines.length], ['yazi', 'DXF yazıları', a.base.texts.length]] as const).filter(([, , c]) => c).map(([k, ad]) => <label key={k} class="anahtar"><span>{ad}</span><input type="checkbox" role="switch" checked={v[k]} onChange={(e) => a.setPrefs({ baseVis: { ...v, [k]: e.currentTarget.checked } }, 'icerik')} /></label>)}</div></section>}</div>
     {yeni && <Sor ad="Katman ekle" etiket="Katman adı" tamam="Ekle" kapat={() => setYeni(false)} on={(x) => a.addLayer(x)} />}</>;
 }
 

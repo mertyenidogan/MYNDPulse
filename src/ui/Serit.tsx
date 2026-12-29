@@ -1,47 +1,49 @@
 /** Sağdaki katman şeridi ile alttaki ızgara ve yakalama anahtarları. */
-import { useEffect, useRef, useState } from 'preact/hooks';
-import { SABIT } from '../app';
-import type { Grup } from '../core/katman';
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { Ikon } from './ikon';
+import { KatIkon, KatmanAyar, kisaAd, useKatTasi } from './Katman';
 import { Anahtar, Menu, Secim, titre, useApp, useUi } from './parca';
-import { AltKatmanlar } from './Katman';
 import { Yay, YaySec } from './Yay';
 
-const KIKON: Record<string, string> = { tefris: 'tefris', yapi: 'duvar', eskiz: 'kalem', notlar: 'yazi', altresim: 'gorsel' }, KAD: Record<string, string> = { yapi: 'Duvar', altresim: 'Görsel', notlar: 'Not' };
-const kisaAd = (g: Grup) => KAD[g.id] ?? g.name, no = (ad: string) => /\d+$/.exec(ad)?.[0].slice(-2) ?? ad.slice(0, 2);
+const no = (ad: string) => /\d+$/.exec(ad)?.[0].slice(-2) ?? ad.slice(0, 2);
 /**
- * Katmanlar üst üste yapraklar gibi durur: dolu yaprak görünür, boş yaprak gizli. Dokun: göster ya da gizle.
- * Çizilenin gittiği katman maviyle dolar ve adı yanında yazar. Tefriş yerleşimleri altında 1, 2, 3 diye dizilir.
- * Ada dokun ya da basılı tut: yerleşim ekle, burada çiz, kilit, saydamlık.
+ * Katmanlar soldaki başlıklar gibi yalın simgelerdir, üstteki çizimde de üsttedir. Dokun: göster ya da gizle. Sürükle: sırasını değiştir,
+ * kendi katmanını bir grubun ortasına bırakınca içine girer. Basılı tut ya da adına dokun: buzlu camda ayarı açılır.
+ * Çizilenin gittiği katman mavi dairedir ve adı yanında yazar.
  */
 export function KatmanSerit() {
-  const a = useApp(), ui = useUi(), [acik, s] = useState(false), [soyle, setSoyle] = useState(''), [ince, setInce] = useState<{ id: string; y: number } | null>(null), kok = useRef<HTMLElement>(null), sure = useRef<ReturnType<typeof setTimeout>>(undefined), bekle = useRef<ReturnType<typeof setTimeout>>(undefined), uzun = useRef(false), p = a.prefs, resim = a.els.some((e) => e.k === 'img'), l = [...a.gruplar].reverse().filter((x) => x.id !== 'altresim' || resim), tam = ui.panel === 'katman', Y = p.yazili, sec = ince && l.find((x) => x.id === ince.id);
+  const a = useApp(), ui = useUi(), [acik, s] = useState(false), [soyle, setSoyle] = useState(''), [ince, setInce] = useState<string | null>(null), kok = useRef<HTMLElement>(null), liste = useRef<HTMLDivElement>(null), etiket = useRef<HTMLButtonElement>(null), kart = useRef<HTMLDivElement>(null), sure = useRef<ReturnType<typeof setTimeout>>(undefined), bekle = useRef<ReturnType<typeof setTimeout>>(undefined), uzun = useRef(false), p = a.prefs, resim = a.els.some((e) => e.k === 'img'), l = [...a.gruplar].reverse().filter((x) => x.id !== 'altresim' || resim), tam = ui.panel === 'katman', Y = p.yazili, sec = ince ? l.find((x) => x.id === ince) : undefined;
+  const tasi = useKatTasi(() => { clearTimeout(bekle.current); uzun.current = false; setInce(null); setSoyle(''); }), kartTasi = useKatTasi();
   // Tefriş ya da Yapı dairesi açıkken sıradaki nesne oraya gider
   const hedef = ui.yay === 'tefris' || ui.panel === 'tefris' ? a.yazKat('tefris') : ui.yay === 'yapi' ? a.yazKat('yapi') : a.aktifKat, H = a.grup(hedef), hedefAd = (H.yaprak.length > 1 ? `${kisaAd(H)} · ${H.yaprak.find((y) => y.id === hedef)?.ad}` : kisaAd(H)) + (H.vis ? '' : ' gizli') + (H.lock ? ' kilitli' : '');
   // Dokununca ne olduğu bir an yazar: “Tefriş gizli”
   const de = (id: string) => { titre(); clearTimeout(sure.current); setSoyle(id); sure.current = setTimeout(() => setSoyle(''), 900); };
-  const ac = (id: string, d: HTMLElement) => { uzun.current = true; titre(9); setSoyle(''); const r = d.getBoundingClientRect(), k = kok.current!.getBoundingClientRect(); setInce({ id, y: r.top + r.height / 2 - k.top }); };
-  const yaprak = (id: string, f: () => void) => ({
-    onPointerDown: (e: PointerEvent) => { uzun.current = false; if (e.button) return; const d = e.currentTarget as HTMLElement; clearTimeout(bekle.current); bekle.current = setTimeout(() => ac(id, d), 380); },
-    onPointerUp: () => clearTimeout(bekle.current), onPointerLeave: () => clearTimeout(bekle.current), onPointerCancel: () => clearTimeout(bekle.current),
-    onContextMenu: (e: Event) => { e.preventDefault(); clearTimeout(bekle.current); if (!uzun.current) ac(id, e.currentTarget as HTMLElement); },
+  const ac = (id: string) => { uzun.current = true; titre(9); setSoyle(''); setInce(id); };
+  const yaprak = (id: string, f: () => void) => { const t = id === 'altlik' || id === 'altresim' ? null : tasi.tut(id); return {
+    onPointerDown: (e: PointerEvent) => { t?.onPointerDown(e); uzun.current = false; if (e.button) return; clearTimeout(bekle.current); bekle.current = setTimeout(() => ac(id), 380); },
+    onPointerUp: () => clearTimeout(bekle.current), onPointerLeave: () => clearTimeout(bekle.current), onPointerCancel: () => clearTimeout(bekle.current), ...(t ? { onKeyDown: t.onKeyDown } : {}),
+    onContextMenu: (e: Event) => { e.preventDefault(); clearTimeout(bekle.current); if (!uzun.current) ac(id); },
     onClick: () => { if (uzun.current) { uzun.current = false; return; } setInce(null); f(); de(id); },
-  });
-  useEffect(() => { if (!ince) return; const f = (e: Event) => { if ((e.target as Element).closest?.('.tuval')) setInce(null); }, k = (e: KeyboardEvent) => { if (e.key === 'Escape' && !document.querySelector('dialog[open]')) { e.stopPropagation(); setInce(null); } }; addEventListener('pointerdown', f, true); addEventListener('keydown', k, true); return () => { removeEventListener('pointerdown', f, true); removeEventListener('keydown', k, true); }; }, [ince]);
-  if (ui.dar && !acik) return <button type="button" class="ks-ac yuzen" aria-label={`Katmanlar, aktif: ${hedefAd}`} title="Katmanlar" onClick={() => s(true)}><Ikon ad={KIKON[H.id] ?? 'katman'} b={19} /><b>{hedefAd}</b></button>;
-  const S = (id: string) => (soyle === id && !ince ? ' soyle' : '') + (ince?.id === id ? ' ince' : '');
-  return <nav ref={kok} class={'katmanlar yuzen' + (Y ? ' yazili' : '')} aria-label="Katmanlar">
-    <button type="button" class={'ks bas' + (tam ? ' on' : '')} aria-label="Katman ayarları" data-ad="Bütün katman ayarları" aria-expanded={tam} onClick={() => ui.ac(tam ? null : 'katman')}><Ikon ad="katman" b={20} /></button>
-    {l.map((x) => { const on = x.id === H.id; return <div key={x.id} class={'ks-s' + (on ? ' aktif' : '')}>
-      <button type="button" class={'ks yaprak' + S(x.id)} aria-pressed={!!x.vis} aria-label={`${x.name} katmanı`} aria-current={on || undefined} data-ad={`${kisaAd(x)}${x.vis ? '' : ' gizli'}${x.lock ? ', kilitli' : ''}`} {...yaprak(x.id, () => a.setLayer({ id: x.id, vis: x.vis ? 0 : 1 }))}><span class="ks-i"><Ikon ad={KIKON[x.id] ?? 'katman'} b={17} />{!!x.lock && <em class="kl"><Ikon ad="kilit" b={11} /></em>}{on && !SABIT.includes(x.id) && <i style={{ background: p.col }} />}</span>{Y && <span class="ks-ad">{kisaAd(x)}</span>}</button>
-      {on && ince?.id !== x.id && <button type="button" class="ks-aktif" aria-label={`Aktif katman: ${hedefAd}. Ayarları aç`} onClick={(e) => { ac(x.id, e.currentTarget); uzun.current = false; }}>{hedefAd}</button>}
-      {x.yaprak.length > 1 && <div class="ks-alt" role="group" aria-label={`${x.name} alt katmanları`}>{x.yaprak.map((y) => <button key={y.id} type="button" class={y.id === x.ac ? 'ac' : ''} aria-pressed={y.acik} aria-label={y.ad} data-ad={y.ad + (y.acik ? '' : ' kapalı')} onClick={() => { titre(); if (!x.tek && y.id === x.ac && y.acik && x.vis) a.altGoster(y.id, 0); else a.altSec(y.id); }}>{no(y.ad)}</button>)}</div>}</div>; })}
-    {a.base && <button type="button" class={'ks yaprak' + S('altlik')} aria-pressed={p.baseGor} aria-label="Altlık katmanı" data-ad={p.baseGor ? 'Altlık' : 'Altlık gizli'} {...yaprak('altlik', () => a.setPrefs({ baseGor: !p.baseGor }, 'icerik'))}><span class="ks-i"><Ikon ad="plan" b={17} /></span>{Y && <span class="ks-ad">Altlık</span>}</button>}
-    {ui.dar && <button type="button" class="ks bas" aria-label="Katman şeridini kapat" onClick={() => { s(false); if (tam) ui.ac(null); }}><Ikon ad="sag" b={18} /></button>}
-    {ince && (sec || ince.id === 'altlik') && <div class={'ks-ince' + (sec && sec.id !== 'altresim' ? ' kart' : '')} role="group" aria-label={`${sec ? sec.name : 'Altlık'} katmanı ayarı`} style={{ '--y': ince.y + 'px' }}><div class="ks-ust"><b>{sec ? kisaAd(sec) : 'Altlık'}</b>
-      {sec && !SABIT.includes(sec.id) && <button type="button" class="ib" aria-pressed={sec.ac === a.cizKat} aria-label="Bu katmana çiz" title="Kalem buraya çizsin" onClick={() => a.altSec(sec.ac)}><Ikon ad="kalem" b={18} /></button>}
-      {sec && <button type="button" class="ib" aria-pressed={!!sec.lock} aria-label={sec.lock ? 'Kilidi aç' : 'Kilitle'} onClick={() => a.setLayer({ id: sec.id, lock: sec.lock ? 0 : 1 })}><Ikon ad={sec.lock ? 'kilit' : 'acikkilit'} b={18} /></button>}
-      <input type="range" min="0.1" max="1" step="0.05" aria-label="Koyuluk" value={sec ? sec.op : p.baseOp} onInput={(e) => { if (!sec) a.setPrefs({ baseOp: +e.currentTarget.value }, 'icerik'); }} onChange={(e) => { if (sec) a.setLayer({ id: sec.id, op: +e.currentTarget.value }); }} /></div>{sec && sec.id !== 'altresim' && <AltKatmanlar g={sec} />}</div>}</nav>;
+  }; };
+  useEffect(() => { if (!ince) return; const f = (e: Event) => { if ((e.target as Element).closest?.('.tuval')) setInce(null); }, k = (e: KeyboardEvent) => { if (e.key === 'Escape' && !document.body.classList.contains('tasima') && !document.querySelector('dialog[open], .ks-ince .menu-liste')) { e.stopPropagation(); setInce(null); } }; addEventListener('pointerdown', f, true); addEventListener('keydown', k, true); return () => { removeEventListener('pointerdown', f, true); removeEventListener('keydown', k, true); }; }, [ince]);
+  // Etiket etkin simgenin, cam kart açıldığı simgenin yanında durur; şerit sığmazsa içi kayar
+  const yerles = () => {
+    const n = kok.current, L = liste.current; if (!n || !L) return; const N = n.getBoundingClientRect(), R = L.getBoundingClientRect(), orta = (id: string) => { const r = n.querySelector(`[data-ks="${CSS.escape(id)}"]`)?.getBoundingClientRect(); return r ? Math.min(Math.max((r.top + r.bottom) / 2, id === 'altlik' ? 0 : R.top + 12), id === 'altlik' ? innerHeight : R.bottom - 12) : (N.top + N.bottom) / 2; };
+    L.classList.toggle('kay', L.scrollHeight > L.clientHeight + 1); if (etiket.current) etiket.current.style.top = orta(H.id) - N.top - 1 + 'px';
+    const k = kart.current; if (k) { const sag = N.left > innerWidth / 2, h = k.offsetHeight; Object.assign(k.style, { top: Math.max(8, Math.min(innerHeight - h - 8, orta(ince!) - 26)) + 'px', left: sag ? 'auto' : N.right + 9 + 'px', right: sag ? innerWidth - N.left + 9 + 'px' : 'auto', transformOrigin: sag ? '100% 26px' : '0 26px' }); }
+  }, son = useRef(yerles); son.current = yerles; useLayoutEffect(yerles);
+  useEffect(() => { const f = () => son.current(); addEventListener('resize', f); return () => { removeEventListener('resize', f); clearTimeout(sure.current); clearTimeout(bekle.current); }; }, []);
+  if (ui.dar && !acik) return <button type="button" class="ks-ac yuzen" aria-label={`Katmanlar, aktif: ${hedefAd}`} title="Katmanlar" onClick={() => s(true)}><KatIkon g={H} b={19} /><b>{hedefAd}</b></button>;
+  const S = (id: string) => (soyle === id && !ince ? ' soyle' : '') + (ince === id ? ' ince' : '');
+  return <><nav ref={kok} class={'katmanlar yuzen' + (Y ? ' yazili' : '')} aria-label="Katmanlar">
+    <button type="button" class={'ks bas' + (tam ? ' on' : '')} aria-label="Katman ayarları" data-ad="Bütün katmanlar" aria-expanded={tam} onClick={() => { setInce(null); ui.ac(tam ? null : 'katman'); }}><Ikon ad="katman" b={19} /></button>
+    <div class="ks-liste" ref={liste} data-tk="" onTouchMove={tasi.onTouchMove} onScroll={yerles}>{l.map((x) => { const on = x.id === H.id; return <div key={x.id} class={'ks-s' + (on ? ' aktif' : '')} {...(x.id === 'altresim' ? {} : { 'data-t': x.id })}>
+      <button type="button" class={'ks yaprak' + S(x.id)} data-ks={x.id} data-ic={x.id} aria-pressed={!!x.vis} aria-label={`${x.name} katmanı`} aria-current={on || undefined} data-ad={`${kisaAd(x)}${x.vis ? '' : ' gizli'}${x.lock ? ', kilitli' : ''}`} {...yaprak(x.id, () => a.setLayer({ id: x.id, vis: x.vis ? 0 : 1 }))}><span class="ks-i"><KatIkon g={x} b={19} />{!!x.lock && <em class="kl"><Ikon ad="kilit" b={10} /></em>}</span>{Y && <span class="ks-ad">{kisaAd(x)}</span>}</button>
+      {x.yaprak.length > 1 && <div class="ks-alt" role="group" aria-label={`${x.name} alt katmanları`}>{(x.tek ? x.yaprak : [...x.yaprak].reverse()).map((y) => <button key={y.id} type="button" class={y.id === x.ac ? 'ac' : ''} aria-pressed={y.acik} aria-label={y.ad} data-ad={y.ad + (y.acik ? '' : ' kapalı')} onClick={() => { titre(); if (!x.tek && y.id === x.ac && y.acik && x.vis) a.altGoster(y.id, 0); else a.altSec(y.id); }}>{no(y.ad)}</button>)}</div>}</div>; })}</div>
+    {a.base && <button type="button" class={'ks yaprak altlik' + S('altlik')} data-ks="altlik" aria-pressed={p.baseGor} aria-label="Altlık katmanı" data-ad={p.baseGor ? 'Altlık' : 'Altlık gizli'} {...yaprak('altlik', () => a.setPrefs({ baseGor: !p.baseGor }, 'icerik'))}><span class="ks-i"><Ikon ad="plan" b={19} /></span>{Y && <span class="ks-ad">Altlık</span>}</button>}
+    {ui.dar && <button type="button" class="ks bas" aria-label="Katman şeridini kapat" onClick={() => { s(false); setInce(null); if (tam) ui.ac(null); }}><Ikon ad="sag" b={18} /></button>}
+    <button ref={etiket} key={H.id} type="button" class="ks-aktif" hidden={ince === H.id || tam} aria-label={`Aktif katman: ${hedefAd}. Ayarları aç`} onClick={() => { ac(H.id); uzun.current = false; }}>{hedefAd}</button></nav>
+    {ince && (sec || ince === 'altlik') && <div ref={kart} key={ince} class="ks-ince cam" role="group" aria-label={`${sec ? sec.name : 'Altlık'} katmanı ayarı`} onTouchMove={kartTasi.onTouchMove}>{sec ? <KatmanAyar g={sec} tasi={kartTasi} ust /> : <div class="ks-ust"><b>Altlık</b><input type="range" min="0.15" max="1" step="0.05" aria-label="Koyuluk" value={p.baseOp} onInput={(e) => a.setPrefs({ baseOp: +e.currentTarget.value }, 'icerik')} /></div>}</div>}</>;
 }
 
 const ADIM = [1, 5, 10, 25, 50, 100, 0], adimAd = (n: number) => (n ? (n < 100 ? n + ' cm' : n / 100 + ' m') : 'Serbest');

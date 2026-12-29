@@ -221,7 +221,7 @@ export class App {
   grup(id: string) { const k = this.kat; return k.gruplar.find((g) => g.id === id) ?? k.gruplar.find((g) => g.id === this.layer(id).grup) ?? k.gruplar[0]; }
   /** Ana katmana çizilen nesnenin gerçekten yazıldığı alt katman */
   yazKat(id: string) { const g = this.kat.gruplar.find((x) => x.id === id); return g ? g.ac : id; }
-  private hamKat({ id, name, o, vis, lock, op, g, tek, ac, ilk, v0 }: Partial<HamKatman> & { id: string }): HamKatman { const e = this.kat.ham.get(id), y = { name, o, vis, lock, op, tek, ac, ilk, v0 }; return { k: 'layer', name: id, o: 99, vis: 1, lock: 0, op: 1, ...e, ...Object.fromEntries(Object.entries(y).filter(([, v]) => v !== undefined)), ...(g ? { g } : {}), id }; }
+  private hamKat({ id, name, o, vis, lock, op, g, tek, ac, ilk, v0, o0 }: Partial<HamKatman> & { id: string }): HamKatman { const e = this.kat.ham.get(id), y = { name, o, vis, lock, op, tek, ac, ilk, v0, o0 }; return { k: 'layer', name: id, o: 99, vis: 1, lock: 0, op: 1, ...e, ...Object.fromEntries(Object.entries(y).filter(([, v]) => v !== undefined)), ...(g ? { g } : {}), id }; }
   /** Katmanın verilen ayarlarını değiştirir. Açık revizyonda yalnız görünüş değişir, kayda girmez. */
   setLayer(...l: (Partial<HamKatman> & { id: string })[]) {
     if (!this.prop) return; const y = l.map((q) => this.hamKat(q)); if (!this.viewRev) { this.commit(y as any, false); return; }
@@ -238,7 +238,7 @@ export class App {
   cizilir(id: string) { const L = this.layer(id); if (L.vis && !L.lock) return true; this.toast(`“${L.name}” katmanı ${L.vis ? 'kilitli' : 'gizli'}. Çizmek için katmanı aç.`, 'hata', { ad: 'Aç', f: () => this.katAc(id) }); return false; }
   /** Gruba boş ya da açık olanın kopyasıyla alt katman ekler ve ona geçer. Kopya BIM bağını korur: aynı nesnenin başka yeridir. */
   altEkle(gid: string, kopya = false, ad?: string) {
-    if (this.readonly) return ''; const g = this.grup(gid), id = rid(6), l = [...this.kat.ham.values()].filter((x) => x.id !== g.id && this.layer(x.id).grup === g.id); let z = this.zTop();
+    if (this.readonly) return ''; const g = this.grup(gid), id = g.id + '~' + rid(6), l = [...this.kat.ham.values()].filter((x) => x.id !== g.id && this.layer(x.id).grup === g.id); let z = this.zTop();
     const k = kopya ? this.hepsi.filter((e) => e.L === g.ac).map((e) => ({ ...e, id: rid(), L: id, z: z++ })) : []; this.sonGrup = g.id; if (!SABIT.includes(g.id)) this.setPrefs({ kat: g.id });
     this.commit([this.hamKat({ id, name: ad ?? siradakiAd(g), o: this.sonO(l), g: g.id }), this.hamKat({ id: g.id, ac: id, vis: 1 }), ...k] as any); return id;
   }
@@ -248,12 +248,24 @@ export class App {
     const g = this.grup(id), y = g.yaprak.find((x) => x.id === id)!; if (this.readonly || (g.yaprak.length < 2 && SABIT.concat('eskiz').includes(id))) return; if (this.layer(id).lock) { this.toast(`“${y.ad}” kilitli.`, 'hata'); return; }
     const sil = (L: string) => this.hepsi.filter((e) => e.L === L).map((e) => ({ id: e.id, k: e.k, x: 1 })), out: any[] = sil(id);
     // İlk alt katman silinince yerine sonraki geçer: ana katmanın kimliği durur
-    if (id === g.id && g.yaprak.length > 1) { const n = g.yaprak[1]; out.push(...this.hepsi.filter((e) => e.L === n.id).map((e) => ({ ...e, L: id })), { id: n.id, k: 'layer', x: 1 }, this.hamKat({ id, ilk: n.ad, v0: n.acik ? 1 : 0, ac: g.ac === n.id ? id : g.ac })); }
-    else { out.push({ id, k: 'layer', x: 1 }); if (g.ac === id && id !== g.id) out.push(this.hamKat({ id: g.id, ac: g.yaprak[g.yaprak.findIndex((x) => x.id === id) - 1].id })); }
+    const i = g.yaprak.indexOf(y), n = g.yaprak[i ? i - 1 : 1];
+    if (id === g.id && n) { out.push(...this.hepsi.filter((e) => e.L === n.id).map((e) => ({ ...e, L: id })), { id: n.id, k: 'layer', x: 1 }, this.hamKat({ id, ilk: n.ad, o0: this.kat.ham.get(n.id)!.o, v0: n.acik ? 1 : 0, ac: g.ac === n.id ? id : g.ac })); }
+    else { out.push({ id, k: 'layer', x: 1 }); if (g.ac === id && id !== g.id) out.push(this.hamKat({ id: g.id, ac: n.id })); }
     this.commit(out); this.toast(`${y.ad} silindi.`, undefined, { ad: 'Geri al', f: () => this.undo() });
   }
   /** Kullanıcının katmanını başka bir ana katmanın içine alır; null: gruptan çıkarır */
-  grupla(id: string, gid: string | null) { /* kalem bu katmandaysa grupta da oraya çizer */ const cizilen = !!gid && !SABIT.includes(gid) && this.cizKat === id, { g: _g, ...l } = this.hamKat({ id }), ham = [...this.kat.ham.values()]; this.commit([{ ...l, o: this.sonO(ham.filter((x) => (gid ? this.layer(x.id).grup === gid : !x.g))), ...(gid ? { g: gid } : {}) } as any, ...(cizilen ? [this.hamKat({ id: gid!, ac: id })] : [])] as any, false); }
+  grupla(id: string, gid: string | null) { const l = (gid ? this.grup(gid).yaprak : this.gruplar).filter((x) => x.id !== id); this.katTasi(id, gid, l.at(-1)?.id ?? null); }
+  /** Taşınabilir mi: yerleşik katmanlar yalnız sıralanır, altlık görseli hep en alttadır, yerleşim tefrişin içinde kalır */
+  katGirer(id: string, gid: string | null) { const g = this.grup(id).id; if (id === 'altresim' || gid === 'altresim') return false; if (id === g) return gid === null || gid === g || !(SABIT.includes(id) || id === 'eskiz'); return gid === g || !(g === 'tefris' && id.startsWith('tefris~')); }
+  /** Katmanı `alt` katmanının hemen üstüne koyar (null: en alta); gid başkaysa o gruba girer, null ise gruptan çıkar. Tek adımda geri alınır. */
+  katTasi(id: string, gid: string | null, alt: string | null) {
+    if (this.readonly || !this.katGirer(id, gid)) return; const G = gid ? this.grup(gid) : null, ham = this.kat.ham, l = (G ? G.yaprak : this.gruplar).map((x) => x.id).filter((x) => x !== id), i = alt === null ? Math.max(0, l.indexOf('altresim') + 1) : l.indexOf(alt) + 1;
+    const ilk = Math.min(0, ...l.filter((x) => x !== gid).map((x) => ham.get(x)!.o)) - 10, o = (x: string) => (x === gid ? ham.get(x)!.o0 ?? ilk : ham.get(x)!.o), a = i ? o(l[i - 1]) : null, b = i < l.length ? o(l[i]) : null, y = a === null ? (b ?? 20) - 10 : b === null ? a + 10 : (a + b) / 2, m = new Map<string, any>();
+    const yaz = (x: string, v: number) => { const { g: _g, ...k } = m.get(x) ?? this.hamKat({ id: x }), eski = this.layer(x).grup; m.set(x, x === gid ? { ...k, o0: v } : { ...k, ...(x === id ? { g: gid ?? '' } : eski !== x ? { g: eski } : {}), o: v }); };
+    if ((a !== null && y <= a) || (b !== null && y >= b)) [...l.slice(0, i), id, ...l.slice(i)].forEach((x, n) => yaz(x, (n + 1) * 10)); else yaz(id, y);
+    // Kalem bu katmandaysa yeni yerinde de oraya çizer
+    const cizilen = this.cizKat === id && this.layer(id).grup !== (gid ?? id); if (cizilen && gid && !SABIT.includes(gid)) m.set(gid, { ...(m.get(gid) ?? this.hamKat({ id: gid })), ac: id }); this.commit([...m.values()], true); if (cizilen && !gid) { this.sonGrup = id; this.setPrefs({ kat: id }); }
+  }
   /** Son çalışılan ana katman: seçim ve silgi elindeyken de aktif katman bellidir */ sonGrup = 'eskiz';
   /** Şimdi çizilse nereye yazılacağı; nesne seçiliyse onun katmanı */
   get aktifKat(): string {

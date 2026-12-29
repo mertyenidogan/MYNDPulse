@@ -9,7 +9,8 @@ Tablet, telefon ve bilgisayarda aynı koddan çalışan mimari eskiz programı. 
 Tuval bütün pencereyi kaplar; araçlar kenarda ince şeritlerde durur.
 
 - **Solda başlıklar:** Seç, Çiz, Yapı, Tefriş, Şekil, Silgi, Proje. Dokununca seçenekler buzlu bir dairede açılır; kalem ve duvar kalınlığı dairenin kenarındaki kadrandan ayarlanır, ayarlarken ortada çizginin gerçek boyda örneği görünür. Bütün renkler (14 aile, 4 ton) aynı anda ekrandadır. Daire tuvale dokunana kadar açık kalır; çizmeye başlayınca kapanır, şeritler geri çekilir.
-- **Sağda katmanlar:** çizilenin gittiği katman maviyle dolar ve adı yanında yazar. Dokununca katman gizlenir ya da görünür; adına dokununca ya da basılı tutunca (farede sağ tık) saydamlık, kilit, “bu katmana çiz” ve alt katmanlar açılır.
+- **Sağda katmanlar:** soldaki başlıklar gibi ekranın ortasında duran yalın simgeler. Çizilenin gittiği katman mavi dairedir ve adı yanında yazar. Dokununca katman gizlenir ya da görünür; adına dokununca ya da basılı tutunca (farede sağ tık) altındaki çizimi gösteren buzlu bir kartta koyuluk, kilit, “bu katmana çiz” ve alt katmanlar açılır.
+- **Katmanı taşıma:** simgeyi yukarı aşağı sürükle, sırası değişir; şeritte üstteki çizimde de üsttedir. Kendi katmanını bir grubun ortasına bırakınca içine girer, panelde dışarı sürükleyince çıkar. Klavyede Alt + ↑ / ↓.
 - **Yerleşim seçenekleri:** Tefriş katmanının altında Yerleşim 1, 2, 3 açılır; boş ya da eldekinin kopyasıyla eklenir, şeritteki 1 2 3 ile geçilir. Aynı anda biri açıktır, yeni tefriş açık olana yerleşir; kapalı olanlar çıktıya, AI’a ve BIM’e gitmez. Kendi katmanların da birbirinin altına gruplanır.
 - **Altta anahtarlar:** IZGARA (F7), YAKALA (F3), ALTLIK (F4: altlık planına yapışma), DİK (F8) ve çizim adımı (F9). Adım 5 cm’dir: duvar, çizgi ve tefriş 5 cm’nin katlarında ilerler; 1, 10, 25, 50, 100 ya da serbest seçilebilir.
 - **Boy yazma:** duvar ya da çizgi çekerken `345` yazıp Enter’a bas; çizgi o yönde 345 cm olur.

@@ -12,7 +12,7 @@ import type { Baglanti } from '../sync/baglan';
 import { canliBagla, cihazAdi } from '../sync/baglan';
 import { yayinda } from '../platform';
 import { Ikon } from './ikon';
-import { cogalt, kopyala, secili, yapistir } from './pano';
+import { cogalt, kopyala, secili, yapistir, yerinde } from './pano';
 import { DURUM, KAYNAK, KatmanPanel, OneriPanel, RevizyonPanel, TefrisPanel } from './paneller';
 import { Bildirimler, IB, Menu, Sembol, Sor, titre, UiCtx, useApp, useDar, useUi, type Ui } from './parca';
 import { AiPencere, AyarPencere, CiktiPencere, durumYazi } from './pencereler';
@@ -45,7 +45,7 @@ export function Ana({ bag }: { bag: Baglanti }) {
   useEffect(() => {
     let n = 0; const var_ = (e: DragEvent) => [...(e.dataTransfer?.types ?? [])].includes('Files');
     const g = (e: DragEvent) => { if (var_(e)) { e.preventDefault(); n++; setBir(true); } }, c = (e: DragEvent) => { if (var_(e) && --n <= 0) { n = 0; setBir(false); } }, u = (e: DragEvent) => { if (var_(e)) e.preventDefault(); }, b = (e: DragEvent) => { if (!var_(e)) return; e.preventDefault(); n = 0; setBir(false); void al([...e.dataTransfer!.files]); };
-    const y = (e: ClipboardEvent) => { if (yaziyor(e.target) || document.querySelector('dialog[open]')) return; const f = [...(e.clipboardData?.files ?? [])].filter((x) => x.type.startsWith('image/')); if (f.length) { e.preventDefault(); void al(f); } else if (edR.current && yapistir(edR.current, e.clipboardData)) e.preventDefault(); };
+    const y = (e: ClipboardEvent) => { if (yaziyor(e.target) || document.querySelector('dialog[open], .projeler')) return; const f = [...(e.clipboardData?.files ?? [])].filter((x) => x.type.startsWith('image/')); if (f.length) { e.preventDefault(); void al(f); } else if (edR.current && yapistir(edR.current, e.clipboardData)) e.preventDefault(); };
     const kop = (e: ClipboardEvent) => { if (yaziyor(e.target) || document.querySelector('dialog[open], .projeler') || !getSelection()?.isCollapsed) return; if (kopyala(e.clipboardData, e.type === 'cut')) e.preventDefault(); };
     addEventListener('copy', kop); addEventListener('cut', kop);
     addEventListener('dragenter', g); addEventListener('dragleave', c); addEventListener('dragover', u); addEventListener('drop', b); addEventListener('paste', y);
@@ -62,7 +62,7 @@ export function Ana({ bag }: { bag: Baglanti }) {
       if (app.uc && !app.kagit && (z ? t === 'a' || t === 'd' : ['Delete', 'Backspace', 'r', '.', ','].includes(e.key) || e.key.startsWith('Arrow'))) { if (z) e.preventDefault(); return; }
       if (F[e.key] && !e.repeat && !z && !e.altKey) { e.preventDefault(); F[e.key](); ed?.redrawLive(); } else if (!z && !e.altKey && ed?.yaz(e.key)) e.preventDefault();
       else if (z && t === 'z') { e.preventDefault(); if (e.shiftKey) app.redo(); else if (!ed?.polyGeri()) app.undo(); } else if (z && t === 'y') { e.preventDefault(); app.redo(); }
-      else if (z && t === 'd') { e.preventDefault(); cogalt(); } else if (z && e.shiftKey && t === 'v') { e.preventDefault(); if (ed) yapistir(ed, null, true); } else if (z && t === 'a') { e.preventDefault(); app.tool('sec'); app.sel = new Set(app.visible().filter((x) => app.editable(x) && x.k !== 'img').map((x) => x.id)); app.changed('ustte'); }
+      else if (z && t === 'd') { e.preventDefault(); cogalt(); } else if (z && e.shiftKey && t === 'v') yerinde(); else if (z && t === 'a') { e.preventDefault(); app.tool('sec'); app.sel = new Set(app.visible().filter((x) => app.editable(x) && x.k !== 'img').map((x) => x.id)); app.changed('ustte'); }
       else if (z || e.altKey) return;
       else if (e.key === 'Escape') { if (ref.current.yay) yayAc(null); else if (ed?.poly) { ed.cancel(); app.changed('ustte'); } else if (app.place) app.tool('sec'); else if (app.sel.size) { app.sel = new Set(); app.changed('ustte'); } else if (app.ghost && !ref.current.panel) void app.compare(null); else if (ref.current.panel) ac(null); else if (app.kagit) ucR.current?.don(); }
       else if (e.key === 'Enter' && ed?.poly) ed.bitir(); else if ((e.key === 'Delete' || e.key === 'Backspace') && app.sel.size) { e.preventDefault(); app.del(app.sel); }
@@ -73,17 +73,19 @@ export function Ana({ bag }: { bag: Baglanti }) {
   useLayoutEffect(() => { document.documentElement.dataset.theme = a.prefs.paper === 'siyah' ? 'dark' : 'light'; }, [a.prefs.paper]);
   const ui = useMemo<Ui>(() => ({ ed, uc, bag, panel, ac, pencere, pen, dosyaSec, dar, yay, yayAc, tefKat, tefKatSec }), [ed, uc, panel, pencere, dar, dosyaSec, yay, tefKat]);
   const P = a.kagit && (panel === 'tefris' || panel === 'merdiven') ? null : panel === 'tefris' ? <TefrisPanel /> : panel === 'katman' ? <KatmanPanel /> : panel === 'oneri' ? <OneriPanel /> : panel === 'revizyon' ? <RevizyonPanel key={a.prop?.id} /> : panel === 'merdiven' ? <MerdivenPanel /> : null;
+  // Daire tuvale dokununca kapanır; 3B tuvali de tuvaldir
+  useEffect(() => { if (!yay) return; const f = (e: Event) => { if ((e.target as Element).closest?.('.tuval')) yayAc(null); }; addEventListener('pointerdown', f, true); return () => removeEventListener('pointerdown', f, true); }, [yay]);
   // Kalem kâğıttayken ekrana değen avuç düğmelere basmasın
   const avuc = (e: Event) => { if ((e as PointerEvent).pointerType === 'touch' && ed?.avuc(e as PointerEvent) && !(e.target as Element).closest('.tuval')) { e.stopPropagation(); e.preventDefault(); } };
   return <UiCtx.Provider value={ui}><div class={`uyg kagit-${a.prefs.paper}${a.prefs.sag ? ' sag' : ''}${panel ? ' panelli' : ''}${dar ? ' dar' : ''}`} onPointerDownCapture={avuc} onClickCapture={avuc}>
-    <div class="tuval" ref={host} aria-hidden={a.uc && !a.kagit} role="application" aria-label="Çizim alanı" tabIndex={-1} onPointerDownCapture={() => { if (yay) yayAc(null); }} />
+    <div class="tuval" ref={host} aria-hidden={a.uc && !a.kagit} role="application" aria-label="Çizim alanı" tabIndex={-1} />
     {!pr && a.project && <>
       <header class="ust"><div class="ust-sol yuzen"><button class="marka" aria-label="MYND Eskiz, projeler" title="Projeler" onClick={() => setPr(true)}><Logo h={12} /></button><PaftaMenu projeler={() => setPr(true)} /></div>
         {!dar && <OneriSekme />}
         <div class="ust-sag yuzen">{!dar && <Gecmis ed={ed} />}<EsitDugme /><button class="ai-d" disabled={!a.prop} onClick={() => pen('ai')}><Ikon ad="gonder" b={18} /><span>AI’a sor</span></button></div></header>
       {dar && <OneriSekme />}{dar && <div class="gecmis yuzen"><Gecmis ed={ed} /></div>}
       <Basliklar /><KatmanSerit /><Anahtarlar /><PolyCubuk />{ed && <Olcek ed={ed} />}<YuzeyCubuk />
-      {P && <aside class={'panel yuzen' + (panel === 'tefris' ? ' yan' : '')} aria-label="Panel">{P}</aside>}
+      {P && <aside class={'panel yuzen' + (panel === 'tefris' ? ' yan' : panel === 'katman' ? ' cam' : '')} aria-label="Panel">{P}</aside>}
       {har && <div key={har.n} class={'hareket' + (har.ol ? '' : ' yok')} style={{ left: har.at[0] + 'px', top: har.at[1] + 'px' }} aria-hidden="true" onAnimationEnd={() => setHar(null)}><Ikon ad={har.w === 'undo' ? 'gerial' : 'yinele'} b={26} /></div>}<Bilgi />{ed && <SecimCubugu ed={ed} />}{ed && a.edit && <YaziKutusu ed={ed} key={a.edit.id ?? 'yeni'} />}</>}
     {pr && <Projeler kapat={a.project ? () => setPr(false) : null} git={() => { setPr(false); requestAnimationFrame(() => ed?.fit()); }} />}
     {pencere === 'ai' && a.prop && <AiPencere />}{pencere === 'cikti' && a.prop && <CiktiPencere />}{pencere === 'ayar' && <AyarPencere />}

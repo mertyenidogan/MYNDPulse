@@ -88,8 +88,8 @@ export interface Img extends ElBase { k: 'img'; hash: string; at: XY; w: number;
 /** Katman ayarı da eşitlenir */
 export interface LayerRec extends Rec {
   k: 'layer'; name: string; o: number; vis: 0 | 1; lock: 0 | 1; op: number;
-  /** alt katmansa ana katmanı */ g?: string;
-  /** ana katmanda: aynı anda bir alt katman açık */ tek?: 0 | 1; /** açık ya da çizilen alt katman; ana katmanın kendisi ilk alt katmandır */ ac?: string; /** ilk alt katmanın adı */ ilk?: string; /** ilk alt katman gizli */ v0?: 0 | 1;
+  /** alt katmansa ana katmanı; boş yazı: gruptan çıkarıldı. Yoksa kimliğin ~ öncesi: eski sürüm bu alanı silse de yerleşim grubunda kalır. */ g?: string;
+  /** ana katmanda: aynı anda bir alt katman açık */ tek?: 0 | 1; /** açık ya da çizilen alt katman; ana katmanın kendisi ilk alt katmandır */ ac?: string; /** ilk alt katmanın adı */ ilk?: string; /** ilk alt katman gizli */ v0?: 0 | 1; /** ilk alt katmanın ötekiler arasındaki sırası; yoksa başta */ o0?: number;
 }
 export type El = Stroke | Line | Wall | Area | Dim | Note | Furn | Img;
 /**
