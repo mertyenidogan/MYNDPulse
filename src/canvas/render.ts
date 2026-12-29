@@ -174,7 +174,7 @@ const yerCache = new WeakMap<BaseModel, { els: El[]; h: number; yer: XY[] }>();
 function mekanYerleri(m: BaseModel, els: El[], h: number): XY[] {
   const o = yerCache.get(m); if (o && o.els === els && o.h === h) return o.yer;
   const dolu = els.filter((e) => e.k === 'furn' || e.k === 'note').map((e) => (e.k === 'furn' ? boxOf(furnCorners(e)) : elBox(e))), yer = m.rooms.map((r): XY => {
-    const g = centroid(r.outline), b = boxOf(r.outline), w = Math.min((b[2] - b[0]) * 0.9, r.name.length * h * 0.6) / 2, hh = h * 1.5, bos = (p: XY) => ([[-w, -hh], [w, -hh], [w, hh], [-w, hh]] as XY[]).every(([x, y]) => inPoly([p[0] + x, p[1] + y], r.outline)) && !dolu.some((k) => boxHit(k, [p[0] - w, p[1] - hh, p[0] + w, p[1] + hh]));
+    const g = centroid(r.outline), b = boxOf(r.outline), w = Math.min((b[2] - b[0]) * 0.9, Math.max(r.name.length * 0.6, 4.6) * h) / 2 + 3, hh = h * 1.55, bos = (p: XY) => ([[-w, -hh], [w, -hh], [w, hh], [-w, hh]] as XY[]).every(([x, y]) => inPoly([p[0] + x, p[1] + y], r.outline)) && !dolu.some((k) => boxHit(k, [p[0] - w, p[1] - hh, p[0] + w, p[1] + hh]));
     if (bos(g)) return g; let en: XY | null = null, ed = Infinity; const N = 14; for (let i = 1; i < N; i++) for (let j = 1; j < N; j++) { const p: XY = [b[0] + ((b[2] - b[0]) * i) / N, b[1] + ((b[3] - b[1]) * j) / N], q = dist(p, g); if (q < ed && bos(p)) { en = p; ed = q; } } return en ?? g;
   });
   yerCache.set(m, { els, h, yer }); return yer;
