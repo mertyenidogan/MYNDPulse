@@ -21,7 +21,7 @@ export function useSurukle(ayar: Ayar) {
 function kur(A: { current: Ayar }) {
   const is: { current: Is | null } = { current: null };
   const temiz = () => { const s = is.current; is.current = null; removeEventListener('pointermove', git, true); removeEventListener('pointerup', birak, true); removeEventListener('pointercancel', vaz, true); removeEventListener('keydown', esc, true); if (!s) return; clearTimeout(s.sure); s.el.classList.remove('tasinan'); if (!s.l) return; document.body.classList.remove('tasima'); s.yak?.classList.remove('icine'); for (const o of s.l) o.el.style.translate = ''; cizgi?.remove(); cizgi = null; };
-  const vaz = () => temiz(), esc = (e: KeyboardEvent) => { if (e.key === 'Escape' && is.current?.l) { e.stopPropagation(); e.preventDefault(); yut(); temiz(); } };
+  const vaz = () => temiz(), esc = (e: KeyboardEvent) => { if (e.key === 'Escape' && is.current?.l) { e.stopPropagation(); e.preventDefault(); temiz(); /* tuş bırakılana dek beklenir: tıklama ondan sonra gelir */ addEventListener('pointerup', yut, { capture: true, once: true }); } };
   /** Sürüklemenin ardından gelen dokunuş düğmeyi çalıştırmasın */
   const yut = () => { const f = (e: Event) => { e.stopPropagation(); e.preventDefault(); }; addEventListener('click', f, true); setTimeout(() => removeEventListener('click', f, true), 60); };
   const basla = (s: Is) => {

@@ -24,8 +24,8 @@ const ustu = (l: { id: string; g?: string }) => l.g ?? (l.id.includes('~') ? l.i
 export function katKur(kayit: Iterable<Rec>): Kat {
   /* iki kez gezilir; Map.values() bir kez gezilebilir */ const recs = [...kayit];
   const ham = new Map(YERLI.map((l) => [l.id, l])); for (const r of recs) if (r.k === 'layer' && !r.x) { const { c: _c, ...l } = r as LayerRec; ham.set(l.id, l); }
-  // Bir cihaz katmanı silerken öbürü içine çizdiyse çizilen kaybolmaz, kendi satırında durur
-  for (const r of recs) if (!r.x && r.k !== 'layer' && r.k !== 'yuzey' && !ham.has((r as El).L)) { const id = (r as El).L; if (id) ham.set(id, { id, k: 'layer', name: 'Kurtarılan', o: 1e6, vis: 1, lock: 0, op: 1 }); }
+  // Bir cihaz katmanı silerken öbürü içine çizdiyse çizilen kaybolmaz, ana listede görünür durur
+  for (const r of recs) if (!r.x && r.k !== 'layer' && r.k !== 'yuzey' && !ham.has((r as El).L)) { const id = (r as El).L; if (id) ham.set(id, { id, k: 'layer', name: 'Kurtarılan', g: '', o: 1e6, vis: 1, lock: 0, op: 1 }); }
   // İki cihaz katmanları birbirinin içine aldıysa ikisi de ana katman kalır
   const kok = (id: string) => { const yol = new Set([id]); let l = ham.get(id)!; for (let g = ustu(l); g && !yerli.has(l.id) && ham.has(g); g = ustu(l)) { if (yol.has(g)) return id; yol.add(g); l = ham.get(g)!; } return l.id; };
   const alt = new Map<string, HamKatman[]>(), ana: HamKatman[] = []; for (const l of ham.values()) { const k = kok(l.id); if (k === l.id) ana.push(l); else { const q = alt.get(k); if (q) q.push(l); else alt.set(k, [l]); } }
