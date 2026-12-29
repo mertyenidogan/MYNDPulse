@@ -42,7 +42,11 @@ export interface Prop extends Rec {
   src?: string; why?: string;
 }
 export interface Rev extends Rec { k: 'rev'; prop: string; no: number; note: string; at: number; by: string; hash: string; n: number }
-export type WsRec = Folder | Project | Sheet | BaseRec | Prop | Rev;
+/** MYND Köprü açık olan bilgisayar ve yanıt verebildiği hesaplar */
+export interface Kopru extends Rec { k: 'kopru'; ad: string; servis: ('claude' | 'chatgpt')[]; at: number }
+/** Bir cihazın köprülü bilgisayara bıraktığı AI isteği; içerik blob, yanıt metni kaydın içinde döner */
+export interface AiIstek extends Rec { k: 'istek'; servis: 'claude' | 'chatgpt'; ozet: string; icerik: string; /** proje, pafta, öneri */ yer: [string, string, string]; cihaz: string; at: number; hal: 'bekliyor' | 'calisiyor' | 'bitti' | 'hata'; alan?: string; alindi?: number; yanit?: string }
+export type WsRec = Folder | Project | Sheet | BaseRec | Prop | Rev | Kopru | AiIstek;
 
 /* ---- Öneri içeriği (docId = "p-<öneri>") ---- */
 interface ElBase extends Rec {

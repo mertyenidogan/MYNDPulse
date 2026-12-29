@@ -2,7 +2,7 @@
 import { Repo } from './core/repo';
 import { openLocal, type BlobRow } from './core/local';
 import { nextLetter, revLabels, rid, cmpClock } from './core/merge';
-import type { BaseModel, BaseRec, Box, El, Folder, Furn, LayerRec, Project, Prop, PropRec, PropStatus, Rec, Rev, Sheet, XY } from './core/types';
+import type { AiIstek, BaseModel, BaseRec, Box, El, Folder, Furn, Kopru, LayerRec, Project, Prop, PropRec, PropStatus, Rec, Rev, Sheet, XY } from './core/types';
 import { isEl, LAYERS } from './core/types';
 import { cevir, merdivenYeni, type Uye } from './core/aile';
 import { merdivenMi } from './core/merdiven';
@@ -14,19 +14,20 @@ import { applyAi, type AiProposal } from './core/ai';
 import { baseBox, snapPoints, SnapIndex, wallAxes, wallFaces, type Seg } from './core/base';
 import { boxOk, boxUnion, boxGrow, r1 } from './core/geom';
 import { elsBox, type Kagit } from './canvas/render';
+import type { Basinc } from './canvas/murekkep';
 import type { Sync, SyncState } from './sync/engine';
 
 export type ToolId = 'sec' | 'el' | 'kalem' | 'kursun' | 'kara' | 'komur' | 'firca' | 'kece' | 'sulu' | 'fosfor' | 'cizgi' | 'duvar' | 'alan' | 'dikdortgen' | 'olcu' | 'not' | 'silgi' | 'tefris' | 'kalibre';
 export interface Layer { id: string; name: string; o: number; vis: 0 | 1; lock: 0 | 1; op: number }
 export interface Prefs {
-  tool: ToolId; col: string; w: Record<string, number>; wallT: number; paper: Kagit; /** adım, cm; 0: serbest */ grid: number; /** son girilen merdiven yüksekliği */ merH: number; /** çizilenlere yapış */ snap: boolean; /** altlık planına da yapış */ snapBase: boolean; /** yalnız yatay ve düşey */ dik: boolean; showGrid: boolean; gridTip: 'nokta' | 'cizgi'; /** simgelerin altında ad */ yazili: boolean; /** kadran ve düğmelerde hafif titreşim */ titre: boolean; /** silgi çizgiyi bölmez, dokunduğu nesneyi bütün siler */ silNesne: boolean; /** kalemin yazdığı katman */ kat: string; /** altlığın saydamlığı */ baseOp: number; /** altlık planı görünür */ baseGor: boolean; /** başlık başına son araç */ son: Record<string, ToolId>; /** her kalem kendi rengini hatırlar */ renk: Partial<Record<ToolId, string>>; /** açık renk takımı ve kullanıcının kendi renkleri */ takim: string; ozel: string[]; pen: 'auto' | 'on' | 'off';
+  tool: ToolId; col: string; w: Record<string, number>; wallT: number; paper: Kagit; /** adım, cm; 0: serbest */ grid: number; /** son girilen merdiven yüksekliği */ merH: number; /** çizilenlere yapış */ snap: boolean; /** altlık planına da yapış */ snapBase: boolean; /** yalnız yatay ve düşey */ dik: boolean; showGrid: boolean; gridTip: 'nokta' | 'cizgi'; /** simgelerin altında ad */ yazili: boolean; /** kadran ve düğmelerde hafif titreşim */ titre: boolean; /** silgi çizgiyi bölmez, dokunduğu nesneyi bütün siler */ silNesne: boolean; /** kalemin yazdığı katman */ kat: string; /** altlığın saydamlığı */ baseOp: number; /** altlık planı görünür */ baseGor: boolean; /** başlık başına son araç */ son: Record<string, ToolId>; /** her kalem kendi rengini hatırlar */ renk: Partial<Record<ToolId, string>>; /** açık renk takımı ve kullanıcının kendi renkleri */ takim: string; ozel: string[]; /** parmak tuvali yalnız kaydırır ya da kalem gibi çizer */ parmak: 'kaydir' | 'ciz'; /** kalem basıncının eğrisi */ basinc: Basinc; /** “parmak kaydırır” bir kez söylendi */ parmakSoy: boolean;
   route: { project?: string; sheet?: string; prop?: string }; fav: string[]; ad: string; sag: boolean; dash: boolean; baseVis: { tefris: boolean; mekan: boolean; cizgi: boolean; aks: boolean; yazi: boolean; duvar: boolean };
 }
 const PREFS: Prefs = {
-  tool: 'kalem', col: '#D7262B', w: { kalem: 3, kursun: 2.6, kara: 6, komur: 16, firca: 7, kece: 18, sulu: 34, fosfor: 16, cizgi: 2.4, silgi: 22 }, wallT: 10, paper: 'beyaz', grid: 5, merH: 300, snap: true, snapBase: true, dik: false, showGrid: true, gridTip: 'nokta', yazili: false, titre: true, silNesne: false, kat: 'eskiz', baseOp: 1, baseGor: true, son: {}, renk: { kalem: '#D7262B', kursun: '#1E1E1E', kara: '#1E1E1E', komur: '#1E1E1E', firca: '#1E1E1E', kece: '#AEB8C1', sulu: '#7FB4CC', fosfor: '#F2C230' }, takim: 'eskiz', ozel: [], pen: 'auto', route: {}, fav: ['koltuk-uclu', 'masa-6', 'yatak-cift', 'gardirop', 'klozet', 'lavabo'], ad: '', sag: false, dash: false,
+  tool: 'kalem', col: '#D7262B', w: { kalem: 3, kursun: 2.6, kara: 6, komur: 16, firca: 7, kece: 18, sulu: 34, fosfor: 16, cizgi: 2.4, silgi: 22 }, wallT: 10, paper: 'beyaz', grid: 5, merH: 300, snap: true, snapBase: true, dik: false, showGrid: true, gridTip: 'nokta', yazili: false, titre: true, silNesne: false, kat: 'eskiz', baseOp: 1, baseGor: true, son: {}, renk: { kalem: '#D7262B', kursun: '#1E1E1E', kara: '#1E1E1E', komur: '#1E1E1E', firca: '#1E1E1E', kece: '#AEB8C1', sulu: '#7FB4CC', fosfor: '#F2C230' }, takim: 'eskiz', ozel: [], parmak: 'kaydir', basinc: 'normal', parmakSoy: false, route: {}, fav: ['koltuk-uclu', 'masa-6', 'yatak-cift', 'gardirop', 'klozet', 'lavabo'], ad: '', sag: false, dash: false,
   baseVis: { tefris: false, mekan: true, cizgi: true, aks: true, yazi: true, duvar: true },
 };
-const loadPrefs = (): Prefs => { try { const p = JSON.parse(localStorage.getItem('mynd-eskiz-tercih') ?? '{}'); return { ...PREFS, ...p, w: { ...PREFS.w, ...p.w }, renk: { ...PREFS.renk, ...p.renk }, baseVis: { ...PREFS.baseVis, ...p.baseVis } }; } catch { return structuredClone(PREFS); } };
+const loadPrefs = (): Prefs => { try { const p = JSON.parse(localStorage.getItem('mynd-eskiz-tercih') ?? '{}'); return { ...PREFS, ...(p.pen === 'off' ? { parmak: 'ciz' } : {}), ...p, w: { ...PREFS.w, ...p.w }, renk: { ...PREFS.renk, ...p.renk }, baseVis: { ...PREFS.baseVis, ...p.baseVis } }; } catch { return structuredClone(PREFS); } };
 
 export interface Toast { id: number; t: string; tip?: 'hata' | 'tamam'; is?: { ad: string; f: () => void } }
 export interface Snapshot { v: 1; recs: PropRec[] }
@@ -119,6 +120,10 @@ export class App {
   get baseRec(): BaseRec | undefined { const s = this.sheet; return s && (this.rec<BaseRec>(s.base) ?? this.bases(s.id)[0]); }
   trash() { const m = this.repo?.get('ws'); return m ? ([...m.values()].filter((r) => r.x && ['project', 'sheet', 'prop', 'folder'].includes(r.k)) as (Project | Sheet | Prop | Folder)[]).sort((a, b) => cmpClock(b.c, a.c)) : []; }
 
+  kopruler() { return live<Kopru>(this.ws, 'kopru'); }
+  istekler() { return live<AiIstek>(this.ws, 'istek').sort((a, b) => b.at - a.at); }
+  /** Çalışma alanı kaydı (köprü ve AI istekleri) */
+  kaydet(r: object[]) { this.put(r); }
   private put(r: object[]) { return this.repo.commit('ws', r as any); }
   patch(id: string, p: object) { const r = this.repo.get('ws')!.get(id); if (r) this.put([{ ...r, ...p }]); }
   remove(id: string, ad: string) { const r = this.repo.get('ws')!.get(id); if (!r) return; this.put([{ ...r, x: 1 }]); const p = this.prefs.route; if ([p.project, p.sheet, p.prop].includes(id)) void this.go(id === p.project ? undefined : p.project, id === p.sheet ? undefined : p.sheet); this.toast(`${ad} çöp kutusuna taşındı.`, undefined, { ad: 'Geri al', f: () => this.restore(id) }); }

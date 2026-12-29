@@ -143,7 +143,7 @@ export function thinStroke(pts: PP[], tol: number): PP[] {
   const keep = new Set(simplify(pts.map((q) => [q.x, q.y] as XY), tol).map((q) => q[0] + ',' + q[1]));
   let last = 0;
   return pts.filter((q, i) => {
-    const k = i === 0 || i === pts.length - 1 || keep.has(q.x + ',' + q.y) || Math.abs(q.p - pts[last].p) > 0.12 || Math.abs((q.e ?? 0) - (pts[last].e ?? 0)) > 0.2;
+    const k = i === 0 || i === pts.length - 1 || keep.has(q.x + ',' + q.y) || Math.abs(q.p - pts[last].p) > 0.06 || Math.abs((q.e ?? 0) - (pts[last].e ?? 0)) > 0.2;
     if (k) last = i;
     return k;
   });

@@ -76,6 +76,8 @@ export function aiText(meta: AiMeta, base: BaseModel | null, els: El[]): string 
   return L.join('\n');
 }
 
+/** Bütün servislere verilen rol */
+export const YONERGE = 'Sen deneyimli bir mimarsın ve MYND mimarlık ofisine tasarım desteği veriyorsun. Türkçe yaz. Ölçüleri, dolaşımı, kapı açılışlarını ve kullanım paylarını denetle. İstenen json bloğunu eksiksiz ver.';
 /** Merdiven ölçüleri; yazılmayan alan olduğu gibi kalır */
 export interface StairOp { height?: number; risers?: number; tread?: number; width?: number; first?: number; middle?: number; gap?: number; landing?: number; winders?: boolean; turn?: number; inner?: number }
 const STAIR: [keyof StairOp, keyof Merdiven][] = [['height', 'h'], ['risers', 'n'], ['tread', 'b'], ['width', 'g'], ['first', 'k'], ['middle', 'k2'], ['gap', 'bo'], ['landing', 'sh'], ['turn', 'a'], ['inner', 'ic']];

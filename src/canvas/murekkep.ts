@@ -20,14 +20,14 @@ interface Uc {
   /** fare ve parmakta basınç yerine hız */ hizli?: [number, number];
 }
 const UC: Record<Mod, Uc> = {
-  kalem: { ortu: 1, r: (p) => 1.25 * Math.max(0.09, 0.5 - 0.55 * (0.5 - p)), sapma: 0.25 },
-  kursun: { ortu: 1, r: (p, e) => 0.46 * (0.72 + 0.6 * p) * (1 + 5 * e), sapma: 0.25, hizli: [0.68, 0.36], kuru: { doku: 'ince', sik: 0.5, duzey: (p, e) => 2.8 + 6 * Math.pow(p, 0.8) - 3.8 * e, halka: [[1, -1.6], [0.62, 0]], acik: 0.2 } },
-  kara: { ortu: 1, r: (p, e) => 0.5 * (0.55 + 0.95 * p) * (1 + 4.5 * e), sapma: 0.25, hizli: [0.72, 0.34], titrek: 0.1, kuru: { doku: 'ince', sik: 0.78, duzey: (p, e) => 2.4 + 6.6 * Math.pow(p, 0.75) - 3 * e, halka: [[1.12, -3], [0.86, -0.8], [0.52, 0.6]], acik: 0.05 } },
-  komur: { ortu: 1, r: (p, e) => 0.5 * (0.72 + 0.56 * p) * (1 + 1.6 * e), sapma: 0.2, hizli: [0.66, 0.36], titrek: 0.16, kuru: { doku: 'kaba', sik: 0.85, duzey: (p, e) => 1.6 + 6 * p - 1.8 * e, halka: [[1.24, -3.2], [0.98, -1], [0.62, 0.4]], acik: 0.08 } },
+  kalem: { ortu: 1, r: (p) => 0.15 + 0.95 * p, sapma: 0.25 },
+  kursun: { ortu: 1, r: (p, e) => 0.46 * (0.46 + 1.12 * p) * (1 + 5 * e), sapma: 0.25, hizli: [0.68, 0.36], kuru: { doku: 'ince', sik: 0.5, duzey: (p, e) => 2.8 + 6 * Math.pow(p, 0.8) - 3.8 * e, halka: [[1, -1.6], [0.62, 0]], acik: 0.2 } },
+  kara: { ortu: 1, r: (p, e) => 0.5 * (0.35 + 1.35 * p) * (1 + 4.5 * e), sapma: 0.25, hizli: [0.72, 0.34], titrek: 0.1, kuru: { doku: 'ince', sik: 0.78, duzey: (p, e) => 2.4 + 6.6 * Math.pow(p, 0.75) - 3 * e, halka: [[1.12, -3], [0.86, -0.8], [0.52, 0.6]], acik: 0.05 } },
+  komur: { ortu: 1, r: (p, e) => 0.5 * (0.5 + p) * (1 + 1.6 * e), sapma: 0.2, hizli: [0.66, 0.36], titrek: 0.16, kuru: { doku: 'kaba', sik: 0.85, duzey: (p, e) => 1.6 + 6 * p - 1.8 * e, halka: [[1.24, -3.2], [0.98, -1], [0.62, 0.4]], acik: 0.08 } },
   firca: { ortu: 1, r: (p) => 0.5 * Math.max(0.07, 1.75 * Math.pow(p, 1.5)), sapma: 0.25, hizli: [0.78, 0.3] },
-  kece: { ortu: 0.5, carp: 1, r: () => 0.5, sapma: 0.08, kesik: [38, 0.26] },
-  sulu: { ortu: 0.52, carp: 1, r: (p) => 0.5 * (0.7 + 0.6 * p), sapma: 0.08, titrek: 0.07, sulu: 1 },
-  fosfor: { ortu: 0.38, carp: 1, r: () => 0.5, sapma: 0.06 },
+  kece: { ortu: 0.5, carp: 1, r: (p) => 0.5 * (0.7 + 0.6 * p), sapma: 0.08, kesik: [38, 0.26] },
+  sulu: { ortu: 0.52, carp: 1, r: (p) => 0.5 * (0.45 + 1.1 * p), sapma: 0.08, titrek: 0.07, sulu: 1 },
+  fosfor: { ortu: 0.38, carp: 1, r: (p) => 0.5 * (0.75 + 0.5 * p), sapma: 0.06 },
 };
 export const uc = (m: Mod): Uc => UC[m] ?? UC.kalem;
 /** Basınca göre yarıçap; p = 0,5 orta basınç */
@@ -81,9 +81,9 @@ function serit(path: Path2D, o: Ornek[], w: number, oran = 1) {
   }
   if (kural) koy(A, px, py); kapat(); daire(o[o.length - 1]);
 }
-/** Kesik ucun süpürdüğü alan: iki konumdaki ucun dışbükey zarfı */
-function kesikParca(path: Path2D | CanvasRenderingContext2D, A: Ornek, B: Ornek, w: number, [aci, kal]: [number, number]) {
-  const c = Math.cos((aci * Math.PI) / 180), s = Math.sin((aci * Math.PI) / 180), h = w / 2, k = h * kal, uclar = [[h, k * 0.4], [h * 0.93, k], [-h * 0.93, k], [-h, k * 0.4], [-h, -k * 0.4], [-h * 0.93, -k], [h * 0.93, -k], [h, -k * 0.4]].map(([x, y]) => [x * c - y * s, x * s + y * c]);
+/** Kesik ucun süpürdüğü alan: iki konumdaki ucun dışbükey zarfı. Ucun boyu parçanın ortalama basıncından gelir. */
+function kesikParca(path: Path2D | CanvasRenderingContext2D, A: Ornek, B: Ornek, [aci, kal]: [number, number]) {
+  const c = Math.cos((aci * Math.PI) / 180), s = Math.sin((aci * Math.PI) / 180), h = (A[2] + B[2]) / 2, k = h * kal, uclar = [[h, k * 0.4], [h * 0.93, k], [-h * 0.93, k], [-h, k * 0.4], [-h, -k * 0.4], [-h * 0.93, -k], [h * 0.93, -k], [h, -k * 0.4]].map(([x, y]) => [x * c - y * s, x * s + y * c]);
   const dx = B[0] - A[0], dy = B[1] - A[1], n = uclar.length; let ilk = true;
   // Dışbükey uç, gidiş yönüne göre ikiye ayrılır: ön yarısı B'de, arka yarısı A'da kalır
   const on = uclar.map(([x, y], i) => { const [q, z] = uclar[(i + 1) % n]; return dx * (z - y) - dy * (q - x) > 0; });
@@ -108,7 +108,7 @@ export function cizgiYolu(pts: PP[], w: number, m: Mod): CizgiYolu {
   }
   const o: Ornek[] = [ornek(pts[0].x, pts[0].y, pts[0].p, pts[0].e ?? 0, w, u)]; let a = pts[0];
   for (let i = 1; i < n; i++) { const b = i === n - 1 ? pts[i] : orta(pts[i], pts[i + 1]); egri(a, pts[i], b, w, u, o); a = b; }
-  if (u.kesik) { const path = new Path2D(); if (o.length === 1) kesikParca(path, o[0], [o[0][0] + w * 0.01, o[0][1], o[0][2], 0], w, u.kesik); for (let i = 1; i < o.length; i++) kesikParca(path, o[i - 1], o[i], w, u.kesik); return { yol: [{ path }] }; }
+  if (u.kesik) { const path = new Path2D(); if (o.length === 1) kesikParca(path, o[0], [o[0][0] + w * 0.01, o[0][1], o[0][2], 0], u.kesik); for (let i = 1; i < o.length; i++) kesikParca(path, o[i - 1], o[i], u.kesik); return { yol: [{ path }] }; }
   if (u.kuru) {
     // Aynı düzeyde giden bölümler tek yolda toplanır: çizgi başına birkaç boyama yeter
     const y = new Map<string, { path: Path2D; d: number }>();
@@ -158,7 +158,7 @@ export class CanliCizgi {
   /** kuru kalemde son parçanın yönü */ private yon: number | null = null;
   private bas(c: CanvasRenderingContext2D, o: Ornek[], kalici = true) {
     const { u } = this; c.lineCap = c.lineJoin = 'round';
-    if (u.kesik) { c.fillStyle = this.renk; c.beginPath(); for (let i = 1; i < o.length; i++) kesikParca(c, o[i - 1], o[i], this.w, u.kesik); c.fill(); return; }
+    if (u.kesik) { c.fillStyle = this.renk; c.beginPath(); for (let i = 1; i < o.length; i++) kesikParca(c, o[i - 1], o[i], u.kesik); c.fill(); return; }
     if (u.kuru) { const k = u.kuru, ol = this.olcek * k.sik; 
       // Parçalar uç uca değer, üst üste binmez: dokunun yumuşak kenarı birikirse çizgi kalem kalkınca açılmış görünür
       for (let i = 1; i < o.length; i++) {
@@ -177,6 +177,22 @@ export class CanliCizgi {
   uc(c: CanvasRenderingContext2D, l = this.uclar) { const o = l.map((q) => this.bir(q)); if (this.pts.length === 1) o[1][0] += this.w * 0.01; this.bas(c, o, false); }
   /** Tuval silindiyse baştan basar */
   hepsi(c: CanvasRenderingContext2D) { this.yon = null; let s = this.pts[0]; for (let i = 1; i < this.pts.length; i++) { const b = orta(this.pts[i - 1], this.pts[i]); this.parca(c, s, this.pts[i - 1], b); s = b; } }
+}
+export type Basinc = 'hafif' | 'normal' | 'sert' | 'sabit';
+/** S Pen yazarken çoğunlukla %15-45 basınç verir; eğri bu aralığı kalemin bütün kalınlığına yayar. Üs büyüdükçe daha çok bastırmak gerekir. */
+const EGRI: Record<Basinc, number> = { hafif: 0.43, normal: 0.58, sert: 0.87, sabit: 0 };
+/** Basınç bilmeyen kalemler hep 0, 0,5 ya da 1 bildirir */
+let geldi = false; export const basincGeldi = () => geldi;
+/** Bir çizgi boyunca kalemden gelen basıncı okur: ayara göre eğriler, titremesini süzer. Kalem basınç vermiyorsa hıza bakar. */
+export class BasincOku {
+  private p = -1; private t = 0; private th = 0;
+  constructor(private m: Mod, private ayar: Basinc, private kalem: boolean) {}
+  /** ham: tarayıcının bildirdiği basınç, t: olayın anı (ms), yol: son noktadan uzaklık (ekran noktası) */
+  oku(ham: number, t: number, yol: number): number {
+    if (this.kalem && ham > 0 && ham < 1 && ham !== 0.5) geldi = true; if (this.kalem && this.ayar === 'sabit') return 0.5;
+    if (!this.kalem || !geldi) { if (this.p < 0) { this.t = this.th = t; return (this.p = 0.5); } if (yol >= 0.6) { this.p = hizBasinci(this.m, this.p, yol / Math.max(1, t - this.th)); this.th = t; } this.t = t; return this.p; }
+    const h = Math.pow(Math.min(1, Math.max(0.02, ham)), EGRI[this.ayar]); this.p = this.p < 0 ? h : this.p + (h - this.p) * (1 - Math.exp(-Math.min(40, Math.max(4, t - this.t)) / 12)); this.t = t; return this.p;
+  }
 }
 /** Fare ve parmak basınç vermez: ifadeli kalemlerde hız basınç yerine geçer */
 export function hizBasinci(m: Mod, onceki: number, pxms: number) { const h = uc(m).hizli; if (!h) return 0.5; const p = h[0] - (h[0] - h[1]) * Math.min(1, pxms / 2.4); return onceki + (p - onceki) * 0.22; }

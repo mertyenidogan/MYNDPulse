@@ -2,6 +2,8 @@
  * Doğrudan API bağlantısı. Anahtarı kullanıcı kendi cihazına girer; anahtar yalnızca o
  * cihazda durur, eşitlenmez ve yalnızca ilgili servise gönderilir.
  */
+import { YONERGE } from './core/ai';
+import { kopruDurum, kopruSor } from './kopru';
 import { TEK, yetenek, yayinda } from './platform';
 export type Servis = 'claude' | 'chatgpt';
 export interface Istek { metin: string; gorsel: Blob; sinyal: AbortSignal; yaz: (toplam: string) => void }
@@ -14,12 +16,13 @@ export const gptModel = () => ls.get(M);
 export const gptModelYaz = (v: string) => ls.set(M, v);
 
 const b64 = async (b: Blob) => { const u = new Uint8Array(await b.arrayBuffer()); let s = ''; for (let i = 0; i < u.length; i += 8192) s += String.fromCharCode(...u.subarray(i, i + 8192)); return btoa(s); };
-const YONERGE = 'Sen deneyimli bir mimarsın ve MYND mimarlık ofisine tasarım desteği veriyorsun. Türkçe yaz. Ölçüleri, dolaşımı, kapı açılışlarını ve kullanım paylarını denetle. İstenen json bloğunu eksiksiz ver.';
 
-/** Servis bu cihazda doğrudan çalışır mı; çalışmazsa kopyala-yapıştır yolu kalır */
-export async function hazirMi(s: Servis): Promise<boolean> { if (yayinda()) return s === 'claude' && !!(await yetenek('sample')); return !!anahtar(s); }
+/** Servise bu cihazdan hangi yolla sorulur: claude.ai sayfası, bu bilgisayardaki köprü ya da API anahtarı. Yoksa null. */
+export type Yol = 'yayin' | 'kopru' | 'api';
+export async function yolu(s: Servis): Promise<Yol | null> { if (yayinda()) return s === 'claude' && (await yetenek('sample')) ? 'yayin' : null; if ((await kopruDurum()).servis[s]?.giris) return 'kopru'; return anahtar(s) ? 'api' : null; }
 
-export async function sor(s: Servis, q: Istek): Promise<string> {
+export async function sor(s: Servis, yol: Yol, q: Istek): Promise<string> {
+  if (yol === 'kopru') return kopruSor(s, q);
   if (yayinda()) { if (s !== 'claude') throw new Error('claude.ai yayınında ChatGPT’ye doğrudan bağlantı yok. Kopyala-yapıştır yolunu kullan.'); return yayindanSor(q); }
   if (!anahtar(s)) throw new Error('Bu cihazda API anahtarı yok. Ayarlar’dan ekle.');
   return s === 'claude' ? claudeSor(q) : gptSor(q);

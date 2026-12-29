@@ -20,14 +20,14 @@ import { Anahtarlar, KatmanSerit } from './Serit';
 import { Basliklar, PolyCubuk, TUSLAR } from './Yay';
 
 export function Ana({ bag }: { bag: Baglanti }) {
-  const a = useApp(), dar = useDar(), [ed, setEd] = useState<Editor | null>(null), [panel, acHam] = useState<string | null>(null), [yay, yayHam] = useState<string | null>(null), [tefKat, tefKatSec] = useState('Sık'), [pencere, pen] = useState<string | null>(null), [pr, setPr] = useState(!a.project), host = useRef<HTMLDivElement>(null), dosya = useRef<HTMLInputElement>(null), alt = useRef(false), son = useRef(5), [bir, setBir] = useState(false), [kal, setKal] = useState<{ d: number; f: (cm: number) => void } | null>(null);
+  const a = useApp(), dar = useDar(), [ed, setEd] = useState<Editor | null>(null), [panel, acHam] = useState<string | null>(null), [yay, yayHam] = useState<string | null>(null), [tefKat, tefKatSec] = useState('Sık'), [pencere, pen] = useState<string | null>(null), [har, setHar] = useState<{ w: 'undo' | 'redo'; at: [number, number]; ol: boolean; n: number } | null>(null), [pr, setPr] = useState(!a.project), host = useRef<HTMLDivElement>(null), dosya = useRef<HTMLInputElement>(null), alt = useRef(false), son = useRef(5), [bir, setBir] = useState(false), [kal, setKal] = useState<{ d: number; f: (cm: number) => void } | null>(null);
   const al = useCallback(async (l: File[]) => { for (const f of l) { try { await app.importFile(f, alt.current ? 'altlik' : 'yeni'); setPr(!app.project); } catch (e) { app.hata(e); } } alt.current = false; }, []);
   const dosyaSec = useCallback((altlik = false) => { alt.current = altlik; dosya.current!.value = ''; dosya.current!.click(); }, []);
   // Yarım daire ile panel aynı anda açık durmaz: tuval açık kalır
   const ac = useCallback((p: string | null | ((x: string | null) => string | null)) => { acHam(p); yayHam(null); }, []), yayAc = useCallback((b: string | null) => { yayHam(b); if (b) acHam((x) => (x === 'tefris' || ref.current.dar ? null : x)); }, []);
   const ref = useRef({ dar, panel, yay, sag: a.prefs.sag }); ref.current = { dar, panel, yay, sag: a.prefs.sag };
   useEffect(() => {
-    const e = new Editor(host.current!, app); e.tik = () => titre(5); e.pad = () => { const r = ref.current; if (r.dar) return innerHeight < 480 ? [58, 16, 66, 16] : [112, 16, 122, 16]; const g = 386, sol = (r.panel === 'tefris') !== r.sag; return [66, r.panel && !sol ? g : 76, 62, r.panel && sol ? g : 76]; };
+    const e = new Editor(host.current!, app); e.tik = () => titre(5); e.hareket = (w, at, ol) => { titre(ol ? 8 : 0); setHar({ w, at, ol, n: performance.now() }); }; e.pad = () => { const r = ref.current; if (r.dar) return innerHeight < 480 ? [58, 16, 66, 16] : [112, 16, 122, 16]; const g = 386, sol = (r.panel === 'tefris') !== r.sag; return [66, r.panel && !sol ? g : 76, 62, r.panel && sol ? g : 76]; };
     e.kalibre = (p, q) => { const g = app.els.find((x) => app.sel.has(x.id) && x.k === 'img') as Img | undefined ?? app.els.filter((x) => x.k === 'img').at(-1) as Img | undefined; if (!g) return; setKal({ d: dist(p, q), f: (cm) => { const k = cm / dist(p, q); app.commit([{ ...g, at: [r1(p[0] + (g.at[0] - p[0]) * k), r1(p[1] + (g.at[1] - p[1]) * k)], w: r1(g.w * k), h: r1(g.h * k) }]); app.tool('sec'); app.changed('sayfa'); } }); };
     setEd(e); e.fit(); (window as any).__mynd = { app, ed: e, bag }; void canliBagla(app, e, cihazAdi()); return () => e.destroy();
   }, []);
@@ -70,7 +70,7 @@ export function Ana({ bag }: { bag: Baglanti }) {
       {dar && <OneriSekme />}{dar && <div class="gecmis yuzen"><Gecmis ed={ed} /></div>}
       <Basliklar /><KatmanSerit /><Anahtarlar /><PolyCubuk />{ed && <Olcek ed={ed} />}
       {P && <aside class={'panel yuzen' + (panel === 'tefris' ? ' yan' : '')} aria-label="Panel">{P}</aside>}
-      <Bilgi />{ed && <SecimCubugu ed={ed} />}{ed && a.edit && <YaziKutusu ed={ed} key={a.edit.id ?? 'yeni'} />}</>}
+      {har && <div key={har.n} class={'hareket' + (har.ol ? '' : ' yok')} style={{ left: har.at[0] + 'px', top: har.at[1] + 'px' }} aria-hidden="true" onAnimationEnd={() => setHar(null)}><Ikon ad={har.w === 'undo' ? 'gerial' : 'yinele'} b={26} /></div>}<Bilgi />{ed && <SecimCubugu ed={ed} />}{ed && a.edit && <YaziKutusu ed={ed} key={a.edit.id ?? 'yeni'} />}</>}
     {pr && <Projeler kapat={a.project ? () => setPr(false) : null} git={() => { setPr(false); requestAnimationFrame(() => ed?.fit()); }} />}
     {pencere === 'ai' && a.prop && <AiPencere />}{pencere === 'cikti' && a.prop && <CiktiPencere />}{pencere === 'ayar' && <AyarPencere />}
     {kal && <Sor ad="Görseli ölçekle" etiket="Bu çizginin gerçek uzunluğu (cm)" deger={String(Math.round(kal.d))} tip="number" tamam="Ölçekle" kapat={() => setKal(null)} on={(v) => { const n = parseFloat(v.replace(',', '.')); if (n > 0) kal.f(n); }} />}
