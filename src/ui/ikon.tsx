@@ -47,6 +47,7 @@ const P: Record<string, JSX.Element> = {
   igne: <path d="M12 21s-6.5-6-6.5-11a6.5 6.5 0 0 1 13 0c0 5-6.5 11-6.5 11zM12 12.300a2.3 2.3 0 1 0 0-4.6 2.3 2.3 0 0 0 0 4.600z" />,
   yazi: <path d="M5 6.500V5h14v1.500M12 5v14M9.5 19h5" />,
   dur: <rect x="6.5" y="6.5" width="11" height="11" rx="1.5" fill="currentColor" />,
+  nesnesil: <><rect x="3.5" y="8.5" width="11" height="11" /><path d="m15 4 5.5 5.5M20.5 4 15 9.5" /></>,
   kapi: <><path d="M3 19.5h3V7.5M18 19.5h3" /><path d="M6 7.5a12 12 0 0 1 12 12" stroke-width="1" /></>,
   kapi2: <><path d="M2 18h2v-8M22 18h-2v-8" /><path d="M4 10a8 8 0 0 1 8 8 8 8 0 0 1 8-8" stroke-width="1" /></>,
   surme: <path d="M3 8v8M21 8v8M3 10.5h11M10 13.5h11" />,

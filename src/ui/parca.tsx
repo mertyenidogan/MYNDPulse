@@ -72,4 +72,6 @@ export function Sembol({ id, b = 76 }: { id: string; b?: number }) {
   useEffect(() => { const c = r.current; if (!c || !t) return; const D = Math.min(3, devicePixelRatio || 1); c.width = b * D; c.height = b * D; const x = c.getContext('2d')!, st = getComputedStyle(c), renk = st.color, H = t.bosluk ? t.w + t.d : t.d, k = (b - 12) / Math.max(t.w, H, 70); symPaths(t.id, t.w, t.d); x.setTransform(k * D, 0, 0, -k * D, (b / 2) * D, (b / 2) * D); const y = t.bosluk ? t.w / 2 : 0; drawFurn({ c: x, z: k, t: { ...KAGIT.beyaz, ink: renk, fill: 'transparent', bg: 'transparent' }, img: () => null }, { f: t.id, at: [0, y], r: 0, w: t.w, d: t.d }, { col: renk }); });
   return <canvas ref={r} style={{ width: b + 'px', height: b + 'px' }} aria-hidden="true" />;
 }
+/** Dokunmatikte bölüntü geçişini parmağa duyuran kısa titreşim */
+export const titre = (ms = 4) => { if (!app.prefs.titre) return; try { navigator.vibrate?.(ms); } catch { /* yok */ } };
 export const tarih = (t: number) => new Date(t).toLocaleString('tr-TR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });

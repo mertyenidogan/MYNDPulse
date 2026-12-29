@@ -22,9 +22,9 @@ export function Ana({ bag }: { bag: Baglanti }) {
   const dosyaSec = useCallback((altlik = false) => { alt.current = altlik; dosya.current!.value = ''; dosya.current!.click(); }, []);
   // Yarım daire ile panel aynı anda açık durmaz: tuval açık kalır
   const ac = useCallback((p: string | null | ((x: string | null) => string | null)) => { acHam(p); yayHam(null); }, []), yayAc = useCallback((b: string | null) => { yayHam(b); if (b) acHam((x) => (x === 'tefris' || ref.current.dar ? null : x)); }, []);
-  const ref = useRef({ dar, panel, sag: a.prefs.sag }); ref.current = { dar, panel, sag: a.prefs.sag };
+  const ref = useRef({ dar, panel, yay, sag: a.prefs.sag }); ref.current = { dar, panel, yay, sag: a.prefs.sag };
   useEffect(() => {
-    const e = new Editor(host.current!, app); e.pad = () => { const r = ref.current; if (r.dar) return [112, 16, 122, 16]; const g = 356, sol = (r.panel === 'tefris') !== r.sag; return [66, r.panel && !sol ? g : 76, 62, r.panel && sol ? g : 76]; };
+    const e = new Editor(host.current!, app); e.pad = () => { const r = ref.current; if (r.dar) return innerHeight < 480 ? [58, 16, 66, 16] : [112, 16, 122, 16]; const g = 356, sol = (r.panel === 'tefris') !== r.sag; return [66, r.panel && !sol ? g : 76, 62, r.panel && sol ? g : 76]; };
     e.kalibre = (p, q) => { const g = app.els.find((x) => app.sel.has(x.id) && x.k === 'img') as Img | undefined ?? app.els.filter((x) => x.k === 'img').at(-1) as Img | undefined; if (!g) return; setKal({ d: dist(p, q), f: (cm) => { const k = cm / dist(p, q); app.commit([{ ...g, at: [r1(p[0] + (g.at[0] - p[0]) * k), r1(p[1] + (g.at[1] - p[1]) * k)], w: r1(g.w * k), h: r1(g.h * k) }]); app.tool('sec'); app.changed('sayfa'); } }); };
     setEd(e); e.fit(); (window as any).__mynd = { app, ed: e, bag }; void canliBagla(app, e, cihazAdi()); return () => e.destroy();
   }, []);
@@ -47,17 +47,17 @@ export function Ana({ bag }: { bag: Baglanti }) {
       else if (z && t === 'z') { e.preventDefault(); if (e.shiftKey) app.redo(); else if (!ed?.polyGeri()) app.undo(); } else if (z && t === 'y') { e.preventDefault(); app.redo(); }
       else if (z && t === 'd') { e.preventDefault(); cogalt(); } else if (z && t === 'a') { e.preventDefault(); app.tool('sec'); app.sel = new Set(app.visible().filter((x) => app.editable(x) && x.k !== 'img').map((x) => x.id)); app.changed('ustte'); }
       else if (z || e.altKey) return;
-      else if (e.key === 'Escape') { if (ed?.poly) { ed.cancel(); app.changed('ustte'); } else if (app.place) app.tool('sec'); else if (app.sel.size) { app.sel = new Set(); app.changed('ustte'); } else if (app.ghost && !ref.current.panel) void app.compare(null); else ac(null); }
+      else if (e.key === 'Escape') { if (ref.current.yay) yayAc(null); else if (ed?.poly) { ed.cancel(); app.changed('ustte'); } else if (app.place) app.tool('sec'); else if (app.sel.size) { app.sel = new Set(); app.changed('ustte'); } else if (app.ghost && !ref.current.panel) void app.compare(null); else ac(null); }
       else if (e.key === 'Enter' && ed?.poly) ed.bitir(); else if ((e.key === 'Delete' || e.key === 'Backspace') && app.sel.size) { e.preventDefault(); app.del(app.sel); }
       else if (e.key.startsWith('Arrow') && app.sel.size) { e.preventDefault(); const s = e.shiftKey ? 50 : app.prefs.grid || 1; kaydir(e.key === 'ArrowLeft' ? -s : e.key === 'ArrowRight' ? s : 0, e.key === 'ArrowUp' ? s : e.key === 'ArrowDown' ? -s : 0); }
-      else if (t === 'r' && ed?.koyDondur(e.shiftKey ? -90 : 90)) return; else if (t === 'r' && app.sel.size) dondur(e.shiftKey ? -90 : 90); else if (t === 't') ac((x) => (x === 'tefris' ? null : 'tefris')); else if (t === '0') ed?.fit(); else if (t === '+') ed?.zoom(1.25); else if (t === '-') ed?.zoom(0.8); else if (TUSLAR[t] && !e.repeat) { yayAc(null); if (ref.current.panel === 'tefris') ac(null); app.tool(TUSLAR[t]); }
+      else if (t === 'r' && ed?.koyDondur(e.shiftKey ? -90 : 90)) return; else if (t === 'r' && app.sel.size) dondur(e.shiftKey ? -90 : 90); else if (t === 't') ac((x) => (x === 'tefris' ? null : 'tefris')); else if (t === '0') ed?.fit(); else if (t === '+') ed?.zoom(1.25); else if (t === '-') ed?.zoom(0.8); else if (TUSLAR[t] && !e.repeat) { yayAc(null); if (ref.current.panel === 'tefris') ac(null); if (t === 'e' && app.prefs.tool === 'silgi') app.setPrefs({ silNesne: !app.prefs.silNesne }); else app.tool(TUSLAR[t]); }
     }; addEventListener('keydown', k); return () => removeEventListener('keydown', k);
   }, [ed]);
   useLayoutEffect(() => { document.documentElement.dataset.theme = a.prefs.paper === 'siyah' ? 'dark' : 'light'; }, [a.prefs.paper]);
   const ui = useMemo<Ui>(() => ({ ed, bag, panel, ac, pencere, pen, dosyaSec, dar, yay, yayAc, tefKat, tefKatSec }), [ed, panel, pencere, dar, dosyaSec, yay, tefKat]);
   const P = panel === 'tefris' ? <TefrisPanel /> : panel === 'katman' ? <KatmanPanel /> : panel === 'oneri' ? <OneriPanel /> : panel === 'revizyon' ? <RevizyonPanel key={a.prop?.id} /> : null;
   // Kalem kâğıttayken ekrana değen avuç düğmelere basmasın
-  const avuc = (e: Event) => { if ((e as PointerEvent).pointerType === 'touch' && ed?.avuc && !(e.target as Element).closest('.tuval')) { e.stopPropagation(); e.preventDefault(); } };
+  const avuc = (e: Event) => { if ((e as PointerEvent).pointerType === 'touch' && ed?.avuc(e as PointerEvent) && !(e.target as Element).closest('.tuval')) { e.stopPropagation(); e.preventDefault(); } };
   return <UiCtx.Provider value={ui}><div class={`uyg kagit-${a.prefs.paper}${a.prefs.sag ? ' sag' : ''}${panel ? ' panelli' : ''}${dar ? ' dar' : ''}`} onPointerDownCapture={avuc} onClickCapture={avuc}>
     <div class="tuval" ref={host} role="application" aria-label="Çizim alanı" tabIndex={-1} onPointerDownCapture={() => { if (yay) yayAc(null); }} />
     {!pr && a.project && <>

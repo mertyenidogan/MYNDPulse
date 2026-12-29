@@ -8,11 +8,11 @@ Tablet, telefon ve bilgisayarda aynı koddan çalışan mimari eskiz programı. 
 
 Tuval bütün pencereyi kaplar; araçlar kenarda ince şeritlerde durur.
 
-- **Solda başlıklar:** Seç, Çiz, Yapı, Tefriş, Ölçü, Silgi, Proje. Dokununca seçenekler yarım daire olarak açılır; kalem ve duvar kalınlığı dairenin kenarındaki kadrandan ayarlanır. Çizmeye başlayınca daire kapanır.
+- **Solda başlıklar:** Seç, Çiz, Yapı, Tefriş, Ölçü, Silgi, Proje. Dokununca seçenekler yarım daire olarak açılır; kalem ve duvar kalınlığı dairenin kenarındaki kadrandan ayarlanır. Çizmeye başlayınca daire kapanır, şeritler geri çekilir.
 - **Sağda katmanlar:** dokununca gizlenir ya da görünür. Üstteki simge saydamlık, kilit ve yeni katmanı açar.
 - **Altta anahtarlar:** IZGARA (F7), YAKALA (F3), ALTLIK (F4: altlık planına yapışma), DİK (F8) ve çizim adımı (F9). Adım 5 cm’dir: duvar, çizgi ve tefriş 5 cm’nin katlarında ilerler; 1, 10, 25, 50, 100 ya da serbest seçilebilir.
 - **Boy yazma:** duvar ya da çizgi çekerken `345` yazıp Enter’a bas; çizgi o yönde 345 cm olur.
-- **Tuşlar:** K kalem, Ç çizgi, D duvar, A alan, O ölçü, N not, E silgi, V seç, H kaydır, T tefriş ara, 0 sığdır.
+- **Tuşlar:** K kalem, Ç çizgi, D duvar, A alan, O ölçü, N not, E silgi (yeniden E: nesne silgisi, dokunduğunu bütün siler), V seç, H kaydır, T tefriş ara, 0 sığdır.
 
 ## Neler yapar
 
