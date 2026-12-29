@@ -33,7 +33,7 @@ Tablet, telefon ve bilgisayar aynı Google Drive hesabına bağlı olmalı. Tabl
 
 ## Uygulamada sor
 
-1. **Paylaş** eskizi görsel ve metin olarak Claude ya da ChatGPT uygulamasına verir. Metin panoya da kopyalanır.
+1. **Dosyalar** iki dosya indirir; Claude’a ya da ChatGPT’ye ikisini birlikte yükle. **Paylaş** aynı içeriği telefonda ve tablette doğrudan uygulamaya verir, metin panoya da kopyalanır.
 2. Yanıtın tamamını kopyala, MYND Eskiz’e dön, **Panodan ekle**’ye dokun.
 
 Android’de MYND Eskiz ana ekrana kuruluysa yanıtı seçip **Paylaş → Eskiz** demek de yeter: öneri, sorduğun plana eklenir. Paylaşım menüsünden DXF, JSON ve görsel de açılır.
@@ -44,3 +44,13 @@ Android’de MYND Eskiz ana ekrana kuruluysa yanıtı seçip **Paylaş → Eskiz
 - Köprü şifre, oturum dosyası ya da anahtar okumaz. Bilgisayarda API anahtarı tanımlıysa aboneliğin yerine o harcanmasın diye araçlara geçirmez.
 - Araçlar geçici bir klasörde açılır. Claude Code’a yalnızca dosya okuma açıktır; Codex salt okunur çalışır.
 - Eskizin görseli ve metni, sorduğun servise gider. Tabletten sorulduğunda ayrıca kendi Drive klasöründen geçer.
+
+### Hangi dosya ne işe yarar
+
+| Dosya | İçinde | Kime |
+| --- | --- | --- |
+| `.md` | İstek, mekân tablosu, odalara göre tefriş ve notlar okunur metinle; aynı nesnelerin kimlik ve koordinatları küçük bir JSON bölümünde; yanıtın hangi biçimde isteneceği | Claude, ChatGPT |
+| `.png` | Çizimin kendisi: el çizgileri, renkler, notların yeri | Claude, ChatGPT |
+| `.bim.json` | Yalnız BIM’e göre fark | MYND BIM |
+
+Yalnız JSON yüklemek yerine `.md` ile `.png` birlikte verilir: metin isteği ve ölçüyü, görsel el çizgisinin ne anlattığını taşır. Kapalı katmanlar ve kapalı yerleşimler ikisine de girmez. Aynı dosyalar **Proje → Dışa aktar → Claude ve ChatGPT** ile de iner.

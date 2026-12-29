@@ -8,7 +8,7 @@ import { snapIntoWall, snapPoints, snapToWall, wallAxes, wallFaces } from '../..
 import { bimDelta, furnFromBase, parseBim } from '../../src/core/bim';
 import { parseDxf, writeDxf, decodeDxf, primPath } from '../../src/core/dxf';
 import { legacyFromHtml, parseLegacy } from '../../src/core/legacy';
-import { aiText, applyAi, fark, parseAi } from '../../src/core/ai';
+import { aiMd, aiText, applyAi, fark, parseAi } from '../../src/core/ai';
 
 const rec = (id: string, n: number, a: string, v = 0): Rec => ({ id, k: 'folder', c: [n, a], v } as Rec);
 
@@ -170,5 +170,11 @@ describe('AI', () => {
   });
   it('bloksuz yanıt açık hata verir', () => expect(() => parseAi('Güzel olmuş')).toThrow(/bulunamadı/));
   it('metindeki örnek blok kendi okuyucusundan geçer', () => { const p = parseAi(aiText(meta, null, els))[0]; expect(p.bad).toEqual([]); expect(p.ops).toHaveLength(8); });
+  it('yüklenecek .md: okunur bölüm, geçerli JSON, programın okuyacağı yanıt biçimi', () => {
+    const m = oda(); m.rooms = [{ guid: 'r', name: 'Salon | büyük', outline: [[0, 0], [500, 0], [500, 400], [0, 400]] }]; const l = [...els, { id: 'nott3333zzzz', k: 'note', c, L: 'notlar', z: 3, at: [100, 100], t: 'Masa `yaklaşsın`', col: '#D7262B', s: 15 }, { id: 'cizg4444zzzz', k: 'stroke', c, L: 'eskiz', z: 4, m: 'kalem', w: 3, col: '#1E1E1E', p: packStroke([{ x: 100, y: 100, p: 0.5 }, { x: 200, y: 150, p: 0.5 }]) }] as El[], t = aiMd(meta, m, l, [], 'x.png');
+    expect(t).toMatch(/^# P \(K\) · Zemin · Öneri A\n/); expect(t).toContain('## İstek\n\nKoltuğu çevir'); expect(t).toContain('| Salon \\| büyük | 20,00 m² | 5,00 × 4,00 m |'); expect(t).toMatch(/\*\*Salon \\\| büyük:\*\* Üçlü koltuk 220 × 90 `abcd`/); expect(t).toContain('`x.png`'); expect(t).toContain('“Masa \\`yaklaşsın\\`”');
+    const j = [...t.matchAll(/```json\n([\s\S]*?)\n```/g)].map((x) => JSON.parse(x[1])); expect(j.map((x) => x.format)).toEqual(['mynd-eskiz-cizim', 'mynd-eskiz-oneri']); expect(j[0].tefris[0]).toEqual({ id: 'abcd', kod: 'koltuk-uclu', at: [250, 345], aci: 0, w: 220, d: 90 }); expect(j[0].isaretler.map((x: any) => [x.id, x.tur])).toEqual([['nott', 'not'], ['cizg', 'el çizgisi']]); expect(j[0].isaretler[1].nokta[1]).toEqual([200, 150]); expect(j[0].mekanlar[0].koseler).toHaveLength(4); expect(parseAi(t)[0].bad).toEqual([]);
+    expect(() => JSON.parse(/```json\n([\s\S]*?)\n```/.exec(aiMd(meta, null, []))![1])).not.toThrow();
+  });
   it('fark', () => { const f = fark(els, [{ ...els[0], id: 'x', at: [250, 55] } as Furn, { ...els[1], id: 'y', f: 'puf' } as Furn]); expect([f.degisen.length, f.eklenen.length, f.silinen.length]).toEqual([1, 1, 1]); });
 });
