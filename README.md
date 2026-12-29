@@ -46,7 +46,7 @@ Yayın için bir `https://` adresi gerekir. Bu depoda GitHub Pages iş akışı 
 
 Yayınlanan yalnızca programdır. Çizimler bu depoya ya da siteye gitmez; cihazda ve bağlanırsan senin Google Drive’ında durur.
 
-Bilgisayarda denemek için:
+Bilgisayarda denemek için (ilk ekranda iki örnek proje hazırdır):
 
 ```
 cd /d F:\01_MYND\MYND_Eskiz_Program
