@@ -9,7 +9,8 @@ import type { Area, BaseModel, El, Furn, Wall, XY, XYZ, Yuzey } from './types';
 import { boxGrow, boxHit, boxOf, boxOk, boxUnion, dist, inPoly, NOBOX, rad, rot } from './geom';
 import type { Box } from './types';
 import { basamaklar } from './merdiven';
-import { item } from './tefris';
+import { eskizNesne, tohum, type EskizTur, type Iz } from './siluet';
+import { figurBoyu, item } from './tefris';
 
 /** o başlangıç, u sağa, v yukarı; u × v yüzün baktığı yöndür */
 export interface Duzlem { o: XYZ; u: XYZ; v: XYZ }
@@ -25,7 +26,9 @@ export interface Yuz {
 export interface Kenar { a: XYZ; b: XYZ; s: Sinif; /** nesnenin anahtarı */ id: string }
 /** Düşey prizma; görünüş çiziminde kullanılır */
 export interface Kati { p: XY[]; z0: number; z1: number; s: Sinif }
-export interface Model { yuz: Yuz[]; kenar: Kenar[]; kati: Kati[]; /** kat yüksekliği */ h: number; kutu: Box; bul: Map<string, Yuz> }
+/** Bakana dönük duran elle çizilmiş ağaç ya da insan: kökü uzayda, biçimi ekranda */
+export interface Figur { id: string; tur: EskizTur; at: XYZ; w: number; h: number; s: number; /** plandaki izi */ e: Pick<Furn, 'f' | 'at' | 'r' | 'w' | 'd' | 'mx'> }
+export interface Model { yuz: Yuz[]; kenar: Kenar[]; kati: Kati[]; figur: Figur[]; /** kat yüksekliği */ h: number; kutu: Box; bul: Map<string, Yuz> }
 
 /* ---- vektör ---- */
 export const V = {
@@ -89,14 +92,13 @@ function sandalye(x: number, y: number, yon: number, g = 44): Kutu[] {
 const ayak = (x: number, y: number, h: number, e = 5, ic = 3): Kutu[] => [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => R(Math.min(a * (x - ic), a * (x - ic - e)), Math.min(b * (y - ic), b * (y - ic - e)), Math.max(a * (x - ic), a * (x - ic - e)), Math.max(b * (y - ic), b * (y - ic - e)), 0, h, { bos: 1 }));
 /** Dolap ve cihaz boyları, cm */
 const BOY: Record<string, number> = { gardirop: 220, 'gardirop-surgulu': 230, kitaplik: 200, sifonyer: 85, komodin: 50, puf: 42, buzdolabi: 190, 'boy-dolap': 220, bulasik: 85, camasir: 85, vestiyer: 220, ayakkabilik: 110, 'depo-rafi': 200, 'dosya-dolabi': 130, plotter: 108, 'lavabo-dolap': 85, 'lavabo-cift': 85, saksi: 45, ada: 90, tezgah: 90, evye: 90.5, ocak: 90.5 };
-/** Planda düz duran semboller: 3B'de zemine çizili kalır */
-const DUZ = new Set(['otopark', 'donus-150']);
-export const zemindeKalir = (e: El) => e.k === 'furn' && DUZ.has(e.f);
+/** Planda düz duran semboller 3B'de zemine çizili kalır */
+export const zemindeKalir = (e: El) => e.k === 'furn' && !!item(e.f)?.duz;
 
 /** Tefrişin yerel koordinatta kaba kütlesi: ölçü ve oran doğru, ayrıntı eskiz düzeyinde. İlk kutu gövdedir. */
 export function kutular(f: Pick<Furn, 'f' | 'w' | 'd'>): Kutu[] {
   const { f: id, w, d } = f, x = w / 2, y = d / 2, tek = (h: number, z0 = 0): Kutu[] => [R(-x, -y, x, y, z0, h)], yum: Partial<Kutu> = { s: 'yumusak' };
-  if (DUZ.has(id)) return [];
+  if (item(id)?.duz || item(id)?.eskiz) return [];
   if (/^koltuk-(dortlu|uclu|ikili|tekli)$/.test(id) || id === 'berjer') { const k = Math.min(18, w * 0.14), s = Math.min(22, d * 0.26); return [R(-x + k, -y, x - k, y - s, 8, 42, yum), R(-x, y - s, x, y, 8, 78, yum), R(-x, -y, -x + k, y - s, 8, 58, yum), R(x - k, -y, x, y - s, 8, 58, yum)]; }
   if (id === 'koltuk-kose' || id === 'koltuk-u') { const g = Math.min(92, d * 0.6, id === 'koltuk-u' ? w * 0.32 : 1e9), s = 20, o = [R(-x + s, y - g, x - s, y - s, 8, 42, yum), R(-x, y - s, x, y, 8, 78, yum), R(-x, -y, -x + s, y - s, 8, 78, yum), R(-x + s, -y, -x + g, y - g, 8, 42, yum)]; if (id === 'koltuk-u') o.push(R(x - s, -y, x, y - s, 8, 78, yum), R(x - g, -y, x - s, y - g, 8, 42, yum)); else o.push(R(x - s, y - g, x, y - s, 8, 58, yum)); return o; }
   if (/^yatak-/.test(id)) { const cift = /cift|king/.test(id), pw = cift ? (w - 24) / 2 : w - 20, ph = Math.min(42, d * 0.22), b = id === 'yatak-bebek'; return [R(-x + 1, -y, x - 1, y - 6, 12, 48, yum), R(-x, y - 6, x, y, 0, b ? 90 : 105), ...(b ? [R(-x, -y, -x + 3, y - 6, 48, 80, { bos: 1 }), R(x - 3, -y, x, y - 6, 48, 80, { bos: 1 })] : []), R(-x + 8, y - 12 - ph, -x + 8 + pw, y - 10, 48, 58, { ...yum, bos: 1 }), ...(cift ? [R(x - 8 - pw, y - 12 - ph, x - 8, y - 10, 48, 58, { ...yum, bos: 1 })] : [])]; }
@@ -113,7 +115,6 @@ export function kutular(f: Pick<Furn, 'f' | 'w' | 'd'>): Kutu[] {
   if (id === 'lavabo') return [R(-x, -y, x, y, 70, 85, yum)]; if (/^dus-/.test(id)) return [R(-x, -y, x, y, 0, 5, yum), R(-x, -y, x, -y + 1, 5, 200, { s: 'cam', bos: 1 })]; if (id === 'kuvet') return [R(-x, -y, x, y, 0, 56, yum)];
   if (id === 'havlupan') return [R(-x, -y, x, y, 70, 170)]; if (id === 'kombi') return [R(-x, -y, x, y, 140, 212)]; if (id === 'sezlong') return [R(-x, -y, x, y * 0.3, 28, 36, yum), R(-x, y * 0.3, x, y, 28, 70, yum)];
   if (id === 'balkon-seti') { const s = Math.min(44, d * 0.3); return [{ p: daire(0, 0, Math.min(x, y - s), Math.min(x, y - s)), z0: 70, z1: 73 }, { p: daire(0, 0, 3, 3, 8), z0: 0, z1: 70, bos: 1 }, ...sandalye(0, y - s / 2, 90, s), ...sandalye(0, -y + s / 2, 270, s)]; }
-  if (id === 'agac') return [{ p: daire(0, 0, x * 0.85, y * 0.85, 12), z0: 210, z1: 430, s: 'yumusak' }, { p: daire(0, 0, x * 0.5, y * 0.5, 10), z0: 430, z1: 520, s: 'yumusak', bos: 1 }, { p: daire(0, 0, 10, 10, 8), z0: 0, z1: 210, bos: 1 }];
   if (id === 'saksi') return [{ p: daire(0, 0, x, y, 14), z0: 0, z1: 45 }, { p: daire(0, 0, x * 1.15, y * 1.15, 9), z0: 55, z1: 130, s: 'yumusak', bos: 1 }];
   if (id === 'otomobil') return [R(-x, -y, x, y, 25, 80, yum), R(-x * 0.88, -y * 0.45, x * 0.88, y * 0.62, 80, 145, yum)];
   const h = BOY[id]; if (h) return id === 'puf' || id === 'saksi' ? [{ p: daire(0, 0, x, y, 18), z0: 0, z1: h, s: 'yumusak' }] : tek(h); return tek(item(id)?.kat === 'Yatak' || item(id)?.kat === 'Antre ve depo' ? 100 : 75);
@@ -196,15 +197,16 @@ export function modelKur(base: BaseModel | null, els: El[], ay: ModelAyar): Mode
   ekle('zemin', 'Zemin', 'zemin', ZEMIN, [...oda, ...(oda.length ? cer.map(ccw) : [])]); if (!ay.kes) ekle('tavan', 'Tavan', 'tavan', tavan, oda.map((p) => ccw(p.map(([x, y]): XY => [x, -y]))));
 
   /* --- merdiven ve tefriş --- */
-  const esya = [...furn.map((e) => ({ id: 'e:' + e.id, e: e as Pick<Furn, 'f' | 'at' | 'r' | 'w' | 'd' | 'mx' | 'mer' | 'lab'> })), ...(ay.tefris ? (base?.furniture ?? []).map((f) => ({ id: 'b:' + f.guid, e: { f: f.type, at: f.at, r: f.angle, w: f.width, d: f.depth, mx: f.mirrored ? (1 as const) : undefined, mer: undefined, lab: f.name } })) : [])];
+  const figur: Figur[] = [], esya = [...furn.map((e) => ({ id: 'e:' + e.id, e: e as Pick<Furn, 'f' | 'at' | 'r' | 'w' | 'd' | 'mx' | 'mer' | 'lab'> })), ...(ay.tefris ? (base?.furniture ?? []).map((f) => ({ id: 'b:' + f.guid, e: { f: f.type, at: f.at, r: f.angle, w: f.width, d: f.depth, mx: f.mirrored ? (1 as const) : undefined, mer: undefined, lab: f.name } })) : [])];
   for (const { id, e } of esya) {
-    const t = item(e.f), yon: XY = [Math.cos(rad(e.r)), Math.sin(rad(e.r))], c = { o: e.at, yon }; if (t?.bosluk || e.f === 'kolon' || e.f === 'asansor') continue;
+    const t = item(e.f), yon: XY = [Math.cos(rad(e.r)), Math.sin(rad(e.r))], c = { o: e.at, yon }; if (t?.eskiz) { const s = tohum(id), en = t.eskiz === 'agac' || t.eskiz === 'cam' ? Math.max(e.w, e.d) : e.w; figur.push({ id, tur: t.eskiz, at: [e.at[0], e.at[1], 0], w: en, h: figurBoyu(e.f, en, s), s, e }); continue; }
+    if (t?.bosluk || e.f === 'kolon' || e.f === 'asansor') continue;
     if (e.f.startsWith('merdiven')) { basamaklar(e, tamH).forEach((b, i) => prizma(`${id}|b${i}`, 'Merdiven', yerine(e, b.p), Math.max(0, b.z - Math.max(18, b.r * 1.35)), b.z, 'merdiven', c)); continue; }
     kutular(e).forEach((k, i) => prizma(`${id}|${i}`, t?.ad ?? e.lab ?? 'Tefriş', yerine(e, k.p), k.z0, k.z1, k.s ?? 'tefris', c, k.bos ? { bos: 1 } : {}));
   }
   for (const s of base?.stairs ?? []) { const p = s.outline; if (p.length < 3) continue; for (let i = 0; i < p.length; i++) ciz([...p[i], 0], [...p[(i + 1) % p.length], 0], 'merdiven', 'b:' + s.guid); bimMerdiven(s, tamH).forEach((b, i) => prizma(`b:${s.guid}|b${i}`, 'Merdiven', b.p, Math.max(0, b.z - 24), b.z, 'merdiven', { o: p[0], yon: [1, 0] })); }
 
-  const bul = new Map<string, Yuz>(); for (const y of yuz) if (!bul.has(y.key)) bul.set(y.key, y); const m: Model = { yuz, kenar, kati, h: tamH, kutu: NOBOX, bul };
+  const bul = new Map<string, Yuz>(); for (const y of yuz) if (!bul.has(y.key)) bul.set(y.key, y); const m: Model = { yuz, kenar, kati, figur, h: tamH, kutu: NOBOX, bul };
   /* --- kütleler: yüksekliği olan alanlar; duvara çizilmiş alan duvardan dışarı çıkar --- */
   const yz = new Map([...(ay.yuzeyler ?? [])].map((y) => [y.id, y])); for (const e of els) if (e.k === 'area' && e.h && e.p.length > 2) { const y = e.yz ? yz.get(e.yz) : undefined; if (e.yz && !y) continue; kutle(e, y ? yuzeyDuzlemi(m, y) : ZEMIN); }
   function kutle(e: Area, d: Duzlem) {
@@ -213,7 +215,7 @@ export function modelKur(base: BaseModel | null, els: El[], ay: ModelAyar): Mode
     ekle(id + '|ust', ad, 'kutle', D, ucgenle(p), o); alt.forEach((a, i) => { const j = (i + 1) % alt.length, y = V.bir(V.dis(V.cik(alt[j], a), n)); if (V.boy(V.cik(alt[j], a)) < 0.05) return; yuzu('y' + i, [a, alt[j], ust[j], ust[i]], ters ? V.art([0, 0, 0], y, -1) : y); ciz(a, alt[j], 'kutle', id); ciz(ust[i], ust[j], 'kutle', id); ciz(a, ust[i], 'kutle', id); });
   }
   for (const y of yuz) if (!bul.has(y.key)) bul.set(y.key, y);
-  for (const k of kati) m.kutu = boxUnion(m.kutu, boxOf(k.p)); if (oda.length) for (const p of oda) m.kutu = boxUnion(m.kutu, boxOf(p)); return m;
+  for (const k of kati) m.kutu = boxUnion(m.kutu, boxOf(k.p)); for (const f of figur) m.kutu = boxUnion(m.kutu, [f.at[0] - f.w / 2, f.at[1] - f.w / 2, f.at[0] + f.w / 2, f.at[1] + f.w / 2]); if (oda.length) for (const p of oda) m.kutu = boxUnion(m.kutu, boxOf(p)); return m;
 }
 /** Yerel noktaları nesnenin yerine taşır */
 const yerine = (e: Pick<Furn, 'at' | 'r' | 'mx'>, l: XY[]): XY[] => l.map(([x, y]) => { const q = rot([e.mx ? -x : x, y], e.r); return [e.at[0] + q[0], e.at[1] + q[1]]; });
@@ -274,10 +276,10 @@ export function yuzeyBul(m: Model | null, kayit: Map<string, Yuzey>, ref: string
 }
 
 /* ---- görünüş ---- */
-export interface GorunusParca { p: XY[]; t: 'kesit' | 'yuz' }
+export interface GorunusParca { p: XY[]; t: 'kesit' | 'yuz'; govde?: XY[][]; iz?: Iz[] }
 /** Yüzeye karşıdan bakış: önce uzaktaki, sonra yakındaki; kesilen duvarlar dolu. on: düzlemin önünde gösterilen derinlik, arka: ardında */
 export function gorunusCiz(m: Model, d: Duzlem, on: number, arka: number): { parca: GorunusParca[]; cizgi: [XY, XY][] } {
-  const n = normal(d), parca: { p: XY[]; t: 'kesit' | 'yuz'; q: number }[] = [], cizgi: [XY, XY][] = [], S = (p: XY): XY => { const w: XYZ = [p[0], p[1], 0]; return [V.ic(V.cik(w, d.o), d.u), V.ic(V.cik(w, d.o), n)]; };
+  const n = normal(d), parca: (GorunusParca & { q: number })[] = [], cizgi: [XY, XY][] = [], S = (p: XY): XY => { const w: XYZ = [p[0], p[1], 0]; return [V.ic(V.cik(w, d.o), d.u), V.ic(V.cik(w, d.o), n)]; };
   if (Math.abs(n[2]) < 0.01) for (const k of m.kati) {
     const p = k.p.map(S), q0 = Math.min(...p.map((a) => a[1])), q1 = Math.max(...p.map((a) => a[1])); if (q1 <= 0.5 && !arka) continue; if (q0 >= on + (on ? 0 : 0.01) || q1 <= -arka) continue;
     const kes = (y: number, ust: boolean, l: XY[]) => l.flatMap((a, i): XY[] => { const b = l[(i + 1) % l.length], A = ust ? a[1] <= y : a[1] >= y, B = ust ? b[1] <= y : b[1] >= y, o: XY[] = A ? [a] : []; if (A !== B) { const t = (y - a[1]) / (b[1] - a[1]); o.push([a[0] + (b[0] - a[0]) * t, y]); } return o; });
@@ -285,9 +287,10 @@ export function gorunusCiz(m: Model, d: Duzlem, on: number, arka: number): { par
     if (q1 > on + 0.01 && k.s !== 'kapi') { const c = s.filter((a) => Math.abs(a[1] - on) < 0.01).map((a) => a[0]); if (c.length > 1) { parca.push({ p: dik(Math.min(...c), Math.max(...c)), t: k.s === 'duvar' ? 'kesit' : 'yuz', q: on + 1 }); if (k.s === 'duvar') continue; } }
     parca.push({ p: dik(x0, x1), t: 'yuz', q: Math.min(on, q1) });
   }
+  if (Math.abs(n[2]) < 0.01) for (const f of m.figur) { const [u, q] = S([f.at[0], f.at[1]]); if (q <= 0.5 - arka || q >= on) continue; const E = eskizNesne(f.tur, f.w, f.h, f.s), k = (l: XY[]) => l.map(([x, y]): XY => [u + x, f.at[2] + y]); parca.push({ p: k([[-f.w / 2, 0], [f.w / 2, 0], [f.w / 2, f.h], [-f.w / 2, f.h]]), t: 'yuz', q, govde: E.govde.map(k), iz: E.cizgi.map((c) => ({ ...c, p: k(c.p) })) }); }
   for (const e of m.kenar) if (e.s !== 'cam' && Math.abs(uzaklik(d, e.a)) < 0.6 && Math.abs(uzaklik(d, e.b)) < 0.6) { const a = duzleme(d, e.a), b = duzleme(d, e.b); if (dist(a, b) > 0.1) cizgi.push([a, b]); }
   if (cizgi.length && Math.abs(n[2]) < 0.01) { const x = cizgi.flat().map((p) => p[0]); cizgi.push([[Math.min(...x) - 60, 0], [Math.max(...x) + 60, 0]]); }
-  return { parca: parca.sort((a, b) => a.q - b.q).map(({ p, t }) => ({ p, t })), cizgi };
+  return { parca: parca.sort((a, b) => a.q - b.q).map(({ q: _q, ...p }) => p), cizgi };
 }
 export const modelKutusu = (m: Model): Box => (boxOk(m.kutu) ? m.kutu : [-300, -200, 300, 200]);
 

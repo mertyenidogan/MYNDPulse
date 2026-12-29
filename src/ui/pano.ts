@@ -7,6 +7,7 @@ import { tasi, type Editor } from '../canvas/editor';
 import { elsBox } from '../canvas/render';
 import { boxOk } from '../core/geom';
 import { rid } from '../core/merge';
+import { item } from '../core/tefris';
 import type { El } from '../core/types';
 
 const TUR = 'application/x-mynd-eskiz', KAY = 20;
@@ -42,7 +43,7 @@ export const yerinde = () => { iste = performance.now(); };
 /** yerinde: nesneler kopyalandıkları koordinata gelir */
 export function yapistir(ed: Editor, d: DataTransfer | null): boolean {
   const yerinde = performance.now() - iste < 600; iste = -1e9;
-  const p = oku(d); if (!p || kapali() || app.readonly) return false; let l = p.els; if (app.kagit) { l = l.filter((e) => e.k !== 'wall' && e.k !== 'furn'); if (l.length < p.els.length) app.planaCagir(); } if (!l.length) return true;
+  const p = oku(d); if (!p || kapali() || app.readonly) return false; let l = p.els; if (app.kagit) { l = l.filter((e) => e.k !== 'wall' && (e.k !== 'furn' || !!item(e.f)?.siluet)); if (l.length < p.els.length) app.planaCagir(); } if (!l.length) return true;
   const kat = (L: string) => app.yazKat(app.gruplar.some((g) => g.id === (p.grup[L] ?? L)) ? (p.grup[L] ?? L) : 'eskiz'), hedef = new Set(l.map((e) => kat(e.L))); for (const k of hedef) if (!app.cizilir(k)) return true;
   const Y = yer(l.map((e) => app.layer(kat(e.L)).grup)), ayniDuzlem = p.yz === app.kagit, ayniPafta = p.pafta === String(app.sheet?.id), b = elsBox(l), G = app.prefs.grid || 1, im = ed.imlec; let dx = 0, dy = 0;
   if (!(ayniDuzlem && (yerinde || (ayniPafta && Y !== p.yer))) && boxOk(b)) { const h = im ?? (ayniDuzlem && ayniPafta ? null : ed.orta); if (h) { dx = Math.round((h[0] - (b[0] + b[2]) / 2) / G) * G; dy = Math.round((h[1] - (b[1] + b[3]) / 2) / G) * G; } else { dx = KAY; dy = -KAY; } }

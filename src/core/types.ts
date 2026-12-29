@@ -120,7 +120,7 @@ export interface BaseModel {
   rooms: BRoom[]; furniture: BFurn[]; axes: BAxis[];
   lines: BPoly[]; texts: BText[]; images: BImage[];
   /** yalnız ekranda: karşıdan bakılan yüzeyin görünüşü, arkadan öne boyanır */
-  gor?: { parca: { p: XY[]; t: 'kesit' | 'yuz' }[]; cizgi: [XY, XY][] };
+  gor?: { parca: { p: XY[]; t: 'kesit' | 'yuz'; /** elle çizilmiş figür */ govde?: XY[][]; iz?: { p: XY[]; w: number; o: number }[] }[]; cizgi: [XY, XY][] };
 }
 export const emptyBase = (name: string, app: string): BaseModel => ({
   v: 1, src: { app }, level: { name }, walls: [], openings: [], columns: [], stairs: [],

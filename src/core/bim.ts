@@ -8,7 +8,8 @@ import type { BaseModel, BAxis, BColumn, BFurn, BOpening, BPoly, BRoom, BStair, 
 import { emptyBase } from './types';
 import { area, dist, normDeg, r1, rot, simplify, unpackStroke } from './geom';
 import { uzaya, type YuzeyOzet } from './hacim';
-import { eslestir } from './tefris';
+import { insanMi } from './siluet';
+import { eslestir, item } from './tefris';
 
 export const BIM_FORMAT = 'mynd-bim-exchange';
 export const DELTA_FORMAT = 'mynd-eskiz-bim-delta';
@@ -130,10 +131,12 @@ function cizimler(els: El[], W: ((p: XY) => number[]) | null) {
     if (e.k === 'dim') return [{ ...o, kind: 'dimension', length: r1(dist(e.a, e.b)), ...N([e.a, e.b]) }]; if (e.k === 'note') return [{ ...o, kind: 'note', text: e.t, ...N([e.at]) }]; return []; });
 }
 
+/** İnsan ve siluet yalnız çizim içindir, yapıya eşya olarak gitmez */
+const figuran = (f: string) => { const t = item(f); return !!t?.siluet || (!!t?.eskiz && insanMi(t.eskiz)); };
 /** Önerinin BIM'e göre farkı: eklenen, taşınan, silinen tefriş; eklenen duvar, alan ve notlar; plana ve yüzeylere çizilenler. */
 export function bimDelta(base: BaseModel | null, els: El[], meta: DeltaMeta, yuz: YuzeyOzet[] = []) {
   const src = new Map((base?.furniture ?? []).map((f) => [f.guid, f]));
-  const furn = els.filter((e): e is Furn => e.k === 'furn' && !e.mer), basamak = els.filter((e): e is Furn & { mer: Merdiven } => e.k === 'furn' && !!e.mer);
+  const furn = els.filter((e): e is Furn => e.k === 'furn' && !e.mer && (!!e.ref || !figuran(e.f))), basamak = els.filter((e): e is Furn & { mer: Merdiven } => e.k === 'furn' && !!e.mer);
   const kalan = new Set(furn.map((f) => f.ref).filter(Boolean));
   const p = (q: XY): XY => [r1(q[0]), r1(q[1])];
   const geo = (f: Furn) => ({ type: f.f, name: f.lab, at: p(f.at), angle: r1(normDeg(f.r)), width: r1(f.w), depth: r1(f.d), mirrored: !!f.mx });

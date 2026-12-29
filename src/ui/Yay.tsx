@@ -104,7 +104,7 @@ export function useTefSur(liste = false) {
 }
 
 /* ================= başlıklar ================= */
-const KISA: Record<string, [string, string]> = { Sık: ['Sık', 'yildiz'], Oturma: ['Oturma', 'tefris'], Yemek: ['Yemek', 'yemek'], Yatak: ['Yatak', 'yatak'], Mutfak: ['Mutfak', 'mutfak'], 'Islak hacim': ['Islak', 'islak'], 'Antre ve depo': ['Antre', 'antre'], Ofis: ['Ofis', 'ofis'], 'Dış alan': ['Dış', 'dis'] };
+const KISA: Record<string, [string, string]> = { Sık: ['Sık', 'yildiz'], Oturma: ['Oturma', 'tefris'], Yemek: ['Yemek', 'yemek'], Yatak: ['Yatak', 'yatak'], Mutfak: ['Mutfak', 'mutfak'], 'Islak hacim': ['Islak', 'islak'], 'Antre ve depo': ['Antre', 'antre'], Ofis: ['Ofis', 'ofis'], 'Dış alan': ['Dış', 'dis'], 'İnsan ve ağaç': ['Ağaç', 'agac'], Siluet: ['Siluet', 'insan'] };
 const TKAT = ['Sık', ...KATEGORILER.filter((k) => k !== 'Yapı')], YAPI: [string, string, string][] = [['kapi', 'Kapı', 'kapi'], ['kapi-cift', 'Çift kapı', 'kapi2'], ['kapi-surme', 'Sürme', 'surme'], ['pencere', 'Pencere', 'pencere']], YAPI2: [string, string, string][] = [['kolon', 'Kolon', 'kolon'], ['merdiven', 'Merdiven', 'merdiven'], ['asansor', 'Asansör', 'asansor'], ['donus-150', 'Ø150', 'donus']];
 /** Kalemler: araç, ad, simge, örnek izin kalınlığı */
 const KALEMLER: [Mod, string, string, number][] = [['kalem', 'Kalem', 'kalem', 2.4], ['kursun', 'Kurşun', 'kursun', 2.6], ['kara', 'Kara kalem', 'kara', 5.5], ['komur', 'Kömür', 'komur', 11], ['firca', 'Fırça', 'firca', 6], ['kece', 'Marker', 'kece', 10], ['sulu', 'Suluboya', 'sulu', 13], ['fosfor', 'Fosforlu', 'fosfor', 10]];
@@ -130,7 +130,7 @@ export function Basliklar() {
   const aktif = a.place ? (yapiMi ? 'yapi' : 'tefris') : BASLIKLAR.find((b) => b.arac.includes(p.tool))?.id;
   // Pencere boyu ya da tabletin yönü değişince daire başlığını izler
   useEffect(() => { const f = () => ciz((n) => n + 1); addEventListener('resize', f); return () => removeEventListener('resize', f); }, []);
-  const bas = (b: BaslikT, e: MouseEvent) => { titre(); klavye.current = e.detail === 0; if (a.kagit && (b.id === 'yapi' || b.id === 'tefris')) { ui.yayAc(null); a.planaCagir(); return; } if (b.id === 'tefris' && innerHeight < 480) { ui.ac(ui.panel === 'tefris' ? null : 'tefris'); return; } if (ui.yay === b.id) { ui.yayAc(null); return; } ui.yayAc(b.id); if (b.arac.length && (aktif !== b.id || a.place)) { const s = p.son[b.id]; a.tool(s && b.arac.includes(s) ? s : b.arac[0]); } };
+  const bas = (b: BaslikT, e: MouseEvent) => { titre(); klavye.current = e.detail === 0; if (a.kagit && b.id === 'yapi') { ui.yayAc(null); a.planaCagir(); return; } if (b.id === 'tefris' && innerHeight < 480) { ui.ac(ui.panel === 'tefris' ? null : 'tefris'); return; } if (ui.yay === b.id) { ui.yayAc(null); return; } ui.yayAc(b.id); if (b.arac.length && (aktif !== b.id || a.place)) { const s = p.son[b.id]; a.tool(s && b.arac.includes(s) ? s : b.arac[0]); } };
   // Başlığın son aracı hatırlanır: bir dahaki dokunuşta doğrudan o gelir
   useEffect(() => { const b = BASLIKLAR.find((x) => x.arac.includes(p.tool)); if (b && b.arac.length > 1 && p.tool !== 'kalibre' && p.tool !== 'el' && p.son[b.id] !== p.tool) a.setPrefs({ son: { ...p.son, [b.id]: p.tool } }); }, [p.tool]);
   const acik = BASLIKLAR.find((b) => b.id === ui.yay), o = (() => {
@@ -177,8 +177,8 @@ function KalemIc({ yon, R, sinir, ayar, kadran }: { yon: Yon; R: number; sinir: 
 
 /** Tefriş: iç yayda oda, dış yayda o odanın sembolleri. Sembol doğrudan plana sürüklenir. */
 function TefYay({ yon, R, sur }: { yon: Yon; R: number; sur: ReturnType<typeof useTefSur> }) {
-  const a = useApp(), ui = useUi(), k = ui.tefKat, l = useMemo(() => (k === 'Sık' ? a.prefs.fav.map(item).filter((x): x is Item => !!x) : araTefris('', k)).slice(0, 10), [k, a.prefs.fav]), dar = yon === 'alt';
-  return <>{TKAT.map((x, i) => <YaySec yon={yon} key={x} cls="oda genis" r={dar ? R - 46 : R - 118} i={i} n={TKAT.length} ad={x} acik={!dar && x === k} on={() => { ui.tefKatSec(x); if (dar) { ui.yayAc(null); ui.ac('tefris'); } }}><Ikon ad={KISA[x][1]} b={19} /><span>{KISA[x][0]}</span></YaySec>)}
+  const a = useApp(), ui = useUi(), K = a.kagit ? ['Siluet'] : TKAT, k = a.kagit ? 'Siluet' : ui.tefKat, l = useMemo(() => (k === 'Sık' ? a.prefs.fav.map(item).filter((x): x is Item => !!x) : araTefris('', k)).slice(0, 10), [k, a.prefs.fav]), dar = yon === 'alt';
+  return <>{K.map((x, i) => <YaySec yon={yon} key={x} cls="oda genis" r={dar ? R - 46 : R - 118} i={i} n={K.length} ad={x} acik={!dar && x === k} on={() => { ui.tefKatSec(x); if (dar) { ui.yayAc(null); ui.ac('tefris'); } }}><Ikon ad={KISA[x][1]} b={19} /><span>{KISA[x][0]}</span></YaySec>)}
     {!dar && l.map((t, i) => <YaySec yon={yon} key={t.id} cls="tef-y" r={R - 46} i={i} n={Math.max(l.length, 5)} ad={`${t.ad}, ${t.w} × ${t.d} cm`} acik={a.place === t.id} {...sur(t.id)}><Sembol id={t.id} b={l.length > 7 ? 38 : 46} /><span>{t.ad}</span></YaySec>)}
     <Orta yon={yon}><button type="button" class="ara-d" aria-label="Tefriş ara" title="Tefriş ara (T)" onClick={() => { ui.yayAc(null); ui.ac('tefris'); }}><Ikon ad="ara" b={20} />{!dar && <small>{KISA[k]?.[0]}</small>}</button></Orta></>;
 }

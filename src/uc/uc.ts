@@ -7,9 +7,10 @@ import type { App } from '../app';
 import type { Area, Box, El, Stroke, XY, XYZ } from '../core/types';
 import { area, boxGrow, boxHit, boxOf, boxOk, boxUnion, closestOnSeg, dist, inPoly, mt, ortho, packStroke, r1, snapGrid, thinStroke, type PP } from '../core/geom';
 import { ayniDuzlem, bugunkuYuz, dikDuzlem, duzleme, isabet, isinKes, modelKutusu, nesnesi, normal, otele, uzaklik, uzaya, V, zemindeKalir, ZEMIN, type Duzlem, type Kenar, type Model, type Yuz } from '../core/hacim';
-import { drawBase, drawEl, drawEls, elsBox, KAGIT, murekkep, type Draw } from '../canvas/render';
+import { drawBase, drawEl, drawEls, drawFurn, elsBox, KAGIT, murekkep, type Draw } from '../canvas/render';
 import { BasincOku, CanliCizgi, ortu, uc as ucBilgi } from '../canvas/murekkep';
 import { hitEl, silgiBol, yaziyor, type Editor } from '../canvas/editor';
+import { item, TEFRIS } from '../core/tefris';
 import { araDurus, GOZ, ICFOV, Kamera, type Durus } from './kamera';
 import { Sahne, type Yaprak } from './sahne';
 
@@ -55,9 +56,10 @@ export class UcEditor {
 
   /* ================= kare ================= */
   private ask() { if (!this.raf && this.onde) this.raf = requestAnimationFrame(() => { this.raf = 0; this.kare(); }); }
-  private temaAd = '';
+  private temaAd = ''; /** tepeden bakış: ağaç ve insan plandaki iziyle görünür */ private yatik = false;
   private kare() {
     if (this.dM) { this.dM = false; const m = this.app.model(this.kes), t = this.app.prefs.paper; if (t !== this.temaAd) { this.temaAd = t; this.s.tema(this.tema); this.mod = null; this.onbellek.clear(); this.dY = true; } if (m !== this.mod) { this.mod = m; this.s.model(m, this.kutu(), m.h); this.dY = this.dC = true; this.noktalar = null; this.kilitTaze(); } }
+    { const y = !!this.mod?.figur.length && !this.K.goz && this.K.pitch > 1.15; if (y !== this.yatik) { this.yatik = y; this.s.figurGorunur = !y; this.dY = this.dC = true; } }
     if (this.dY) { this.dY = false; this.s.yaprakKoy(this.yaprakListe()); this.dC = true; }
     if (this.dC) { this.dC = false; this.vurgula(); this.s.uydur(this.hareket, this.solukId()); this.s.ciz(); if (!this.drag || this.drag.t !== 'ciz') this.murekkepSil(); this.dL = true; }
     if (this.dL) { this.dL = false; this.paintL(); } if (this.dU) this.paintU();
@@ -68,23 +70,23 @@ export class UcEditor {
   /* ---- yüzeylerin resmi ---- */
   private yaprakListe(): Yaprak[] {
     const { app } = this, P = app.prefs, gr = new Map<string, El[]>(), sil = this.drag?.t === 'sil' ? this.drag.hit : null, out: Yaprak[] = []; for (const e0 of app.gorunen()) { if (!e0.yz && !(e0.k === 'stroke' || e0.k === 'line' || e0.k === 'dim' || e0.k === 'note' || e0.k === 'img' || e0.k === 'area' || zemindeKalir(e0))) continue; if (e0.k === 'area' && e0.h) continue; const l = sil?.has(e0.id) ? sil.get(e0.id) ?? [] : [e0], k = e0.yz ?? ''; if (l.length) { const g = gr.get(k); if (g) g.push(...l); else gr.set(k, [...l]); } }
-    const A = P.baseGor ? app.base : null, vis = { ...P.baseVis, duvar: false, tefris: false }, altta = !!A && (A.lines.length > 0 || A.images.length > 0 || A.texts.length > 0 || A.axes.length > 0 || (P.baseVis.mekan && A.rooms.length > 0)); if (altta && !gr.has('')) gr.set('', []);
+    const A = P.baseGor ? app.base : null, vis = { ...P.baseVis, duvar: false, tefris: false }, altta = !!A && (A.lines.length > 0 || A.images.length > 0 || A.texts.length > 0 || A.axes.length > 0 || (P.baseVis.mekan && A.rooms.length > 0)); const fig = this.yatik ? this.mod!.figur : []; if ((altta || fig.length) && !gr.has('')) gr.set('', []);
     for (const [id, els] of gr) {
-      const d = id ? app.duzlem(id) : ZEMIN; if (!d) continue; const ek = [P.paper, P.baseOp, id ? '' : JSON.stringify(vis) + altta, app.layers.map((l) => l.id + l.op).join(), els.filter((e) => e.k === 'img').map((e) => !!app.image((e as { hash: string }).hash)).join()].join('|'), once = this.onbellek.get(id); let o = once;
-      if (!o || o.ek !== ek || o.els.length !== els.length || o.els.some((e, i) => e !== els[i]) || (!id && o.A !== A)) { let b = elsBox(els); if (!id && altta) { const q = [...A!.rooms.flatMap((r) => r.outline), ...A!.images.flatMap((i): XY[] => [[i.x, i.y], [i.x + i.w, i.y + i.h]]), ...A!.texts.flatMap((t): XY[] => [[t.at[0] - 50, t.at[1] - 50], [t.at[0] + 300, t.at[1] + t.h * 2]]), ...A!.axes.flatMap((a) => [a.a, a.b]), ...A!.lines.flatMap((l) => { const p: XY[] = []; for (let i = 0; i + 1 < l.p.length; i += 2) p.push([l.p[i], l.p[i + 1]]); return p; })]; if (q.length) { const k = boxOf(q); b = boxOk(b) ? boxUnion(b, k) : k; } } if (!boxOk(b)) continue; const ayni = once && once.ek === ek && (id || once.A === A) ? once : null, yuv = (q: Box) => q.map((v, i) => (i < 2 ? Math.floor(v / 10) : Math.ceil(v / 10)) * 10) as Box, dar = yuv(boxGrow(b, 6)), bol = this.payli(id, b, dar), al = (q: Box) => (q[2] - q[0]) * (q[3] - q[1]), kutu = ayni && boxUnion(ayni.kutu, dar).every((v, i) => v === ayni.kutu[i]) && al(ayni.kutu) < 6 * al(bol) ? ayni.kutu : yuv(bol); let hasar: Box | undefined;
+      const d = id ? app.duzlem(id) : ZEMIN; if (!d) continue; const ek = [P.paper, P.baseOp, id ? '' : JSON.stringify(vis) + altta + fig.map((f) => [f.id, f.w, f.e.at, f.e.r]).join(), app.layers.map((l) => l.id + l.op).join(), els.filter((e) => e.k === 'img').map((e) => !!app.image((e as { hash: string }).hash)).join()].join('|'), once = this.onbellek.get(id); let o = once;
+      if (!o || o.ek !== ek || o.els.length !== els.length || o.els.some((e, i) => e !== els[i]) || (!id && o.A !== A)) { let b = elsBox(els); if (!id && fig.length) { const k = boxOf(fig.flatMap((f): XY[] => [[f.at[0] - f.w, f.at[1] - f.w], [f.at[0] + f.w, f.at[1] + f.w]])); b = boxOk(b) ? boxUnion(b, k) : k; } if (!id && altta) { const q = [...A!.rooms.flatMap((r) => r.outline), ...A!.images.flatMap((i): XY[] => [[i.x, i.y], [i.x + i.w, i.y + i.h]]), ...A!.texts.flatMap((t): XY[] => [[t.at[0] - 50, t.at[1] - 50], [t.at[0] + 300, t.at[1] + t.h * 2]]), ...A!.axes.flatMap((a) => [a.a, a.b]), ...A!.lines.flatMap((l) => { const p: XY[] = []; for (let i = 0; i + 1 < l.p.length; i += 2) p.push([l.p[i], l.p[i + 1]]); return p; })]; if (q.length) { const k = boxOf(q); b = boxOk(b) ? boxUnion(b, k) : k; } } if (!boxOk(b)) continue; const ayni = once && once.ek === ek && (id || once.A === A) ? once : null, yuv = (q: Box) => q.map((v, i) => (i < 2 ? Math.floor(v / 10) : Math.ceil(v / 10)) * 10) as Box, dar = yuv(boxGrow(b, 6)), bol = this.payli(id, b, dar), al = (q: Box) => (q[2] - q[0]) * (q[3] - q[1]), kutu = ayni && boxUnion(ayni.kutu, dar).every((v, i) => v === ayni.kutu[i]) && al(ayni.kutu) < 6 * al(bol) ? ayni.kutu : yuv(bol); let hasar: Box | undefined;
         // Yalnız bir iki çizgi değiştiyse yeri bildirilir; planda not ve tefriş mekân adını da oynatır, bütün resim yenilenir
         if (ayni && kutu === ayni.kutu) { const a = new Set(ayni.els), c = new Set(els), f = [...ayni.els.filter((e) => !c.has(e)), ...els.filter((e) => !a.has(e))]; if (f.length < 400 && f.every((e) => id || e.k === 'stroke' || e.k === 'line' || e.k === 'dim')) hasar = elsBox(f); }
         o = { els, ek, kutu, imza: {}, A, ...(hasar && boxOk(hasar) ? { hasar, onceki: ayni!.imza } : {}) }; this.onbellek.set(id, o); }
-      const kopya = o; out.push({ id, d: id ? d : { ...ZEMIN, o: [0, 0, 0.2] }, kutu: kopya.kutu, imza: kopya.imza, hasar: kopya.hasar, onceki: kopya.onceki, ciz: (c, b, k, gor) => this.yaprakCiz(c, b, k, kopya.els, id ? null : altta ? A : null, gor) });
+      const kopya = o; out.push({ id, d: id ? d : { ...ZEMIN, o: [0, 0, 0.2] }, kutu: kopya.kutu, imza: kopya.imza, hasar: kopya.hasar, onceki: kopya.onceki, ciz: (c, b, k, gor) => this.yaprakCiz(c, b, k, kopya.els, id ? null : altta ? A : null, gor, id ? [] : fig) });
     }
     for (const id of this.onbellek.keys()) if (!gr.has(id)) this.onbellek.delete(id); return out;
   }
   /** Resme çizimin çevresinde pay bırakılır ki yandaki çizgi resmi yeniden kurdurmasın; pay yüzün dışına taşmaz */
   private payli(id: string, b: Box, dar: Box): Box { const g = boxGrow(b, 60), y = id ? this.app.yuzey(id) : undefined, r = y && bugunkuYuz(this.app.model(0), y)?.key, f = r ? this.app.model(0).yuz.filter((q) => q.key === r).flatMap((q) => q.parca.flat()) : []; if (!f.length) return g; const q = boxOf(f), k: Box = [Math.max(g[0], q[0]), Math.max(g[1], q[1]), Math.min(g[2], q[2]), Math.min(g[3], q[3])]; return boxOk(k) ? boxUnion(dar, k) : dar; }
-  private yaprakCiz(c: CanvasRenderingContext2D, b: Box, k: number, els: El[], A: App['base'], gor: Box = b) {
+  private yaprakCiz(c: CanvasRenderingContext2D, b: Box, k: number, els: El[], A: App['base'], gor: Box = b, fig: Model['figur'] = []) {
     const { app } = this, P = app.prefs, ops = new Map(app.layers.map((l) => [l.id, l.op])), sira = new Map(app.layers.map((l, i) => [l.id, i])), d: Draw = { c, z: k / this.D, t: this.tema, img: (h) => app.image(h) }; c.save(); c.setTransform(k, 0, 0, -k, -b[0] * k, b[3] * k); c.lineCap = c.lineJoin = 'round';
     for (const e of els) if (e.k === 'img') { c.globalAlpha = ops.get(e.L) ?? 1; drawEl(d, e, gor); } c.globalAlpha = 1; if (A) { c.globalAlpha = P.baseOp; drawBase(d, A, { ...P.baseVis, duvar: false, tefris: false }, gor); c.globalAlpha = 1; }
-    drawEls(d, els, { base: A && P.baseVis.mekan ? A : null, hepsi: app.planTum, op: (l) => ops.get(l) ?? 1, sira: (l) => sira.get(l) ?? 99, view: gor }); c.restore();
+    drawEls(d, els, { base: A && P.baseVis.mekan ? A : null, hepsi: app.planTum, op: (l) => ops.get(l) ?? 1, sira: (l) => sira.get(l) ?? 99, view: gor }); for (const f of fig) drawFurn(d, f.e); c.restore();
   }
 
   /* ================= yüzey ================= */
@@ -296,7 +298,7 @@ export class UcEditor {
   private duzVer(k: Tutulan, s: XY) { const d = this.duz(k), h = this.uzakta({ d }, s); return h && { y: k, d, p: h.p, t: h.t }; }
 
   /** Tefriş 3B'de de zeminde dokunulan yere konur, duvara yaslanır */
-  private tefrisKoy(s: XY, id: string) { const { o, y } = this.K.isin(s), h = this.mod && isabet(this.mod, o, y), w = h ? V.art(o, y, h.t) : null, z = w ? [w[0], w[1]] as XY : isinKes(o, y, ZEMIN)?.p; if (z) this.ed.placeAt(z, id); this.app.sel = new Set(); this.haber(); }
+  private tefrisKoy(s: XY, id0: string) { /* siluet burada ayakta duran eskizidir */ const sil = item(id0)?.siluet, id = sil ? TEFRIS.find((t) => t.eskiz === sil)?.id ?? id0 : id0; const { o, y } = this.K.isin(s), h = this.mod && isabet(this.mod, o, y), w = h ? V.art(o, y, h.t) : null, z = w ? [w[0], w[1]] as XY : isinKes(o, y, ZEMIN)?.p; if (z) this.ed.placeAt(z, id); this.app.sel = new Set(); this.haber(); }
   /** Silgi her yüzeyde çalışır; önünde gövde duran çizgiye ulaşmaz */
   private sil(a: XY, b: XY) {
     const g = this.drag; if (g?.t !== 'sil') return; const { app } = this, { o, y } = this.K.isin(b), h = this.mod && isabet(this.mod, o, y), tM = (h?.t ?? Infinity) + 3, nesne = app.prefs.silNesne, kap = app.kapsam('sil'); let degisti = false;

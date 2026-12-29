@@ -7,7 +7,7 @@ import { emptyBase, isEl } from './core/types';
 import { acikta, katKur, siradakiAd, type HamKatman, type Kat, type Layer } from './core/katman';
 import { cevir, merdivenYeni, type Uye } from './core/aile';
 import { merdivenMi } from './core/merdiven';
-import type { Item } from './core/tefris';
+import { item, type Item } from './core/tefris';
 import { bimDelta, furnFromBase, isBimExchange, parseBim } from './core/bim';
 import { decodeDxf, looksDxf, parseDxf, writeDxf } from './core/dxf';
 import { isLegacy, legacyFromHtml, parseLegacy, type NewEl } from './core/legacy';
@@ -79,9 +79,10 @@ export class App {
   hata(e: unknown, on = '') { console.error(e); this.toast((on ? on + ' ' : '') + (e instanceof Error ? e.message : (e as any)?.message ?? String(e)), 'hata'); }
 
   setPrefs(p: Partial<Prefs>, k: 'ustte' | 'icerik' = 'ustte') { this.prefs = { ...this.prefs, ...p }; try { localStorage.setItem('mynd-eskiz-tercih', JSON.stringify(this.prefs)); } catch { /* özel sekme */ } this.changed(k); }
-  tool(t: ToolId) { if (this.kagit && PLANDA.includes(t)) { this.planaCagir(); return; } if (t !== 'tefris') this.place = null; if (t !== 'sec' && t !== 'tefris') this.sel = new Set(); const c = this.prefs.renk[t]; this.setPrefs(c ? { tool: t, col: c } : { tool: t }); }
+  /** Görünüşe yalnız siluet konur */ siluetMi = (f: unknown) => typeof f === 'string' && !!item(f)?.siluet;
+  tool(t: ToolId) { if (this.kagit && PLANDA.includes(t) && !(t === 'tefris' && this.siluetMi(this.place))) { this.planaCagir(); return; } if (t !== 'tefris') this.place = null; if (t !== 'sec' && t !== 'tefris') this.sel = new Set(); const c = this.prefs.renk[t]; this.setPrefs(c ? { tool: t, col: c } : { tool: t }); }
   /** Karşıdan bakılan yüzeyde duvar ve tefriş olmaz: planda çizilir */
-  planaCagir() { this.toast('Duvar ve tefriş planda çizilir.', undefined, { ad: 'Plana dön', f: () => this.uzay(false) }); }
+  planaCagir() { this.toast('Duvar ve tefriş planda çizilir; görünüşe siluet konur.', undefined, { ad: 'Plana dön', f: () => this.uzay(false) }); }
   /** Rengi seçer; elde kalem varsa renk o kalemin olur */
   renkSec(col: string) { const { tool, renk } = this.prefs; this.setPrefs(renk[tool] ? { col, renk: { ...renk, [tool]: col } } : { col }); }
 
@@ -335,7 +336,7 @@ export class App {
     const out = this.repo.commit(d, recs.map((r) => (r.x ? { id: r.id, k: r.k, x: 1 } : r)) as any);
     if (undoable) { const h = this.hist.get(d) ?? { undo: [], redo: [] }; this.hist.set(d, h); h.undo.push([before, out]); if (h.undo.length > 200) h.undo.shift(); h.redo = []; }
   }
-  add(e: NewEl): string { if (this.kagit && (e.k === 'wall' || e.k === 'furn')) { this.planaCagir(); return ''; } const id = rid(); this.commit([{ z: this.zTop(), ...(this.kagit ? { yz: this.kagit } : {}), ...(e as object), L: this.yazKat(e.L as string), id } as any]); return id; }
+  add(e: NewEl): string { if (this.kagit && (e.k === 'wall' || (e.k === 'furn' && !this.siluetMi(e.f)))) { this.planaCagir(); return ''; } const id = rid(); this.commit([{ z: this.zTop(), ...(this.kagit ? { yz: this.kagit } : {}), ...(e as object), L: this.yazKat(e.L as string), id } as any]); return id; }
   /** Merdivenin çıkacağı yükseklik: BIM'den gelen kat yüksekliği, yoksa son kullanılan */
   get katH() { const h = this.base?.level.height; return h && h > 150 && h < 1500 ? r1(h) : this.prefs.merH; }
   /** Kütüphaneden plana gelecek nesne */

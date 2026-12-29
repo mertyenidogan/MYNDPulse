@@ -32,12 +32,13 @@ function primTo(p: Path2D, q: Prim) {
     case 'p': { const a = q[1]; for (let i = 0; i + 1 < a.length; i += 2) if (i) p.lineTo(a[i], a[i + 1]); else p.moveTo(a[0], a[1]); if (q[2] !== 0) p.closePath(); break; }
   }
 }
-const symCache = new Map<string, [Path2D[], Path2D, boolean]>();
-export function symPaths(e: Pick<Furn, 'f' | 'w' | 'd' | 'mer'>): [Path2D[], Path2D, boolean] {
+type SymYol = [dis: Path2D[], ic: Path2D, acik: boolean, dolu: boolean];
+const symCache = new Map<string, SymYol>();
+export function symPaths(e: Pick<Furn, 'f' | 'w' | 'd' | 'mer'>): SymYol {
   const k = e.f + '|' + e.w + '|' + e.d + (e.mer ? JSON.stringify(e.mer) : ''); let c = symCache.get(k);
   if (!c) {
     const s = sembol(e), i = new Path2D(); (s.i ?? []).forEach((q) => primTo(i, q));
-    c = [s.o.map((q) => { const p = new Path2D(); primTo(p, q); return p; }), i, !!s.acik];
+    if (s.dolu) { const p = new Path2D(); s.o.forEach((q) => primTo(p, q)); c = [[p], i, false, true]; } else c = [s.o.map((q) => { const p = new Path2D(); primTo(p, q); return p; }), i, !!s.acik, false];
     if (symCache.size > 1500) symCache.clear(); symCache.set(k, c);
   }
   return c;
@@ -114,8 +115,9 @@ export function drawEl(d: Draw, e: El, view?: Box): void {
   }
 }
 export function drawFurn(d: Draw, e: Pick<Furn, 'f' | 'at' | 'r' | 'w' | 'd' | 'mx' | 'lab' | 'mer'>, o: { col?: string } = {}) {
-  const { c, t, z } = d, [out, inn, acik] = symPaths(e); c.save(); c.translate(e.at[0], e.at[1]); c.rotate(rad(e.r)); if (e.mx) c.scale(-1, 1);
+  const { c, t, z } = d, [out, inn, acik, dolu] = symPaths(e); c.save(); c.translate(e.at[0], e.at[1]); c.rotate(rad(e.r)); if (e.mx) c.scale(-1, 1);
   c.lineJoin = 'round'; c.lineCap = 'round'; c.strokeStyle = o.col ?? t.ink; const kalin = Math.max(1.15 / z, 0.9); c.lineWidth = kalin;
+  if (dolu) { c.fillStyle = o.col ?? (t.koyu ? '#C9CCD1' : '#3A3A38'); c.fill(out[0]); c.restore(); return; }
   const bosluk = item(e.f)?.bosluk;
   for (const p of out) { if (!acik) { c.fillStyle = bosluk ? t.bg : t.fill; c.fill(p); } c.stroke(p); }
   if (Math.min(e.w, e.d) * z > 7) { c.lineWidth = kalin * 0.6; c.strokeStyle = o.col ?? (t.koyu ? '#B9B9B4' : '#4E4E4B'); c.stroke(inn); }
@@ -132,12 +134,15 @@ export function drawDim(d: Draw, a: XY, b: XY, off: number, col?: string) {
   if (L * z > 26) text(d, String(Math.round(L)), [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2], h, { r, col: ink, bg: t.bg, font: MONO, w: 500 });
 }
 
+/** Elle çizilmiş ağaç ve insan */
+function figurCiz({ c, t, z }: Draw, govde: XY[][], iz: { p: XY[]; w: number; o: number }[]) { c.save(); c.lineCap = c.lineJoin = 'round'; c.fillStyle = t.bg; c.globalAlpha *= 0.86; for (const g of govde) c.fill(polyPath(g, true)); c.strokeStyle = t.ink; for (const l of iz) { c.save(); c.globalAlpha *= l.o; c.lineWidth = Math.max(l.w * 1.1 / z, l.w * 0.9); c.stroke(polyPath(l.p, false)); c.restore(); } c.restore(); }
+
 export interface BaseVis { duvar?: boolean; tefris?: boolean; mekan?: boolean; cizgi?: boolean; aks?: boolean; yazi?: boolean }
 const baseCache = new WeakMap<BaseModel, { walls: Path2D; cols: Path2D; layers: { col: string; p: Path2D; b: Box }[] }>();
 export function drawBase(d: Draw, m: BaseModel, vis: BaseVis = {}, view?: Box) {
   const { c, t, z } = d; let k = baseCache.get(m);
   // Karşıdan bakılan yüzey: yüzün kendi çizgileri, sonra önündekiler uzaktan yakına
-  if (m.gor) { c.lineJoin = 'round'; c.strokeStyle = t.soft; c.lineWidth = 1.2 / z; c.beginPath(); for (const [a, b] of m.gor.cizgi) { c.moveTo(a[0], a[1]); c.lineTo(b[0], b[1]); } c.stroke(); c.strokeStyle = t.faint; c.lineWidth = 1 / z; for (const q of m.gor.parca) { const p = polyPath(q.p, true); c.fillStyle = q.t === 'kesit' ? t.wall : t.bg; c.fill(p); if (q.t === 'yuz') c.stroke(p); } return; }
+  if (m.gor) { c.lineJoin = 'round'; c.strokeStyle = t.soft; c.lineWidth = 1.2 / z; c.beginPath(); for (const [a, b] of m.gor.cizgi) { c.moveTo(a[0], a[1]); c.lineTo(b[0], b[1]); } c.stroke(); c.strokeStyle = t.faint; c.lineWidth = 1 / z; for (const q of m.gor.parca) { if (q.iz) { figurCiz(d, q.govde!, q.iz); continue; } const p = polyPath(q.p, true); c.fillStyle = q.t === 'kesit' ? t.wall : t.bg; c.fill(p); if (q.t === 'yuz') { c.strokeStyle = t.faint; c.lineWidth = 1 / z; c.stroke(p); } } return; }
   if (!k) {
     const walls = new Path2D(), cols = new Path2D(), ly: { col: string; p: Path2D; b: Box }[] = [], open = new Map<string, { col: string; p: Path2D; b: Box; n: number }>();
     for (const w of m.walls) walls.addPath(w.outline ? polyPath(w.outline, true) : polyPath([...offsetPath([w.a, w.b], w.t / 2), ...offsetPath([w.a, w.b], -w.t / 2).reverse()], true));

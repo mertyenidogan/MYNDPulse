@@ -289,8 +289,8 @@ export class Editor {
     if (this.cakisma(e)) { c.save(); c.fillStyle = 'rgba(215,38,43,.14)'; c.strokeStyle = UYARI; c.lineWidth = 2.4 / z; c.beginPath(); const q = iz(e); for (const k of q) { k.forEach((p, i) => (i ? c.lineTo(...p) : c.moveTo(...p))); c.closePath(); } c.fill(); if (q.length === 1) c.stroke(); c.restore(); }
   }
   cakisma(e: Furn): boolean {
-    const t = item(e.f); if (t?.bosluk || ['agac', 'donus-150', 'otopark'].includes(e.f)) return false; const P = iz(e), carp = (k: XY[]) => P.some((q) => girme(q, k) > 1.5); for (const w of this.app.geometry.axes) { const L = dist(w.a, w.b); if (L < 1) continue; if (carp(furnCorners({ at: [(w.a[0] + w.b[0]) / 2, (w.a[1] + w.b[1]) / 2], w: L, d: w.t, r: (Math.atan2(w.b[1] - w.a[1], w.b[0] - w.a[0]) * 180) / Math.PI }))) return true; }
-    for (const o of this.app.visible()) if (o.k === 'furn' && o.id !== e.id && !item(o.f)?.bosluk && !['agac', 'donus-150', 'otopark'].includes(o.f) && iz(o).some(carp)) return !(altUst(e.f) && altUst(o.f) && altUst(e.f) !== altUst(o.f)); return false;
+    const t = item(e.f); if (t?.bosluk || t?.gecirgen) return false; const P = iz(e), carp = (k: XY[]) => P.some((q) => girme(q, k) > 1.5); for (const w of this.app.geometry.axes) { const L = dist(w.a, w.b); if (L < 1) continue; if (carp(furnCorners({ at: [(w.a[0] + w.b[0]) / 2, (w.a[1] + w.b[1]) / 2], w: L, d: w.t, r: (Math.atan2(w.b[1] - w.a[1], w.b[0] - w.a[0]) * 180) / Math.PI }))) return true; }
+    for (const o of this.app.visible()) if (o.k === 'furn' && o.id !== e.id && !item(o.f)?.bosluk && !item(o.f)?.gecirgen && iz(o).some(carp)) return !(altUst(e.f) && altUst(o.f) && altUst(e.f) !== altUst(o.f)); return false;
   }
 
   /* ================= seçim tutamaçları ================= */
@@ -321,6 +321,8 @@ export class Editor {
   private snapFurn(f: Furn, at: XY, keepR = false): Furn {
     const t = item(f.f), P = this.app.prefs, G = this.app.yakalama; if (P.snap && t?.bosluk) { const s = snapIntoWall(at, f.r, G.axes, 30 / this.cam.z + 10); if (s) return { ...f, at: [r1(s.at[0]), r1(s.at[1])], r: r1(s.r), d: s.d }; }
     if (P.snap && t?.duvar) { const s = snapToWall(at, f.d, G.faces, Math.min(35, 14 / this.cam.z + 8)); if (s && (!keepR || Math.abs(((s.r - f.r + 540) % 360) - 180) < 1)) { const k = this.komsu(f, s.at, s.r, s.uc); return { ...f, at: [r1(k[0]), r1(k[1])], r: r1(s.r) }; } }
+    // Görünüşte figür zemine basar
+    if (t?.siluet && this.app.kagit && Math.abs(at[1] - f.d / 2) < 14 / this.cam.z + 8) return { ...f, at: [r1(snapGrid(at, P.grid)[0]), r1(f.d / 2)] };
     const g = snapGrid(at, P.grid); if (P.snap && t?.kat === 'Yapı' && !t.bosluk && !t.duvar) { const k = this.yanas(f, at, g); if (k) return { ...f, at: k }; } return { ...f, at: [r1(g[0]), r1(g[1])] };
   }
   /** Merdiven, kolon, asansör: her kenarı en yakın duvar yüzüne ayrı ayrı oturur; oturmayan yön adımda kalır */
@@ -439,7 +441,7 @@ export class Editor {
     if (h.t === 'olcu') { const d = e as Dim, L = dist(d.a, d.b) || 1, n: XY = [-(d.b[1] - d.a[1]) / L, (d.b[0] - d.a[0]) / L]; let o = (w[0] - d.a[0]) * n[0] + (w[1] - d.a[1]) * n[1]; if (Math.abs(o) * this.cam.z < 8) o = 0; return { ...d, off: Math.round(o) }; }
     const f = e.k === 'furn', W = (e as Furn).w, H = f ? (e as Furn).d : (e as Img).h, at = (e as Furn).at, r = (e as Furn).r, sx = [-1, 1, 1, -1][h.i], sy = [-1, -1, 1, 1][h.i], o = rot([(-sx * W) / 2, (-sy * H) / 2], r), A: XY = [at[0] + o[0], at[1] + o[1]], q = rot([w[0] - A[0], w[1] - A[1]], -r);
     if (e.k === 'furn' && e.mer) { const mer = merdivenCek(e.f, e.mer, Math.max(5, q[0] * sx), Math.max(5, q[1] * sy)), p = merdivenPlan(e.f, mer), c = rot([(sx * p.w) / 2, (sy * p.d) / 2], r); return { ...e, mer, w: p.w, d: p.d, at: [r1(A[0] + c[0]), r1(A[1] + c[1])] }; }
-    let nw = Math.max(5, q[0] * sx), nh = Math.max(5, q[1] * sy); if (!f || shift) { const k = Math.max(nw / W, nh / H); nw = W * k; nh = H * k; } if (f) { const G = this.app.prefs.grid || 1; nw = Math.max(G, Math.round(nw / G) * G); nh = Math.max(G, Math.round(nh / G) * G); } const c = rot([(sx * nw) / 2, (sy * nh) / 2], r);
+    let nw = Math.max(5, q[0] * sx), nh = Math.max(5, q[1] * sy); const oran = !f || shift || !!item((e as Furn).f)?.oran; if (oran) { const k = Math.max(nw / W, nh / H); nw = W * k; nh = H * k; } if (f && !(oran && !shift)) { const G = this.app.prefs.grid || 1; nw = Math.max(G, Math.round(nw / G) * G); nh = Math.max(G, Math.round(nh / G) * G); } const c = rot([(sx * nw) / 2, (sy * nh) / 2], r);
     return { ...e, at: [r1(A[0] + c[0]), r1(A[1] + c[1])], w: r1(nw), ...(f ? { d: r1(nh) } : { h: r1(nh) }) } as El;
   }
 

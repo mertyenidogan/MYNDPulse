@@ -29,7 +29,7 @@ export function MerdivenPanel() {
   useEffect(() => { if (!e) ui.ac(null); }, [!e]);
   // Ayarlanan merdiven panelin altında kalmaz: tuval gerektiği kadar kayar
   useEffect(() => { const p = r.current?.closest('.panel')?.getBoundingClientRect(); if (e && p && ui.ed) { const d = ui.ed.pad(); ui.ed.gorunsun(boxOf(furnCorners(e)), ui.dar ? [d[0], d[1], innerHeight - p.top + 14, d[3]] : d); } }, [e?.id, e?.w, e?.d]);
-  return e ? <div ref={r}><Baslik ad="Merdiven" not={item(e.f)?.ad} /><Ayar e={e} /></div> : null;
+  return e ? <><Baslik ad="Merdiven" not={item(e.f)?.ad} /><div class="cam-ic" ref={r}><Ayar e={e} /></div></> : null;
 }
 function Ayar({ e }: { e: Furn }) {
   const m = olculeri(e), q = merdivenBilgi(e.f, m), doner = e.f === 'merdiven-doner', koseli = e.f === 'merdiven-l' || e.f === 'merdiven-u' || e.f === 'merdiven-uc';

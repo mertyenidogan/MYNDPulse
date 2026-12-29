@@ -1,0 +1,18 @@
+import { describe, expect, it } from 'vitest';
+import { bimDelta } from '../../src/core/bim';
+import { duzlemKur, gorunusCiz, kutular, modelKur, zemindeKalir } from '../../src/core/hacim';
+import { boyu, eskizNesne, siluet, tohum, type EskizTur } from '../../src/core/siluet';
+import { eslestir, figurBoyu, item, TEFRIS } from '../../src/core/tefris';
+import type { El, Furn } from '../../src/core/types';
+
+const TUR: EskizTur[] = ['agac', 'cam', 'servi', 'palmiye', 'cali', 'insan', 'yuruyen', 'cift', 'cocuk', 'oturan'];
+const koy = (f: string, at: [number, number], o: Partial<Furn> = {}): El => { const t = item(f)!; return { id: 'x-' + f, k: 'furn', L: 'tefris', z: 1, f, at, r: 0, w: t.w, d: t.d, ...o } as El; };
+
+describe('insan ve ağaç', () => {
+  it('dolu silüet tam boyundadır, ayağı yerdedir ve ortalıdır', () => { for (const t of TUR) { const s = siluet(t), p = s.l.flat(), y = p.map((q) => q[1]), x = p.map((q) => q[0]); expect(p.flat().every(Number.isFinite), t).toBe(true); expect(Math.max(...y), t).toBeCloseTo(s.h, 3); expect(Math.min(...y), t).toBeLessThan(3); expect(Math.min(...y), t).toBeGreaterThanOrEqual(0); expect(Math.max(...x) + Math.min(...x), t).toBeCloseTo(0, 3); expect(p.length, t).toBeLessThan(1400); } });
+  it('eskiz hâli her cihazda aynıdır, başka nesne başka çizilir', () => { for (const t of TUR) { const h = boyu(t, 300, 5), a = eskizNesne(t, 300, h, 5); expect(eskizNesne(t, 300, h, 5)).toEqual(a); expect(eskizNesne(t, 300, h, 6)).not.toEqual(a); const p = a.cizgi.flatMap((c) => c.p); expect(p.flat().every(Number.isFinite), t).toBe(true); expect(Math.max(...p.map((q) => q[1])), t).toBeLessThan(h * 1.12); expect(Math.min(...p.map((q) => q[1])), t).toBeGreaterThan(-h * 0.03 - 3); } expect(tohum('a')).not.toBe(tohum('b')); });
+  it('kitaplıkta her türün planı ve silüeti vardır; insan boyu insan boyudur', () => { for (const t of TUR) { expect(TEFRIS.filter((x) => x.eskiz === t).length, t).toBe(1); expect(TEFRIS.filter((x) => x.siluet === t).length, t).toBe(1); } for (let s = 0; s < 40; s++) { const h = figurBoyu('insan', 50, s); expect(h).toBeGreaterThan(155); expect(h).toBeLessThan(190); expect(figurBoyu('insan', 100, s)).toBeCloseTo(h * 2); } expect(figurBoyu('agac', 300, 1)).toBeGreaterThan(400); expect(eslestir('Çam ağacı')).toBe('agac-cam'); expect(eslestir('Tree 01')).toBe('agac'); });
+  it('3B modelde kütle değil, ayakta duran figürdür; silüet zemine çizilidir', () => { const m = modelKur(null, [koy('agac', [100, 200]), koy('insan', [400, 0]), koy('siluet-insan', [0, 0])], { h: 280, kes: 120 }); expect(m.figur.map((f) => f.tur)).toEqual(['agac', 'insan']); expect(m.figur[0].at).toEqual([100, 200, 0]); expect(m.kati).toEqual([]); expect(kutular({ f: 'agac', w: 300, d: 300 })).toEqual([]); expect(zemindeKalir(koy('siluet-insan', [0, 0]))).toBe(true); expect(zemindeKalir(koy('insan', [0, 0]))).toBe(false); expect(m.kutu[0]).toBeLessThanOrEqual(-50); });
+  it('görünüşte önde duran çizilir, arkada kalan çizilmez', () => { const m = modelKur(null, [koy('insan', [100, -50]), koy('agac', [400, 80])], { h: 280, kes: 0 }), g = gorunusCiz(m, duzlemKur([0, -1, 0], [0, 0, 0]), 200, 0); const f = g.parca.filter((p) => p.iz); expect(f.length).toBe(1); const x = f[0].p.map((q) => q[0]); expect((Math.min(...x) + Math.max(...x)) / 2).toBeCloseTo(100); expect(f[0].iz!.length).toBeGreaterThan(2); });
+  it('BIM’e giden farkta ağaç vardır, insan ve silüet yoktur', () => { const d = bimDelta(null, [koy('insan', [0, 0]), koy('siluet-agac', [0, 0]), koy('agac-servi', [9, 9])], { at: '', project: '', code: '', sheet: '', proposal: '', revision: '', status: '' } as any); expect(d.furniture.map((f: any) => f.type)).toEqual(['agac-servi']); });
+});

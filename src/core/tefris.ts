@@ -4,6 +4,7 @@
  * Semboller basit geometriden oluşur; aynı tanım ekranda, PDF'te ve DXF'te kullanılır.
  */
 import { merdivenKutuda, merdivenMi, merdivenSembol } from './merdiven';
+import { boyu, insanMi, rastgele, siluet, tac, type EskizTur } from './siluet';
 import type { Furn } from './types';
 export type Prim =
   | ['r', number, number, number, number, number?]
@@ -12,7 +13,7 @@ export type Prim =
   | ['e', number, number, number, number]
   | ['a', number, number, number, number, number]
   | ['p', number[], (0 | 1)?];
-export interface Sym { o: Prim[]; i?: Prim[]; /** dolgusuz: altındaki çizgiyi kapatmaz */ acik?: boolean }
+export interface Sym { o: Prim[]; i?: Prim[]; /** dolgusuz: altındaki çizgiyi kapatmaz */ acik?: boolean; /** çevreler tek parça, mürekkeple dolu */ dolu?: boolean }
 export interface Item {
   id: string; ad: string; kat: string; w: number; d: number;
   /** duvara yaslanır */
@@ -26,6 +27,16 @@ export interface Item {
   /** ailenin ara boyu: listede yer kaplamaz, arayınca ve çevirince gelir */
   tur?: boolean;
   ara?: string;
+  /** üst üste gelmesi çakışma sayılmaz */
+  gecirgen?: boolean;
+  /** plandaki izi 3B'de zemine çizili kalır, kütlesi yoktur */
+  duz?: boolean;
+  /** 3B'de ve görünüşte bakana dönük eskiz olarak durur */
+  eskiz?: EskizTur;
+  /** dolu silüet: görünüşe de çizilir, w en, d boydur */
+  siluet?: EskizTur;
+  /** en ile boy birlikte değişir */
+  oran?: boolean;
   ciz: (w: number, d: number) => Sym;
 }
 
@@ -113,6 +124,33 @@ const ofisAda = (n: number) => (w: number, d: number): Sym => {
 };
 const capraz = (w: number, d: number): Prim[] => [L(-w / 2, -d / 2, w / 2, d / 2), L(-w / 2, d / 2, w / 2, -d / 2)];
 
+
+/* ---- insan ve ağaç ---- */
+/** Kapalı eğri: r açıya göre */
+const egriP = (n: number, r: (a: number) => number, x = 0, y = 0): Prim => P(Array.from({ length: n }, (_, i) => { const a = (i / n) * 2 * Math.PI, k = r(a); return [x + k * Math.cos(a), y + k * Math.sin(a)]; }).flat());
+/** Ölçü verilen kutuya tam oturtur */
+const sigdir = (s: Sym, w: number, d: number): Sym => { const l = [...s.o, ...(s.i ?? [])].flatMap((p) => (p[0] === 'p' ? [p[1]] : [])), X = Math.max(...l.flatMap((p) => p.filter((_, i) => !(i % 2)).map(Math.abs))), Y = Math.max(...l.flatMap((p) => p.filter((_, i) => i % 2).map(Math.abs))), f = (p: Prim): Prim => (p[0] === 'p' ? P(p[1].map((v, i) => (i % 2 ? (v / Y) * (d / 2) : (v / X) * (w / 2))), p[2]) : p); return { ...s, o: s.o.map(f), i: s.i?.map(f) }; };
+const agacP = (w: number, d: number): Sym => { const L = tac(rastgele(29 + Math.round(w)), 3, 0), r = rastgele(7), g = Math.max(4, Math.min(w, d) * 0.03); return { ...sigdir({ o: [P(L[0].slice(0, 42).flat())], i: [...L.slice(1).map((l) => P(l.flat(), 0)), C(0, 0, g), ...Array.from({ length: 7 }, (_, k): Prim => { const a = (k / 7) * 6.28 + r(), b = 0.3 + r() * 0.35, c = a + (r() - 0.5) * 0.5; return P([Math.cos(a) * 0.07, Math.sin(a) * 0.07, Math.cos(c) * b, Math.sin(c) * b], 0); })] }, w, d), acik: true }; };
+const camP = (w: number, d: number): Sym => { const r = rastgele(11), n = 22, p: number[] = [], i: Prim[] = []; for (let q = 0; q < n * 2; q++) { const a = (q / (n * 2)) * 2 * Math.PI, k = q % 2 ? 0.78 : 0.93 + r() * 0.07; p.push(k * Math.cos(a), k * Math.sin(a)); if (!(q % 2)) i.push(P([0.1 * Math.cos(a), 0.1 * Math.sin(a), k * 0.72 * Math.cos(a), k * 0.72 * Math.sin(a)], 0)); } return { ...sigdir({ o: [P(p)], i }, w, d), acik: true }; };
+const serviP = (w: number, d: number): Sym => ({ ...sigdir({ o: [egriP(40, (a) => 0.93 + 0.05 * Math.sin(9 * a) + 0.03 * Math.sin(17 * a))], i: [egriP(32, (a) => 0.58 + 0.05 * Math.sin(7 * a + 1)), egriP(20, (a) => 0.24 + 0.03 * Math.sin(5 * a))] }, w, d), acik: true });
+const palmiyeP = (w: number, d: number): Sym => { const r = rastgele(5), o: Prim[] = [], i: Prim[] = []; for (let k = 0; k < 10; k++) { const a = (k / 10) * 2 * Math.PI + r() * 0.2, b = 0.88 + r() * 0.12, S = (q: number, y: number) => [Math.cos(a) * q - Math.sin(a) * y, Math.sin(a) * q + Math.cos(a) * y]; o.push(P([...S(0.06, 0), ...S(b * 0.35, 0.09), ...S(b * 0.7, 0.08), ...S(b, 0), ...S(b * 0.7, -0.08), ...S(b * 0.35, -0.09)])); i.push(P([...S(0.06, 0), ...S(b * 0.94, 0)], 0)); } return { ...sigdir({ o, i }, w, d), acik: true }; };
+const caliP = (w: number, d: number): Sym => { const r = rastgele(3); return { ...sigdir({ o: [egriP(56, (a) => 0.86 + 0.14 * Math.abs(Math.sin(4 * a + 0.4)))], i: Array.from({ length: 8 }, (): Prim => { const a = r() * 6.28, q = 0.15 + r() * 0.5, x = Math.cos(a) * q, y = Math.sin(a) * q; return P([x - 0.08, y - 0.05, x, y + 0.05, x + 0.08, y - 0.05], 0); }) }, w, d), acik: true }; };
+const BITKI: Item[] = ([['agac', 'Ağaç', 300, 'agac', agacP, 'yapraklı tree'], ['agac-cam', 'Çam', 280, 'cam', camP, 'iğne yapraklı ladin'], ['agac-servi', 'Servi', 110, 'servi', serviP, 'selvi'], ['agac-palmiye', 'Palmiye', 320, 'palmiye', palmiyeP, 'hurma'], ['cali', 'Çalı', 120, 'cali', caliP, 'çit bitki']] as [string, string, number, EskizTur, (w: number, d: number) => Sym, string][]).map(([id, ad, w, eskiz, f, ara]) => ({ id, ad, kat: 'İnsan ve ağaç', w, d: w, gecirgen: true, eskiz, oran: id !== 'cali', ara, ciz: f }));
+/** Üstten insan: omuz ve baş. Yüzü öne, -Y yönüne bakar */
+const ustten = (x: number, y: number, k: number): Sym => ({ o: [E(x, y + 4 * k, 24 * k, 10.5 * k), C(x, y, 9.5 * k)], i: [L(x - 3 * k, y - 9 * k, x, y - 12 * k), L(x + 3 * k, y - 9 * k, x, y - 12 * k)] });
+const olcekli = (w0: number, f: (k: number) => Sym) => (w: number, _d: number): Sym => f(w / w0);
+const KISI: Item[] = [
+  { id: 'insan', ad: 'Ayakta', kat: 'İnsan ve ağaç', w: 50, d: 30, eskiz: 'insan', ara: 'insan kişi figür', ciz: olcekli(50, (k) => ustten(0, 0, k)) },
+  { id: 'insan-yuruyen', ad: 'Yürüyen', kat: 'İnsan ve ağaç', w: 50, d: 74, eskiz: 'yuruyen', ara: 'insan kişi figür', ciz: olcekli(50, (k) => { const s = ustten(0, 0, k); return { o: [E(-9 * k, -24 * k, 5 * k, 12 * k), E(9 * k, 24 * k, 5 * k, 12 * k), ...s.o], i: s.i }; }) },
+  { id: 'insan-cift', ad: 'İki kişi', kat: 'İnsan ve ağaç', w: 104, d: 30, eskiz: 'cift', ara: 'insan kişi çift figür', ciz: olcekli(104, (k) => { const a = ustten(-26 * k, 0, k), b = ustten(27 * k, 0, k * 0.94); return { o: [...a.o, ...b.o], i: [...a.i!, ...b.i!] }; }) },
+  { id: 'insan-cocuk', ad: 'Çocuk', kat: 'İnsan ve ağaç', w: 34, d: 24, eskiz: 'cocuk', ara: 'insan kişi figür', ciz: olcekli(34, (k) => ustten(0, 0, k * 0.68)) },
+  { id: 'insan-oturan', ad: 'Oturan', kat: 'İnsan ve ağaç', w: 50, d: 76, eskiz: 'oturan', ara: 'insan kişi figür', ciz: olcekli(50, (k) => { const s = ustten(0, 23 * k, k); return { o: [R(-14 * k, -34 * k, -3 * k, 22 * k, 5 * k), R(3 * k, -34 * k, 14 * k, 22 * k, 5 * k), ...s.o], i: s.i }; }) },
+].map((t) => ({ ...t, gecirgen: true, oran: true }) as Item);
+/** Siluetin ilk eni ve boyu; çizgisi ilk kullanıldığında hesaplanır */
+const SIL: [EskizTur, string, number, number, string][] = [['insan', 'Ayakta', 61, 175, 'insan'], ['yuruyen', 'Yürüyen', 72, 175, 'insan'], ['cift', 'İki kişi', 107, 175, 'insan'], ['cocuk', 'Çocuk', 49, 112, 'insan'], ['oturan', 'Oturan', 72, 133, 'insan'], ['agac', 'Ağaç', 340, 600, 'ağaç'], ['cam', 'Çam', 300, 715, 'ağaç'], ['servi', 'Servi', 120, 616, 'ağaç'], ['palmiye', 'Palmiye', 330, 600, 'ağaç'], ['cali', 'Çalı', 130, 101, 'ağaç bitki']];
+const SILUET: Item[] = SIL.map(([t, ad, w, d, ara]) => ({ id: 'siluet-' + t, ad, kat: 'Siluet', w, d, gecirgen: true, duz: true, siluet: t, oran: true, ara: 'siluet görünüş kesit figür ' + ara, ciz: (a, b) => { const s = siluet(t); return { o: s.l.map((l) => P(l.flatMap(([x, y]) => [(x / s.w) * a, (y / s.h) * b - b / 2]))), dolu: true }; } }));
+/** 3B'deki figürün boyu, cm */
+export const figurBoyu = (f: string, w: number, s: number): number => { const t = item(f); return !t?.eskiz ? 0 : insanMi(t.eskiz) ? (boyu(t.eskiz, t.w, s) * w) / t.w : boyu(t.eskiz, w, s); };
 export const TEFRIS: Item[] = [
   // Oturma
   { id: 'koltuk-dortlu', ad: 'Dörtlü koltuk', kat: 'Oturma', w: 285, d: 90, duvar: true, pay: 45, tur: true, ara: 'kanepe sofa', ciz: kanepe(4) },
@@ -203,9 +241,12 @@ export const TEFRIS: Item[] = [
   { id: 'balkon-seti', ad: 'Balkon masası', kat: 'Dış alan', w: 60, d: 150, ciz: masa(1, 0) },
   { id: 'sezlong', ad: 'Şezlong', kat: 'Dış alan', w: 65, d: 195, ciz: (w, d) => ({ o: [dik(w, d, 5)], i: [L(-w / 2, d * 0.18, w / 2, d * 0.18), R(-w / 2 + 8, d / 2 - 28, w / 2 - 8, d / 2 - 8, 5)] }) },
   { id: 'saksi', ad: 'Saksı', kat: 'Dış alan', w: 45, d: 45, ciz: (w, d) => { const r = Math.min(w, d) / 2, i: Prim[] = []; for (let q = 0; q < 6; q++) { const a = (q * Math.PI) / 3; i.push(L(0, 0, r * 0.8 * Math.cos(a), r * 0.8 * Math.sin(a))); } return { o: [E(0, 0, w / 2, d / 2)], i }; } },
-  { id: 'agac', ad: 'Ağaç', kat: 'Dış alan', w: 300, d: 300, ciz: (w, d) => { const r = Math.min(w, d) / 2, p: number[] = []; for (let q = 0; q < 32; q++) { const a = (q / 32) * 2 * Math.PI, k = q % 2 ? 0.88 : 1; p.push(r * k * Math.cos(a), r * k * Math.sin(a)); } return { o: [P(p)], i: [C(0, 0, r * 0.06), L(-r * 0.5, 0, r * 0.5, 0), L(0, -r * 0.5, 0, r * 0.5)], acik: true }; } },
   { id: 'otomobil', ad: 'Otomobil', kat: 'Dış alan', w: 180, d: 450, sabit: true, ciz: (w, d) => ({ o: [dik(w, d, 34)], i: [P([-w * 0.4, d * 0.2, w * 0.4, d * 0.2, w * 0.34, d * 0.08, -w * 0.34, d * 0.08]), P([-w * 0.38, -d * 0.36, w * 0.38, -d * 0.36, w * 0.33, -d * 0.27, -w * 0.33, -d * 0.27]), L(-w * 0.34, d * 0.08, -w * 0.33, -d * 0.27), L(w * 0.34, d * 0.08, w * 0.33, -d * 0.27)] }) },
-  { id: 'otopark', ad: 'Otopark yeri', kat: 'Dış alan', w: 250, d: 500, ciz: (w, d) => ({ o: [dik(w, d)], i: [P([-14, 40, 14, 40, 14, 6, -14, 6], 0), L(-14, 40, -14, -40)], acik: true }) },
+  { id: 'otopark', ad: 'Otopark yeri', kat: 'Dış alan', w: 250, d: 500, gecirgen: true, duz: true, ciz: (w, d) => ({ o: [dik(w, d)], i: [P([-14, 40, 14, 40, 14, 6, -14, 6], 0), L(-14, 40, -14, -40)], acik: true }) },
+  // İnsan ve ağaç: planda sembol, 3B'de ayakta duran eskiz
+  ...BITKI, ...KISI,
+  // Siluet: görünüş ve kesite dolu figür
+  ...SILUET,
   // Yapı
   { id: 'kapi', ad: 'Kapı', kat: 'Yapı', w: 90, d: 20, bosluk: true, ciz: (w, d) => ({ o: [dik(w, d)], i: [R(-w / 2, -d / 2 - w + 5, -w / 2 + 4, -d / 2), A(-w / 2 + 2, -d / 2, w - 7, 270, 360)] }) },
   { id: 'kapi-cift', ad: 'Çift kanatlı kapı', kat: 'Yapı', w: 140, d: 20, bosluk: true, ciz: (w, d) => { const h = w / 2; return { o: [dik(w, d)], i: [R(-h, -d / 2 - h + 3, -h + 4, -d / 2), A(-h + 2, -d / 2, h - 5, 270, 360), R(h - 4, -d / 2 - h + 3, h, -d / 2), A(h - 2, -d / 2, h - 5, 180, 270)] }; } },
@@ -214,7 +255,7 @@ export const TEFRIS: Item[] = [
   { id: 'kolon', ad: 'Kolon', kat: 'Yapı', w: 30, d: 60, ciz: (w, d) => ({ o: [dik(w, d)], i: capraz(w, d) }) },
   ...([['merdiven', 'Düz merdiven', 120, 476, 'kol'], ['merdiven-l', 'L merdiven', 334, 334, 'köşe sahanlık'], ['merdiven-u', 'U merdiven', 230, 334, 'iki kollu sahanlıklı'], ['merdiven-uc', 'Üç kollu merdiven', 304, 278, 'sahanlıklı'], ['merdiven-doner', 'Döner merdiven', 230, 230, 'spiral dairesel']] as const).map(([id, ad, w, d, ara]): Item => ({ id, ad, kat: 'Yapı', w, d, ara: ara + ' merdiven basamak rıht', ciz: (a, b) => merdivenKutuda(id, a, b) })),
   { id: 'asansor', ad: 'Asansör', kat: 'Yapı', w: 160, d: 175, ciz: (w, d) => ({ o: [dik(w, d)], i: [R(-w / 2 + 20, -d / 2 + 18, w / 2 - 20, d / 2 - 20), L(-w / 2 + 20, -d / 2 + 18, w / 2 - 20, d / 2 - 20), L(-w / 2 + 20, d / 2 - 20, w / 2 - 20, -d / 2 + 18), L(-w * 0.28, -d / 2 + 8, w * 0.28, -d / 2 + 8)] }) },
-  { id: 'donus-150', ad: 'Dönüş çapı 150', kat: 'Yapı', w: 150, d: 150, sabit: true, ara: 'engelli tekerlekli sandalye', ciz: (w, d) => ({ o: [E(0, 0, w / 2, d / 2)], i: [L(-8, 0, 8, 0), L(0, -8, 0, 8)], acik: true }) },
+  { id: 'donus-150', ad: 'Dönüş çapı 150', kat: 'Yapı', w: 150, d: 150, sabit: true, gecirgen: true, duz: true, ara: 'engelli tekerlekli sandalye', ciz: (w, d) => ({ o: [E(0, 0, w / 2, d / 2)], i: [L(-8, 0, 8, 0), L(0, -8, 0, 8)], acik: true }) },
 ];
 
 export const KATEGORILER = [...new Set(TEFRIS.map((t) => t.kat))];
@@ -245,7 +286,7 @@ const ESLEME: [RegExp, string][] = [
   [/camasir|wash/, 'camasir'], [/bulasik|dishwash/, 'bulasik'], [/buzdolabi|fridge|refriger/, 'buzdolabi'], [/ocak|firin|stove|cooktop|oven/, 'ocak'],
   [/vestiyer|portmanto|coat/, 'vestiyer'], [/ayakkabi|shoe/, 'ayakkabilik'], [/sandalye|chair/, 'sandalye'], [/toplanti|meeting/, 'toplanti-8'],
   [/(yuvarlak|round).*(masa|table)|(table|masa).*(round|yuvarlak)/, 'masa-yuvarlak'], [/yemek.*10|dining.*10/, 'masa-10'], [/yemek.*8|dining.*8/, 'masa-8'], [/yemek.*4|dining.*4/, 'masa-4'], [/yemek|dining/, 'masa-6'], [/calisma|desk/, 'calisma'],
-  [/otomobil|\bcar\b|araba/, 'otomobil'], [/agac|tree/, 'agac'], [/tezgah|counter/, 'tezgah'], [/kitaplik|book/, 'kitaplik'],
+  [/otomobil|\bcar\b|araba/, 'otomobil'], [/palmiye|palm/, 'agac-palmiye'], [/\bcam\b.*agac|ladin|\bpine\b|conifer/, 'agac-cam'], [/servi|selvi|cypress/, 'agac-servi'], [/\bcali\b|shrub|bush/, 'cali'], [/agac|tree/, 'agac'], [/insan|person|people|human/, 'insan'], [/tezgah|counter/, 'tezgah'], [/kitaplik|book/, 'kitaplik'],
 ];
 export function eslestir(ad: string): string | undefined {
   if (byId.has(ad)) return ad;
