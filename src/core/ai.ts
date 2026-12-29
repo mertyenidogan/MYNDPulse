@@ -1,10 +1,11 @@
 /** Eskizi Claude ve ChatGPT'ye anlatan metin; dönen yanıtı yeni öneriye çeviren okuyucu. */
 import { bicimle, donusu, merdivenDegis, merdivenMi, merdivenOzet, merdivenPlan, yeniMerdiven } from './merdiven';
-import type { Area, BaseModel, Box, Dim, El, Furn, Line, Merdiven, Note, Stroke, Wall, XY, Yuzey } from './types';
+import type { Area, BaseModel, Box, Dim, El, Furn, Hat, HatUcu, Line, Merdiven, Note, Stroke, Wall, XY, XYZ, Yuzey } from './types';
 import { area, boxGrow, boxOf, centroid, dist, normDeg, pathLen, r1, rot, simplify, unpackStroke } from './geom';
 import { item, TEFRIS, KATEGORILER } from './tefris';
 import type { NewEl } from './legacy';
-import type { YuzeyOzet } from './hacim';
+import { nesnesi, type YuzeyOzet } from './hacim';
+import { hatBoy, hatKot, hatMi, hatNok, hatYaz, sadeHat } from './hat';
 import { AYD_SINIR, aydMi, gozu, type Degen } from './aydinger';
 import { renkAdi } from './types';
 
@@ -36,6 +37,10 @@ export function odaBul(m: BaseModel | null, p: XY): string {
 /** El çizgisinin en çok 30 noktalı hâli */
 function seyrelt(e: Stroke) { const pts = unpackStroke(e.p, e.u).map((q) => [q.x, q.y] as XY); let tol = 4, s = simplify(pts, tol); while (s.length > 30 && tol < 1e4) { tol *= 1.6; s = simplify(pts, tol); } return { pts, s }; }
 
+/** Havadaki eğrinin en çok 24 noktalı hâli */
+function seyrel3(e: Hat) { const l = hatNok(e); let tol = 2, s = sadeHat(l, tol); while (s.length > 24 && tol < 1e4) { tol *= 1.6; s = sadeHat(l, tol); } return { l, s }; }
+/** “Güney duvarı iç yüzü (BIM …) → Döşeme” */
+const hatUclari = (e: Hat, id: Map<string, string>) => { const f = (u?: HatUcu) => { if (!u) return 'boşlukta'; const n = nesnesi(u.ref); return one(u.ad) + (n.startsWith('b:') ? ` (BIM ${n.slice(2)})` : n.startsWith('e:') ? ` ([${id.get(n.slice(2)) ?? n.slice(2)}])` : ''); }; return e.bas || e.son ? `${f(e.bas)} → ${f(e.son)}` : ''; };
 const AYD_ACIK = (n: number) => `Kayıtlı bir 3B bakışın üstüne serilmiş aydınger kâğıtları (${n}). Çizim bir yüzeye ait değildir: yalnız o kameradan bakınca yapının üstüne oturur. uv_cm = ekranda [sağa, yukarı]; O bakılan noktadır, kâğıt oradan geçer ve göze diktir. Bir işaretin uzaydaki yeri E’den (göz) O + u·U + v·V’ye giden ışının üstündedir; ölçüsü değil yeri ve biçimi anlamlıdır. “ardında” ışınların yapıda ilk değdiği yüzleri, değdikleri yerin en küçük ve en büyük X Y Z’siyle verir. Görselde ${n > AYD_SINIR ? `ilk ${AYD_SINIR} aydınger` : 'her aydınger'} altındaki yapıyla birlikte görünür.`;
 /** Aydıngerdeki çizginin ardında kalan nesneler */
 const ardinda = (l: Degen[] | undefined, id: Map<string, string>) => (l?.length ? ` · ardında ${l.map((q) => `${one(q.ad)}${q.kim.startsWith('b:') ? ` (BIM ${q.kim.slice(2)})` : q.kim.startsWith('e:') ? ` ([${id.get(q.kim.slice(2)) ?? q.kim.slice(2)}])` : ''} ${J(q.a)}–${J(q.b)}`).join('; ')}` : '');
@@ -76,6 +81,7 @@ export function aiText(meta: AiMeta, base: BaseModel | null, els: El[], hepsi: Y
   };
   const mk = els.filter((e) => ['stroke', 'line', 'area', 'dim', 'note'].includes(e.k)) as (Stroke | Line | Area | Dim | Note)[];
   if (mk.length) { L.push('', `İşaretler (${mk.length}):`); yaz(mk, 'plan_cm', in_); }
+  const hat = els.filter(hatMi); if (hat.length) { L.push('', `Havada çizgiler (${hat.length}). Yüzeye bağlı olmayan, uzayda duran eğriler (korkuluk, saçak, gergi). xyz_cm = [X, Y, Z]; X ve Y plan_cm ile aynı, Z kottur ve 0 bu katın döşemesidir:`); for (const e of hat) { const { l, s } = seyrel3(e), k = hatKot(l), uc = hatUclari(e, id); L.push(`- [${id.get(e.id)}] renk ${colName(e.col)} · ${n2(hatBoy(l) / 100)} m · kot ${Math.round(k[0])}–${Math.round(k[1])}${uc ? ` · ${uc}` : ''} · xyz_cm(${s.length}/${l.length} nokta) ${J(s.map((q) => q.map(Math.round)))}`); } }
   if (yuz.length) {
     const U3 = (v: number[], k = 1) => J(v.map((q) => Math.round(q * k) / k)); L.push('', `Yüzeylere çizilenler (${yuz.length} yüzey). Her yüzey karşıdan bakılan bir kâğıttır: uv_cm = [sağa, yukarı]. Uzaydaki yer O + u·U + v·V; Z kottur, 0 bu katın döşemesidir. Görselde ${yuz.length > GORUNUS_SINIR ? `ilk ${GORUNUS_SINIR} yüzeyin` : 'her yüzeyin'} karşıdan görünüşü kimliğiyle verilir.`);
     for (const y of yuz) { L.push(`Yüzey [${y.no}] ${one(y.ad)}${y.kopuk ? ' · çizildiği yüz artık yok, çizim yerinde duruyor' : y.guid ? ` · BIM nesnesi ${y.guid} · yüz ${y.yuz}` : y.nesne ? ` · eskiz nesnesi [${id.get(y.nesne) ?? y.nesne}] · yüz ${y.yuz}` : ''}${y.mekan ? ` · ${y.mekan} tarafı` : ''} · yüzün baktığı yön ${y.bak}${y.kay ? ` · yüzden ${y.kay} cm ${y.kay > 0 ? 'öne' : 'geriye'} kaydırılmış` : ''} · O ${U3(y.d.o)} U ${U3(y.d.u, 1000)} V ${U3(y.d.v, 1000)}`); yaz(y.els, 'uv_cm', () => ''); }
@@ -96,7 +102,7 @@ function yanitBicimi(adet: number, yuz: YuzeyOzet[]): string[] {
   L.push('```json', J({ format: AI_FORMAT, version: 1, proposals: [{ title: 'kısa ad', why: 'bir iki cümle gerekçe', ops: [
     { op: 'add', item: 'koltuk-uclu', at: [0, 0], angle: 0, width: 220, depth: 90 }, { op: 'move', id: 'yukarıdaki [kimlik]', at: [0, 0], angle: 90 }, { op: 'move', id: 'yukarıdaki [kimlik]', item: 'koltuk-ikili' }, { op: 'delete', id: 'yukarıdaki [kimlik]' },
     { op: 'wall', points: [[0, 0], [100, 0]], thickness: 10 }, { op: 'line', points: [[0, 0], [100, 0]], color: '#D7262B' }, { op: 'area', name: 'ad', points: [[0, 0], [100, 0], [100, 100]] }, { op: 'note', at: [0, 0], text: 'kısa not' }] }] }), '```');
-  L.push('Kurallar: ölçüler cm. Yalnızca değişeni yaz; yazmadığın nesne yerinde kalır. “move” ile width, depth ve angle da değiştirebilirsin; “item” verirsen nesne yerinde o tefrişe döner (ör. masa-4 yerine masa-6). Merdiven (merdiven düz, merdiven-l, merdiven-u, merdiven-uc üç kollu, merdiven-doner) ölçüsünü “stair” ile alır: {"height":300,"risers":18,"tread":28,"width":110,"first":9}; width/depth yazma. Alanlar: height çıkılan yükseklik, risers rıht sayısı, tread basış, width kol genişliği, first ilk kolun rıhtı, middle üç kolluda orta kol, gap U’da kollar arası, landing sahanlık, winders dönel köşe, dönerde turn toplam dönüş açısı ve inner iç yarıçap. Açı 0 iken çıkış yukarı (+Y) başlar ve sağa döner; sola dönmesi için mirrored: true. Duvardan geçme, kapı açılışını ve dolaşımı kapatma. BIM duvarlarını taşıyamazsın; kaldırılmasını istiyorsan “note” ile belirt. Dolap, seki, ada gibi kütle için “area” işlemine height (cm) ekle.' + (yuz.length ? ' Bir yüzeye çizmek için line, area ve note işlemine o yüzeyin kimliğini ekle: “surface”: “' + yuz[0].no + '”; points ve at o yüzeyin uv_cm’si olur, height yüzeyden çıkma boyudur (eksi: niş).' + (yuz.some((y) => y.kam) ? ' Aydıngerde height yazma; orada yalnız çizim durur.' : '') : ''));
+  L.push('Kurallar: ölçüler cm. Yalnızca değişeni yaz; yazmadığın nesne yerinde kalır. “move” ile width, depth ve angle da değiştirebilirsin; “item” verirsen nesne yerinde o tefrişe döner (ör. masa-4 yerine masa-6). Merdiven (merdiven düz, merdiven-l, merdiven-u, merdiven-uc üç kollu, merdiven-doner) ölçüsünü “stair” ile alır: {"height":300,"risers":18,"tread":28,"width":110,"first":9}; width/depth yazma. Alanlar: height çıkılan yükseklik, risers rıht sayısı, tread basış, width kol genişliği, first ilk kolun rıhtı, middle üç kolluda orta kol, gap U’da kollar arası, landing sahanlık, winders dönel köşe, dönerde turn toplam dönüş açısı ve inner iç yarıçap. Açı 0 iken çıkış yukarı (+Y) başlar ve sağa döner; sola dönmesi için mirrored: true. Duvardan geçme, kapı açılışını ve dolaşımı kapatma. BIM duvarlarını taşıyamazsın; kaldırılmasını istiyorsan “note” ile belirt. Dolap, seki, ada gibi kütle için “area” işlemine height (cm) ekle. Havada duran çizgi (korkuluk, saçak kenarı, gergi) için “line” noktalarını üç sayıyla ver: [X, Y, Z], Z döşemeden kot.' + (yuz.length ? ' Bir yüzeye çizmek için line, area ve note işlemine o yüzeyin kimliğini ekle: “surface”: “' + yuz[0].no + '”; points ve at o yüzeyin uv_cm’si olur, height yüzeyden çıkma boyudur (eksi: niş). Üç sayılı çizgiye surface yazma.' + (yuz.some((y) => y.kam) ? ' Aydıngerde height yazma; orada yalnız çizim durur.' : '') : ''));
   L.push('Tefriş kodları (genişlik x derinlik cm): ' + KATEGORILER.filter((k) => k !== 'Siluet').map((k) => TEFRIS.filter((t) => t.kat === k).map((t) => `${t.id} ${t.w}x${t.d}`).join(', ')).join('; '));
   return L;
 }
@@ -142,6 +148,10 @@ export function aiMd(meta: AiMeta, base: BaseModel | null, els: El[], hepsi: Yuz
   const orta = (e: El): XY => (e.k === 'note' ? e.at : e.k === 'dim' ? [(e.a[0] + e.b[0]) / 2, (e.a[1] + e.b[1]) / 2] : e.k === 'stroke' ? centroid(seyrelt(e).pts) : e.k === 'line' || e.k === 'area' || e.k === 'wall' ? centroid(e.p) : [0, 0]);
   if (duvar.length) L.push('', `## Eskizde eklenen duvarlar (${duvar.length})`, '', ...duvar.map((e) => `- ${m1(pathLen(e.p, !!e.closed))} m, ${r1(e.t)} cm kalın \`${k(e)}\``));
   const mk = els.map((e) => isaret(e, oda(orta(e)))).filter((x) => !!x); if (mk.length) { L.push('', `## İşaretler ve notlar (${mk.length})`, '', ...mk.map((x) => x[0])); liste('isaretler', mk.map((x) => x[1])); }
+  const hat = els.filter(hatMi); if (hat.length) {
+    L.push('', `## Havada çizgiler (${hat.length})`, '', 'Uzayda duran eğriler; `xyz` içindeki Z, bu katın döşemesinden kottur.', ''); for (const e of hat) { const { l } = seyrel3(e), q = hatKot(l), uc = hatUclari(e, id); L.push(`- Havada çizgi (${colName(e.col).toLocaleLowerCase('tr')}): ${m1(hatBoy(l))} m, kot ${m1(q[0])}–${m1(q[1])}${uc ? `, ${H(uc)}` : ''} \`${k(e)}\``); }
+    liste('havada', hat.map((e) => ({ id: k(e), renk: colName(e.col), ...(e.bas ? { bas: one(e.bas.ad) } : {}), ...(e.son ? { son: one(e.son.ad) } : {}), xyz: seyrel3(e).s.map((q) => q.map(Math.round)) })));
+  }
   if (yuz.length) {
     L.push('', `## Yüzeylere çizilenler (${yuz.length} yüzey)`); const v: object[] = [];
     for (const y of yuz) { const l = y.els.map((e) => isaret(e, '')).filter((x) => !!x); L.push('', `### ${H(y.ad)}${y.mekan ? `, ${H(y.mekan)} tarafı` : ''} \`${y.no}\``, '', ...l.map((x) => x[0])); v.push({ id: y.no, ad: y.ad, ...(y.guid ? { bim: y.guid } : y.nesne ? { nesne: id.get(y.nesne) ?? y.nesne } : {}), yuz: y.yuz, ...(y.kopuk ? { yuz_yok: 1 } : {}), ...(y.kay ? { kay: y.kay } : {}), O: y.d.o.map(Math.round), U: y.d.u.map((q) => Math.round(q * 1000) / 1000), V: y.d.v.map((q) => Math.round(q * 1000) / 1000), isaretler: l.map((x) => x[1]) }); }
@@ -178,6 +188,7 @@ export type Op =
   | { op: 'delete'; id: string }
   | { op: 'wall'; points: XY[]; thickness?: number }
   | { op: 'line'; points: XY[]; color?: string; surface?: string }
+  | { op: 'hat'; points: XYZ[]; color?: string }
   | { op: 'area'; points: XY[]; name?: string; height?: number; surface?: string }
   | { op: 'note'; at: XY; text: string; surface?: string };
 export interface AiProposal { title: string; why: string; ops: Op[]; bad: string[] }
@@ -215,6 +226,7 @@ export function parseAi(text: string): AiProposal[] {
       else if (o?.op === 'move' && typeof o.id === 'string') ops.push({ op: 'move', id: o.id, ...(typeof o.item === 'string' ? { item: o.item.slice(0, 60) } : {}), ...(xy(o.at) ? { at: [o.at[0], o.at[1]] as XY } : {}), ...opt });
       else if (o?.op === 'delete' && typeof o.id === 'string') ops.push({ op: 'delete', id: o.id });
       else if (o?.op === 'wall' && pts(o.points, 2)) ops.push({ op: 'wall', points: o.points, thickness: num(o.thickness) && o.thickness > 0 && o.thickness < 200 ? o.thickness : 10 });
+      else if (o?.op === 'line' && !sf.surface && pts(o.points, 2) && o.points.every((q: number[]) => q.length === 3 && num(q[2]))) ops.push({ op: 'hat', points: (o.points as unknown as XYZ[]).map((q) => [q[0], q[1], q[2]]), color: o.color });
       else if (o?.op === 'line' && pts(o.points, 2)) ops.push({ op: 'line', points: o.points, color: o.color, ...sf });
       else if (o?.op === 'area' && pts(o.points, 3)) ops.push({ op: 'area', points: o.points, name: String(o.name ?? '').slice(0, 200), ...(num(o.height) && Math.abs(o.height) >= 1 && Math.abs(o.height) <= 2000 ? { height: o.height } : {}), ...sf });
       else if (o?.op === 'note' && xy(o.at) && o.text) ops.push({ op: 'note', at: [o.at[0], o.at[1]], text: String(o.text).slice(0, 1500), ...sf });
@@ -232,7 +244,7 @@ export function applyAi(els: El[], p: AiProposal, box: Box | null, kat = 300, yu
   let z = Math.max(0, ...els.map((e) => e.z || 0)); const yeni: any[] = [];
   const Y = [...yuzler]; for (const o of p.ops) {
     let yz: { yz?: string } = {}, duz = false; if ('surface' in o && o.surface) { const k = o.surface.replace(/[[\]\s]/g, ''), l = Y.filter((y) => k.length >= 5 && y.id.startsWith(k)); if (l.length !== 1) { warnings.push(`“${o.surface}” yüzeyi bu öneride yok`); continue; } yz = { yz: l[0].id }; /* aydıngerden kütle kalkmaz */ duz = aydMi(l[0].ref); }
-    const nk: XY | undefined = yz.yz ? undefined : 'points' in o ? o.points.find(uzak) : 'at' in o && o.at && uzak(o.at) ? o.at : undefined;
+    const nk: XY | undefined = yz.yz ? undefined : 'points' in o ? (o.points as XY[]).find(uzak) : 'at' in o && o.at && uzak(o.at) ? o.at : undefined;
     if (nk) { warnings.push(`plan dışında kalan ${o.op} atlandı (${nk.map(Math.round).join(', ')})`); continue; }
     if (o.op === 'add') {
       const t = item(o.item); if (!t) warnings.push(`“${o.item}” kütüphanede yok, ölçülü kutu olarak eklendi`);
@@ -248,6 +260,7 @@ export function applyAi(els: El[], p: AiProposal, box: Box | null, kat = 300, yu
       else warnings.push(`“${o.id}” taşınamadı: yalnızca tefriş ve not taşınır`);
     } else if (o.op === 'wall') yeni.push({ k: 'wall', L: 'yapi', z: ++z, p: o.points, t: o.thickness });
     else if (o.op === 'line') yeni.push({ k: 'line', L: 'eskiz', ...yz, z: ++z, p: o.points, w: 3, col: /^#[0-9a-f]{6}$/i.test(o.color ?? '') ? o.color : '#D7262B' });
+    else if (o.op === 'hat') yeni.push({ k: 'hat', L: 'eskiz', z: ++z, p: hatYaz(o.points), w: 3, col: /^#[0-9a-f]{6}$/i.test(o.color ?? '') ? o.color : '#D7262B' });
     else if (o.op === 'area') yeni.push({ k: 'area', L: 'eskiz', ...yz, z: ++z, p: o.points, name: o.name ?? '', ...(o.height && !duz ? { h: r1(o.height) } : {}), col: '#1F5FBF' });
     else if (o.op === 'note') yeni.push({ k: 'note', L: 'notlar', ...yz, z: ++z, at: o.at, t: o.text, col: '#D7262B', pin: 1, s: 15 });
   }

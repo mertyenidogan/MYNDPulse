@@ -2,7 +2,7 @@
  * 3B sahnenin çizimi (three.js). Yalnız gösterir: neyin çizileceğini uc.ts söyler, kamera kamera.ts'tedir.
  * Sürekli dönen bir döngü yoktur; kamera ya da çizim değişince bir kare basılır.
  */
-import { AmbientLight, BufferAttribute, BufferGeometry, CanvasTexture, CircleGeometry, Color, ColorManagement, CustomBlending, DirectionalLight, DoubleSide, FrontSide, GreaterDepth, Group, LinearFilter, LinearMipmapLinearFilter, LinearSRGBColorSpace, Matrix4, Mesh, MeshBasicMaterial, MeshLambertMaterial, NoColorSpace, OneFactor, OneMinusSrcAlphaFactor, PCFShadowMap, PerspectiveCamera, Scene, ShaderMaterial, Texture, Vector2, WebGLRenderer } from 'three';
+import { AmbientLight, BufferAttribute, BufferGeometry, CanvasTexture, CircleGeometry, Color, ColorManagement, CustomBlending, DirectionalLight, DoubleSide, FrontSide, GreaterDepth, Group, InstancedBufferAttribute, InstancedBufferGeometry, LinearFilter, LinearMipmapLinearFilter, LinearSRGBColorSpace, Matrix4, Mesh, MeshBasicMaterial, MeshLambertMaterial, NoColorSpace, OneFactor, OneMinusSrcAlphaFactor, PCFShadowMap, PerspectiveCamera, Scene, ShaderMaterial, Texture, Vector2, WebGLRenderer } from 'three';
 import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial.js';
 import { LineSegments2 } from 'three/examples/jsm/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/examples/jsm/lines/LineSegmentsGeometry.js';
@@ -93,6 +93,24 @@ export class Sahne {
   set tavanGorunur(v: boolean) { if (this.tavanC) this.tavanC.visible = v; }
   private figurDon(goz: XYZ) { for (const g of this.figurG.children) { const at = g.userData.at as XYZ | undefined; if (at) g.rotation.z = Math.atan2(goz[1] - at[1], goz[0] - at[0]) + Math.PI / 2; } }
 
+  /* ---- havada çizgiler ---- */
+  /**
+   * Her parça ekranda kapsül olarak basılır: uçları yuvarlak, kenarı yumuşak. Kalınlık cm'dir, uzakta bir pikselin altına inmez.
+   */
+  hatlar(l: { p: XYZ[]; col: string; w: number; op: number }[]) {
+    if (this.hat) { this.s.remove(this.hat); this.hat.geometry.dispose(); } const n = l.reduce((s, h) => s + Math.max(0, h.p.length - 1), 0); if (!n) { this.hat = null; return; }
+    const A = new Float32Array(n * 3), B = new Float32Array(n * 3), R = new Float32Array(n * 4), W = new Float32Array(n); let i = 0; for (const h of l) { const c = new Color(h.col); for (let k = 1; k < h.p.length; k++, i++) { A.set(this.yer(h.p[k - 1]), i * 3); B.set(this.yer(h.p[k]), i * 3); R.set([c.r, c.g, c.b, h.op], i * 4); W[i] = h.w / 2; } }
+    const g = new InstancedBufferGeometry(); g.instanceCount = n; g.setAttribute('position', new BufferAttribute(new Float32Array([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0]), 3)); g.setIndex([0, 1, 2, 0, 2, 3]); g.setAttribute('pa', new InstancedBufferAttribute(A, 3)); g.setAttribute('pb', new InstancedBufferAttribute(B, 3)); g.setAttribute('renk', new InstancedBufferAttribute(R, 4)); g.setAttribute('yar', new InstancedBufferAttribute(W, 1));
+    this.hatM ??= new ShaderMaterial({ transparent: true, depthWrite: false, side: DoubleSide, uniforms: { ek: { value: new Vector2(1, 1) }, odak: { value: 1 }, yakin: { value: 1 }, az: { value: 0.55 } },
+      vertexShader: `attribute vec3 pa, pb; attribute vec4 renk; attribute float yar; uniform vec2 ek; uniform float odak, yakin, az; varying vec2 q, u; varying vec2 r; varying vec4 c;
+      void main(){ vec3 A = (modelViewMatrix * vec4(pa, 1.)).xyz, B = (modelViewMatrix * vec4(pb, 1.)).xyz; float n = -yakin; if (A.z > n && B.z > n) { gl_Position = vec4(2., 2., 2., 1.); return; } if (A.z > n) A = mix(B, A, (n - B.z) / (A.z - B.z)); else if (B.z > n) B = mix(A, B, (n - A.z) / (B.z - A.z));
+        r = max(vec2(az), yar * odak / vec2(-A.z, -B.z)); /* yüzeye değen uç yüzeye gömülmez */ A *= 1. - min(.02, 1.2 / length(A)); B *= 1. - min(.02, 1.2 / length(B)); vec4 a = projectionMatrix * vec4(A, 1.), b = projectionMatrix * vec4(B, 1.); vec3 na = a.xyz / a.w, nb = b.xyz / b.w; vec2 sa = na.xy * ek * .5, d = nb.xy * ek * .5 - sa; float L = length(d); vec2 y = L > .001 ? d / L : vec2(1., 0.); float R = max(r.x, r.y) + 1.5;
+        q = (position.x > 0. ? d + y * R : -y * R) + vec2(-y.y, y.x) * position.y * R; u = d; c = renk; gl_Position = vec4((sa + q) / (ek * .5), mix(na.z, nb.z, L > .001 ? clamp(dot(q, y) / L, 0., 1.) : 0.), 1.); }`,
+      fragmentShader: 'varying vec2 q, u; varying vec2 r; varying vec4 c; void main(){ float t = clamp(dot(q, u) / max(dot(u, u), 1e-4), 0., 1.), a = clamp(mix(r.x, r.y, t) + .5 - length(q - u * t), 0., 1.); if (a <= 0.) discard; gl_FragColor = vec4(c.rgb, c.a * a); }' });
+    this.hat = new Mesh(g, this.hatM); this.hat.frustumCulled = false; this.hat.renderOrder = 5; this.s.add(this.hat);
+  }
+  private hat: Mesh<InstancedBufferGeometry, ShaderMaterial> | null = null; private hatM: ShaderMaterial | null = null;
+
   /* ---- yapraklar ---- */
   yaprakKoy(l: Yaprak[]) {
     const v = new Set(l.map((y) => y.id)); for (const [id, g] of this.yapraklar) if (!v.has(id)) { this.birakYaprak(g); this.yapraklar.delete(id); }
@@ -157,9 +175,9 @@ export class Sahne {
 
   ciz() {
     const K = this.K, g = this.yer(K.goz3), s = K.sag, u = K.ust, e = K.e, n = Math.max(3, K.kes, Math.min(200, K.r / 60)), k = this.kam; k.near = n; k.far = Math.max(K.r * 2, Math.hypot(g[0], g[1], g[2]) + this.kose * 3); k.fov = (Math.atan(K.h / 2 / K.F) * 360) / Math.PI; k.aspect = K.w / K.h; k.updateProjectionMatrix(); if (K.by[0] || K.by[1]) { const m = k.projectionMatrix.elements; m[8] -= (2 * K.by[0]) / K.w; m[9] += (2 * K.by[1]) / K.h; k.projectionMatrixInverse.copy(k.projectionMatrix).invert(); } this.figurDon(g);
-    k.matrix.copy(new Matrix4().set(s[0], u[0], e[0], g[0], s[1], u[1], e[1], g[1], s[2], u[2], e[2], g[2], 0, 0, 0, 1)); k.matrixWorld.copy(k.matrix); k.matrixWorldInverse.copy(k.matrixWorld).invert(); this.gl.render(this.s, k); this.sayac.kare++;
+    k.matrix.copy(new Matrix4().set(s[0], u[0], e[0], g[0], s[1], u[1], e[1], g[1], s[2], u[2], e[2], g[2], 0, 0, 0, 1)); k.matrixWorld.copy(k.matrix); k.matrixWorldInverse.copy(k.matrixWorld).invert(); if (this.hatM) { const h = this.hatM.uniforms; (h.ek.value as Vector2).set(K.w * this.D, K.h * this.D); h.odak.value = K.F * this.D; h.yakin.value = n; h.az.value = 0.55 * this.D; } this.gl.render(this.s, k); this.sayac.kare++;
   }
   /** Görünümün resmi */
   resmi(): Promise<Blob | null> { this.ciz(); return new Promise((ok) => this.c.toBlob(ok, 'image/png')); }
-  yok() { this.bosalt(this.maket); this.bosalt(this.vurguG); this.birakHepsi(); this.figurler([]); if (this.figurM) { const { l, g, y, d } = this.figurM; for (const q of [l, g, y, d]) q.dispose(); } for (const m of [this.nokta, this.perde]) { m.geometry.dispose(); m.material.dispose(); } this.gl.dispose(); this.gl.forceContextLoss(); }
+  yok() { this.bosalt(this.maket); this.bosalt(this.vurguG); this.birakHepsi(); this.hatlar([]); this.hatM?.dispose(); this.figurler([]); if (this.figurM) { const { l, g, y, d } = this.figurM; for (const q of [l, g, y, d]) q.dispose(); } for (const m of [this.nokta, this.perde]) { m.geometry.dispose(); m.material.dispose(); } this.gl.dispose(); this.gl.forceContextLoss(); }
 }

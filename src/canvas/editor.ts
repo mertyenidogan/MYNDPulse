@@ -1,10 +1,11 @@
 /** Tuval: çizim, kalem/parmak/fare girişi, seçim ve yakalama. */
 import type { App } from '../app';
-import type { Area, Box, Dim, El, Furn, Img, Line, Note, Stroke, Wall, XY } from '../core/types';
+import type { Area, Box, Dim, El, Furn, Hat, Img, Line, Note, Stroke, Wall, XY } from '../core/types';
 import { area, boxGrow, boxHit, boxOf, boxOk, boxUnion, closestOnSeg, dist, girme, inPoly, m2, mt, normDeg, ortho, packStroke, pathDist, pathLen, r1, rad, rot, segHit, snapGrid, thinStroke, type PP } from '../core/geom';
 import { boyaOturt, boyYazi, iz } from '../core/aile';
 import { donNokta, donustur, dugumCek, dugumEkle, dugumle, dugumluCizgi, dugumSil, kutuKose, yumusat, type Donusum, type Dugumlu } from '../core/donusum';
 import { merdivenBilgi, merdivenCek, merdivenPlan } from '../core/merdiven';
+import { hatBol, hatNok, hatPlan, hatYaz } from '../core/hat';
 import { item } from '../core/tefris';
 import { snapIntoWall, snapToWall, wallAxes } from '../core/base';
 import { Camera } from './camera';
@@ -36,6 +37,7 @@ export const tasi = (e: El, dx: number, dy: number): El => {
     case 'stroke': return { ...e, p: [e.p[0] + Math.round(dx * (e.u ?? 10)), e.p[1] + Math.round(dy * (e.u ?? 10)), ...e.p.slice(2)] };
     case 'line': case 'wall': case 'area': return { ...e, p: e.p.map(m) };
     case 'dim': return { ...e, a: m(e.a), b: m(e.b) };
+    case 'hat': { const { bas: _b, son: _s, ...o } = e; return { ...o, p: hatYaz(hatNok(e).map(([x, y, z]) => [x + dx, y + dy, z])), ...(e.goz ? { goz: [e.goz[0] + dx, e.goz[1] + dy, e.goz[2]] } : {}) }; }
     default: return { ...e, at: m(e.at) };
   }
 };
@@ -44,6 +46,7 @@ export function hitEl(e: El, p: XY, tol: number): boolean {
   switch (e.k) {
     case 'stroke': return pathDist(p, strokePts(e).map((q) => [q.x, q.y] as XY)) < tol + e.w / 2;
     case 'line': return pathDist(p, e.p, !!e.closed) < tol + e.w / 2;
+    case 'hat': return pathDist(p, hatPlan(e)) < tol + e.w / 2;
     case 'wall': return pathDist(p, e.p, !!e.closed) < tol + e.t / 2;
     case 'area': return inPoly(p, e.p) || pathDist(p, e.p, true) < tol;
     case 'dim': { const [a, b] = dimPts(e); return closestOnSeg(p, a, b).d < tol * 1.4; }
@@ -214,19 +217,19 @@ export class Editor {
     if (this.drag?.t === 'grup') { this.grupKutu(d); return; }
     if (sel.length === 1) {
       const e = sel[0]; if (e.k === 'furn') this.kontrol(d, e); if (e.k === 'furn' || e.k === 'img') { const q = e.k === 'furn' ? furnCorners(e) : imgCorners(e); c.strokeStyle = MAVI; c.lineWidth = 1.6 / z; c.beginPath(); q.forEach((p, i) => (i ? c.lineTo(...p) : c.moveTo(...p))); c.closePath(); c.stroke(); }
-      else if (e.k === 'line' || e.k === 'wall' || e.k === 'area') { c.beginPath(); e.p.forEach((p, i) => (i ? c.lineTo(...p) : c.moveTo(...p))); if (e.k === 'area' || e.closed) c.closePath(); c.stroke(); } else if (e.k === 'stroke') { c.save(); c.globalAlpha = 0.3; c.lineCap = c.lineJoin = 'round'; c.lineWidth = e.w + 4 / z; c.stroke(this.izYolu(e)); c.restore(); } else this.boxRect(c, elBox(e), z);
+      else if (e.k === 'line' || e.k === 'wall' || e.k === 'area') { c.beginPath(); e.p.forEach((p, i) => (i ? c.lineTo(...p) : c.moveTo(...p))); if (e.k === 'area' || e.closed) c.closePath(); c.stroke(); } else if (e.k === 'stroke' || e.k === 'hat') { c.save(); c.globalAlpha = 0.3; c.lineCap = c.lineJoin = 'round'; c.lineWidth = e.w + 4 / z; c.stroke(this.izYolu(e)); c.restore(); } else this.boxRect(c, elBox(e), z);
       if (this.drag?.t === 'tasi' && this.drag.moved) return;
       const sn = this.noktaSec?.id === e.id ? this.noktaSec.i : -1; for (const h of this.handles(e)) { c.beginPath(); if (h.t === 'ara') { c.arc(...h.p, 3.4 / z, 0, 7); c.save(); c.globalAlpha = 0.75; c.fillStyle = '#fff'; c.fill(); c.lineWidth = 1.1 / z; c.stroke(); c.restore(); continue; } if (h.t === 'uc' && h.i === sn) { c.arc(...h.p, 7 / z, 0, 7); c.fillStyle = MAVI; c.fill(); c.strokeStyle = '#fff'; c.stroke(); c.strokeStyle = MAVI; continue; } if (h.t === 'don') { const t = this.rotBase(e); c.moveTo(...t); c.lineTo(...h.p); c.stroke(); c.beginPath(); c.arc(...h.p, 7.5 / z, 0, 7); c.fillStyle = MAVI; } else { c.arc(...h.p, 6 / z, 0, 7); c.fillStyle = '#fff'; } c.fill(); c.stroke(); }
       if (this.drag?.t === 'tutamac') { const n = this.drag.now; if (n.k === 'furn') this.label(d, this.drag.h.p, this.drag.h.t === 'don' ? `${Math.round(normDeg(n.r))}°` : n.mer ? `${merdivenBilgi(n.f, n.mer).yazi} · kol ${Math.round(n.mer.g)}` : `${/kişi$/.test(boyYazi(n, [])) ? boyYazi(n, []) + ' · ' : ''}${Math.round(n.w)} × ${Math.round(n.d)} cm`); else if (n.k === 'line' || n.k === 'wall') this.label(d, this.drag.h.p, mt(pathLen(n.p, !!n.closed))); else if (n.k === 'area') this.label(d, this.drag.h.p, m2(area(n.p))); else if (n.k === 'dim') this.label(d, this.drag.h.p, mt(dist(n.a, n.b))); }
     } else {
       // Seçilen çizgiler kendi izinden mavi parlar; öbür nesneler kutusuyla
-      c.save(); c.lineCap = c.lineJoin = 'round'; for (const e of sel) if (e.k === 'stroke' || e.k === 'line') { c.globalAlpha = 0.34; c.lineWidth = e.w + 4 / z; c.stroke(this.izYolu(e)); } c.restore();
-      c.lineWidth = 1.2 / z; c.setLineDash([5 / z, 3 / z]); for (const e of sel) if (e.k !== 'stroke' && e.k !== 'line') this.boxRect(c, elBox(e), z); c.setLineDash([]);
+      c.save(); c.lineCap = c.lineJoin = 'round'; for (const e of sel) if (e.k === 'stroke' || e.k === 'line' || e.k === 'hat') { c.globalAlpha = 0.34; c.lineWidth = e.w + 4 / z; c.stroke(this.izYolu(e)); } c.restore();
+      c.lineWidth = 1.2 / z; c.setLineDash([5 / z, 3 / z]); for (const e of sel) if (e.k !== 'stroke' && e.k !== 'line' && e.k !== 'hat') this.boxRect(c, elBox(e), z); c.setLineDash([]);
     }
     this.grupKutu(d);
   }
   private izler = new WeakMap<El, Path2D>();
-  private izYolu(e: Stroke | Line) { let p = this.izler.get(e); if (!p) { p = new Path2D(); (e.k === 'line' ? e.p : strokePts(e).map((q) => [q.x, q.y] as XY)).forEach((q, i) => (i ? p!.lineTo(...q) : p!.moveTo(...q))); if (e.k === 'line' && e.closed) p.closePath(); this.izler.set(e, p); } return p; }
+  private izYolu(e: Stroke | Line | Hat) { let p = this.izler.get(e); if (!p) { p = new Path2D(); (e.k === 'line' ? e.p : e.k === 'hat' ? hatPlan(e) : strokePts(e).map((q) => [q.x, q.y] as XY)).forEach((q, i) => (i ? p!.lineTo(...q) : p!.moveTo(...q))); if (e.k === 'line' && e.closed) p.closePath(); this.izler.set(e, p); } return p; }
 
   /* ---- ortak kutu: büyütme ve döndürme ---- */
   /** Birden çok nesne ya da tek bir kalem çizgisi köşelerinden büyür, altındaki tutamaçtan döner */
@@ -510,7 +513,7 @@ export class Editor {
   private pick(p: XY, tol: number, kap = this.app.kapsam('sec')): El | null { const v = this.app.visible(); let alan: El | null = null; for (let i = v.length - 1; i >= 0; i--) { const e = v[i]; if (!kap(e) || !hitEl(e, p, tol)) continue; if (e.k === 'area' || e.k === 'img') { alan ??= pathHit(e, p, tol) ? e : alan ?? e; if (e.k === 'area' && pathHit(e, p, tol)) return e; continue; } return e; } return alan; }
   private lasso(g: Extract<Drag, { t: 'kement' }>): string[] {
     const q = g.rect ? rectPts(g.pts[0], g.pts.at(-1)!) : g.pts; if (q.length < 3) return []; const bx = boxOf(q); if ((bx[2] - bx[0]) * this.cam.z < 5 && (bx[3] - bx[1]) * this.cam.z < 5) return [];
-    const kap = this.app.kapsam('sec'); return this.app.visible().filter((e) => { if (!kap(e) || e.k === 'img') return false; const b = elBox(e); if (!boxHit(b, bx)) return false; const pts = e.k === 'stroke' ? strokePts(e).map((v) => [v.x, v.y] as XY) : e.k === 'furn' ? [...furnCorners(e), e.at] : e.k === 'dim' ? [e.a, e.b] : e.k === 'note' ? [e.at] : (e as Wall | Area | Line).p; const n = pts.filter((v) => inPoly(v, q)).length; return e.k === 'stroke' ? n > pts.length * 0.5 : e.k === 'furn' ? inPoly(e.at, q) : n > 0; }).map((e) => e.id);
+    const kap = this.app.kapsam('sec'); return this.app.visible().filter((e) => { if (!kap(e) || e.k === 'img') return false; const b = elBox(e); if (!boxHit(b, bx)) return false; const pts = e.k === 'stroke' ? strokePts(e).map((v) => [v.x, v.y] as XY) : e.k === 'furn' ? [...furnCorners(e), e.at] : e.k === 'dim' ? [e.a, e.b]  : e.k === 'note' ? [e.at] : e.k === 'hat' ? hatPlan(e) : (e as Wall | Area | Line).p; const n = pts.filter((v) => inPoly(v, q)).length; return e.k === 'stroke' ? n > pts.length * 0.5 : e.k === 'furn' ? inPoly(e.at, q) : n > 0; }).map((e) => e.id);
   }
   /** Nesne silgisinin altındaki en üst nesne. Alan yalnızca kenarından tutulur; altlık görseli silinmez. */
   private pickSil(p: XY, tol: number, atla?: Map<string, unknown>, kap = this.app.kapsam('sil')): El | null { const v = this.app.visible(); for (let i = v.length - 1; i >= 0; i--) { const e = v[i]; if (e.k === 'img' || atla?.has(e.id) || !kap(e)) continue; if (e.k === 'area' ? boxHit(boxGrow(elBox(e), tol), [...p, ...p]) && pathHit(e, p, tol) : hitEl(e, p, tol)) return e; } return null; }
@@ -524,7 +527,7 @@ export class Editor {
   }
   private silIsareti(d: Draw, e: El) {
     const { c } = d, z = this.cam.z, yol = (p: XY[], kapa: boolean) => { c.beginPath(); p.forEach((q, i) => (i ? c.lineTo(...q) : c.moveTo(...q))); if (kapa) c.closePath(); }; c.save(); c.strokeStyle = UYARI; c.lineJoin = c.lineCap = 'round';
-    if (e.k === 'stroke' || e.k === 'line' || e.k === 'wall' || e.k === 'dim') { yol(e.k === 'stroke' ? strokePts(e).map((q) => [q.x, q.y] as XY) : e.k === 'dim' ? dimPts(e) : e.p, 'closed' in e && !!e.closed); c.globalAlpha = 0.4; if (e.k === 'wall') c.lineCap = 'butt'; c.lineWidth = (e.k === 'wall' ? e.t : e.k === 'dim' ? 0 : e.w) + 5 / z; c.stroke(); }
+    if (e.k === 'stroke' || e.k === 'line' || e.k === 'wall' || e.k === 'dim' || e.k === 'hat') { yol(e.k === 'hat' ? hatPlan(e) : e.k === 'stroke' ? strokePts(e).map((q) => [q.x, q.y] as XY) : e.k === 'dim' ? dimPts(e) : e.p, 'closed' in e && !!e.closed); c.globalAlpha = 0.4; if (e.k === 'wall') c.lineCap = 'butt'; c.lineWidth = (e.k === 'wall' ? e.t : e.k === 'dim' ? 0 : e.w) + 5 / z; c.stroke(); }
     else { const b = elBox(e); yol(e.k === 'furn' ? furnCorners(e) : e.k === 'area' ? e.p : rectPts([b[0], b[1]], [b[2], b[3]]), true); c.fillStyle = 'rgba(215,38,43,.13)'; c.fill(); c.lineWidth = 1.6 / z; c.stroke(); } c.restore();
   }
   /** Parça silgisi kalem çizgisini böler; çizgi, alan, ölçü ve notu bütün siler, tefriş ve duvara dokunmaz. Nesne silgisi dokunduğu her şeyi bütün siler. */
@@ -548,6 +551,7 @@ export function silgiBol(cur: El[], a: XY, b: XY, r: number): El[] | null {
   const box = boxOf([a, b]), v: Box = [box[0] - r, box[1] - r, box[2] + r, box[3] + r], next: El[] = []; let ch = false;
   for (const e of cur) {
     if (!boxHit(elBox(e), v)) { next.push(e); continue; }
+    if (e.k === 'hat') { const l = hatBol(e, Math.max(0.5, r / 2), (q) => closestOnSeg([q[0], q[1]], a, b).d < r + e.w / 4); if (l) { ch = true; next.push(...l); } else next.push(e); continue; }
     if (e.k !== 'stroke') { const hit = e.k === 'note' ? closestOnSeg(e.at, a, b).d < r + 12 : e.k === 'dim' ? closestOnSeg([(e.a[0] + e.b[0]) / 2, (e.a[1] + e.b[1]) / 2], a, b).d < r + 6 || pathHit(e, b, r) : pathHit(e, b, r) || (e as Line).p.some((p, i, A) => i > 0 && segHit(A[i - 1], p, a, b)); if (hit) ch = true; else next.push(e); continue; }
     const pts = sik(strokePts(e), Math.max(0.5, r / 2)), parts: PP[][] = []; let p: PP[] = [], hit = false; for (const q of pts) { if (closestOnSeg([q.x, q.y], a, b).d < r + e.w / 4) { hit = true; if (p.length > 1) parts.push(p); p = []; } else p.push(q); } if (p.length > 1) parts.push(p); if (!hit) { next.push(e); continue; }
     ch = true; for (const q of parts) next.push({ ...e, id: newId(), p: packStroke(thinStroke(q, 0.5 / (e.u ?? 10)), e.u) });
@@ -557,7 +561,7 @@ export function silgiBol(cur: El[], a: XY, b: XY, r: number): El[] | null {
 /** Büyütme oranı: yüzde birlere, %100 ve %50’nin katlarına yakınken onlara oturur */
 const oranla = (k: number, adim: number) => { const y = Math.round(k * 2) / 2; return Math.min(50, Math.max(0.02, y && Math.abs(k - y) < 0.018 * Math.max(1, y) ? y : Math.round(k / adim) * adim)); };
 const altUst = (f: string) => (/^(sandalye|bar-taburesi|puf)$/.test(f) ? 1 : /^(masa|ada|tezgah|calisma|ofis-masa|toplanti|makyaj)/.test(f) ? 2 : /^(evye|ocak|bulasik)$/.test(f) ? 1 : 0);
-const pathHit = (e: El, p: XY, tol: number) => (e.k === 'area' ? pathDist(p, e.p, true) < tol : e.k === 'line' ? pathDist(p, e.p, !!e.closed) < tol + e.w / 2 : e.k === 'dim' ? closestOnSeg(p, ...dimPts(e)).d < tol : false);
+const pathHit = (e: El, p: XY, tol: number) => (e.k === 'area' ? pathDist(p, e.p, true) < tol : e.k === 'line' ? pathDist(p, e.p, !!e.closed) < tol + e.w / 2 : e.k === 'hat' ? pathDist(p, hatPlan(e)) < tol + e.w / 2 : e.k === 'dim' ? closestOnSeg(p, ...dimPts(e)).d < tol : false);
 const rectPts = (a: XY, b: XY): XY[] => [[a[0], a[1]], [b[0], a[1]], [b[0], b[1]], [a[0], b[1]]];
 const dedupe = (p: XY[]) => p.filter((q, i) => !i || dist(q, p[i - 1]) > 0.2);
 /** Seyreltilmiş çizgide silgi arası atlamasın diye ara nokta koyar */

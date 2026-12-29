@@ -1,6 +1,7 @@
 /** Büyütme, döndürme, aynalama ve çizginin noktalarından düzenlenmesi. Tuvalden bağımsız, saf geometri. */
 import { dist, normDeg, packStroke, r1, rot, thinStroke, unpackStroke, type PP } from './geom';
 import { item } from './tefris';
+import { hatNok, hatYaz } from './hat';
 import type { Box, El, Stroke, XY } from './types';
 
 /** c çevresinde k kat büyütür, a derece döndürür; ayna: önce düşey eksene göre aynalar */
@@ -17,6 +18,8 @@ export function donustur(e: El, d: Donusum): El {
       const eu = e.u ?? 10; let u = eu; while (k < 1 && u < 1000 && (u * k < eu * 0.3 || u * w(e.w) < 12)) u *= 10; const p = unpackStroke(e.p, eu).map((q) => { const [x, y] = f([q.x, q.y]); return { ...q, x, y }; }), { u: _u, ...o } = e; return { ...o, w: w(e.w), ...(e.d ? { d: +(e.d * k).toPrecision(3) } : {}), ...(u === 10 ? {} : { u }), p: packStroke(p, u) } as Stroke; }
     case 'line': return { ...e, p: e.p.map(m), w: w(e.w) };
     case 'wall': case 'area': return { ...e, p: e.p.map(m) };
+    // Havadaki eğri planda döner ve büyür, kotu değişmez
+    case 'hat': { const { goz: _g, bas: _b, son: _s, ...o } = e; return { ...o, w: w(e.w), p: hatYaz(hatNok(e).map(([x, y, z]) => { const q = f([x, y]); return [q[0], q[1], z]; })) }; }
     case 'dim': return { ...e, a: m(e.a), b: m(e.b), off: Math.round(e.off * k * (d.ayna ? -1 : 1)) };
     case 'note': return { ...e, at: m(e.at), s: k === 1 ? e.s : kis(r1(e.s * k), 2, 900) };
     case 'img': return { ...e, at: m(e.at), r: r1(normDeg(e.r + a)), w: r1(e.w * k), h: r1(e.h * k) };

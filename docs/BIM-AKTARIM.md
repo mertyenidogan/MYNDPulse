@@ -133,7 +133,9 @@ Ne olur:
     "items": [
       { "id": "…", "kind": "stroke", "tool": "kalem", "color": "#D7262B", "width": 2.4, "points": [[905, 88], [1010, 88]], "world": [[295, 435, 88], [190, 435, 88]] },
       { "id": "…", "kind": "mass", "name": "Raf", "height": 25, "points": [ … ], "world": [ … ] }
-    ] }
+    ] },
+  { "surface": "space", "items": [{ "id": "…", "kind": "curve3d", "color": "#D7262B", "width": 3, "length": 314,
+    "world": [[70, 435, 95], [200, 380, 88], [340, 345, 0]], "from": { "name": "Duvar", "guid": "<kimlik>", "face": "a" }, "to": { "name": "Zemin" } }] }
 ]
 ```
 
@@ -142,13 +144,14 @@ Ne olur:
 | `guid` | Yüzün ait olduğu BIM nesnesi; çizim BIM’de tanımlı bir kesitin üstündeyse kesitin kimliği. Eskizde eklenen nesnenin yüzüyse yerine `element` gelir; serbest düzlemde, görünüşte ve eskizde açılan kesitte ikisi de yoktur. |
 | `level` | Yalnız **Bütün yapı** paftasında: nesnenin katı. Aynı nesne kimliği birden çok katta geçebildiği için gerekir. |
 | `face` | Duvarda `a`: a’dan b’ye bakarken sağdaki yüz, `b`: soldaki yüz, `u0`/`u1` uçlar, `ust` üstü. Ardından gelen `o:<kimlik>` boşluğun kendi yüzüdür. |
+| `space` | Yüzeye bağlı olmayan, havada duran çizgiler (korkuluk, saçak, gergi). Yalnız `world` taşır; `from` ve `to` uçlarının değdiği nesnedir, boşta kalan uç yazılmaz. |
 | `lost` | `true` ise yüz artık yoktur (nesne silinmiş ya da bölünmüş); çizim uzayda çizildiği yerdedir, `guid` eski kimliktir. |
 | `origin`, `u`, `v` | Yüzün düzlemi. Nokta = `origin` + `points[0]`·`u` + `points[1]`·`v`. |
 | `offset` | Çizimin yüzden kaç cm önde (+) ya da arkada (−) durduğu; `origin` bunu içerir. |
 | `world` | Aynı noktaların `x, y, z` karşılığı; `z` bu katın bitmiş döşemesinden ölçülür. Duvar bu arada çevrildiyse ya da bölündüyse doğru yer budur. |
 | `view` | Yalnız kayıtlı bakışın üstüne çizilen aydıngerde (`face`: `bakış`): `eye` göz, `target` bakılan nokta, `up` yukarı yön, `fov` düşey görüş açısı (derece), `aspect` en / boy. Çizim bir yüzeye ait değildir; `world` kâğıdın üstündeki yerdir, işaretin yapıdaki yeri `eye`’dan o noktaya giden ışının üstündedir. |
 | `behind` | Aydıngerdeki her çizginin (`items[].id`) ardında kalan yüzler, en çok örtülenden başlayarak: `guid` ya da `element`, `face`, değdiği yerin `min` ve `max` köşesi. |
-| `kind` | `stroke`, `line`, `area`, `mass` (`height`: yüzeyden çıkma, eksi niş), `dimension`, `note`. |
+| `kind` | `stroke`, `line`, `area`, `mass` (`height`: yüzeyden çıkma, eksi niş), `dimension`, `note`; `space` içinde `curve3d`. |
 
 BIM tarafında uygulamadan önce `basedOn.revision` modelin güncel revizyonuyla karşılaştırılmalı ve `proposal.status` değeri `onay` olmayan dosya için kullanıcıya sorulmalı. Eskiz, BIM duvarlarını değiştirmez; yalnızca yeni duvar önerir.
 

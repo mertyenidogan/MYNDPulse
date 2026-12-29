@@ -1,5 +1,6 @@
 /** Altlıktan çizime yardımcı bilgi: yapışma noktaları, duvar yüzleri, sınırlar. */
 import type { BaseModel, Box, El, XY } from './types';
+import { hatPlan } from './hat';
 import { boxOf, boxUnion, dist, NOBOX, offsetPath, rot } from './geom';
 
 export interface Seg { a: XY; b: XY; /** duvarın dışına bakan birim normal */ n?: XY }
@@ -57,7 +58,7 @@ export function snapPoints(m: BaseModel | null, els: El[]): SnapIndex {
     for (const l of m.lines) for (let i = 0; i + 1 < l.p.length; i += 2) s.add([l.p[i], l.p[i + 1]]);
   }
   for (const e of els) {
-    if (e.k === 'line' || e.k === 'area') e.p.forEach((p) => s.add(p));
+    if (e.k === 'line' || e.k === 'area') e.p.forEach((p) => s.add(p)); else if (e.k === 'hat') { const l = hatPlan(e); if (l.length > 1) { s.add(l[0]); s.add(l.at(-1)!); } }
     else if (e.k === 'dim') { s.add(e.a); s.add(e.b); }
     else if (e.k === 'furn') for (const [x, y] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { const q = rot([(x * e.w) / 2, (y * e.d) / 2], e.r); s.add([e.at[0] + q[0], e.at[1] + q[1]]); }
   }

@@ -4,10 +4,11 @@
  */
 import { merdivenOzet, merdivenPlan } from './merdiven';
 import { primPath } from './dxf';
-import type { BaseModel, BAxis, BColumn, BFurn, BOpening, BPoly, BRoom, BSection, BSolid, BStair, BText, BWall, El, Furn, Merdiven, Note, Wall, Area, XY } from './types';
+import type { BaseModel, BAxis, BColumn, BFurn, BOpening, BPoly, BRoom, BSection, BSolid, BStair, BText, BWall, El, Furn, HatUcu, Merdiven, Note, Wall, Area, XY } from './types';
 import { emptyBase } from './types';
 import { area, dist, normDeg, r1, rot, simplify, unpackStroke } from './geom';
-import { uzaya, type YuzeyOzet } from './hacim';
+import { nesnesi, uzaya, type YuzeyOzet } from './hacim';
+import { hatBoy, hatMi, hatNok } from './hat';
 import { gozu } from './aydinger';
 import { asilKimlik, butunYapi } from './govde';
 import { insanMi } from './siluet';
@@ -183,6 +184,8 @@ export function bimDelta(base: BaseModel | null, els: El[], meta: DeltaMeta, yuz
     notes: els.filter((e): e is Note => e.k === 'note').map((n) => ({ id: n.id, at: p(n.at), text: n.t })),
     // Eskizin kendisi: BIM bunları yüzün üstünde gösterir, revizyonu isteyen çizgiyi nesnesine bağlar
     sketches: [...(els.some((e) => e.k === 'stroke' || e.k === 'line' || e.k === 'dim') ? [{ surface: 'plan', items: cizimler(els.filter((e) => e.k !== 'area' && e.k !== 'note'), null) }] : []),
+      // Havada çizgi: noktalar doğrudan uzayda; from ve to uçlarının değdiği yüz
+      ...(els.some(hatMi) ? [{ surface: 'space', items: els.filter(hatMi).map((e) => { const uc = (u?: HatUcu) => (u ? { name: u.ad, ...(u.ref.startsWith('b:') ? asilKimlik(nesnesi(u.ref).slice(2)) : u.ref.startsWith('e:') ? { element: nesnesi(u.ref).slice(2) } : {}), ...(u.ref.includes('|') ? { face: u.ref.split('|').slice(1).join('|') } : {}) } : null), a = uc(e.bas), b = uc(e.son); return { id: e.id, kind: 'curve3d', color: e.col, width: r1(e.w), length: r1(hatBoy(hatNok(e))), world: hatNok(e), ...(a ? { from: a } : {}), ...(b ? { to: b } : {}) }; }) }] : []),
       ...yuz.map((y) => ({ surface: y.id, name: y.ad, ...(y.guid ? asilKimlik(y.guid) : {}), ...(y.nesne ? { element: y.nesne } : {}), face: y.yuz, ...(y.kopuk ? { lost: true } : {}), offset: y.kay, ...(y.mekan ? { room: y.mekan } : {}), ...(y.kam ? { view: { eye: gozu(y.kam).map(r1), target: y.d.o.map(r1), up: y.d.v.map((v) => Math.round(v * 1e6) / 1e6), fov: r1(y.kam.fov), ...(y.kam.en ? { aspect: y.kam.en } : {}) }, behind: Object.fromEntries(y.els.flatMap((e) => { const l = y.degen?.get(e.id); return l?.length ? [[e.id, l.map((q) => ({ name: q.ad, ...(q.kim.startsWith('b:') ? asilKimlik(q.kim.slice(2)) : q.kim.startsWith('e:') ? { element: q.kim.slice(2) } : {}), ...(q.yuz ? { face: q.yuz } : {}), min: q.a, max: q.b }))]] : []; })) } : {}), origin: y.d.o.map(r1), u: y.d.u.map((v) => Math.round(v * 1e6) / 1e6), v: y.d.v.map((v) => Math.round(v * 1e6) / 1e6), items: cizimler(y.els, (q) => uzaya(y.d, q)) }))],
   };
 }

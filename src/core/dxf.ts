@@ -1,6 +1,7 @@
 /** DXF okuma (ASCII) ve yazma (R12). ZWCAD/AutoCAD planları altlık olarak alınır. */
 import { merdivenBilgi, merdivenPlan } from './merdiven';
-import type { BaseModel, BPoly, El, XY } from './types';
+import type { BaseModel, BPoly, El, XY, XYZ } from './types';
+import { hatNok } from './hat';
 import { emptyBase } from './types';
 import { normDeg, offsetPath, r1, rot, simplify, unpackStroke } from './geom';
 import { item, sembol, type Prim } from './tefris';
@@ -177,7 +178,7 @@ const N = (e: Ent, c: number, d: number) => { for (const g of e.g) if (g[0] === 
 /* ------------------------------- yazma ------------------------------- */
 const LAY: Record<string, [string, number]> = {
   furn: ['MYND_ESKIZ_TEFRIS', 8], wall: ['MYND_ESKIZ_DUVAR', 7], line: ['MYND_ESKIZ_CIZGI', 5], stroke: ['MYND_ESKIZ_KALEM', 1],
-  area: ['MYND_ESKIZ_ALAN', 3], dim: ['MYND_ESKIZ_OLCU', 6], note: ['MYND_ESKIZ_NOT', 1],
+  area: ['MYND_ESKIZ_ALAN', 3], dim: ['MYND_ESKIZ_OLCU', 6], note: ['MYND_ESKIZ_NOT', 1], hat: ['MYND_ESKIZ_HAVA', 4],
 };
 const esc = (s: string) => s.replace(/[\r\n]+/g, ' / ').replace(/[^\x20-\x7e]/g, (c) => '\\U+' + c.charCodeAt(0).toString(16).toUpperCase().padStart(4, '0'));
 
@@ -204,6 +205,7 @@ export function writeDxf(els: El[]): string {
     for (const q of p) { g(0, 'VERTEX'); g(8, l); g(10, q[0]); g(20, q[1]); g(30, 0); }
     g(0, 'SEQEND'); g(8, l);
   };
+  const poly3 = (l: string, p: XYZ[]) => { if (p.length < 2) return; g(0, 'POLYLINE'); g(8, l); g(66, 1); g(10, 0); g(20, 0); g(30, 0); g(70, 8); for (const q of p) { g(0, 'VERTEX'); g(8, l); g(10, q[0]); g(20, q[1]); g(30, q[2]); g(70, 32); } g(0, 'SEQEND'); g(8, l); };
   const text = (l: string, at: XY, h: number, t: string, r = 0) => { g(0, 'TEXT'); g(8, l); g(10, at[0]); g(20, at[1]); g(30, 0); g(40, h); if (r) g(50, r); g(1, esc(t)); };
   for (const e of els) {
     const l = LAY[e.k]?.[0]; if (!l) continue;
@@ -216,6 +218,7 @@ export function writeDxf(els: El[]): string {
     } else if (e.k === 'line') poly(l, e.p, !!e.closed);
     else if (e.k === 'area') { poly(l, e.p, true); if (e.name) text(l, e.p[0], 15, e.name); }
     else if (e.k === 'stroke') poly(l, simplify(unpackStroke(e.p, e.u).map((q) => [q.x, q.y]), 0.4), false);
+    else if (e.k === 'hat') poly3(l, hatNok(e));
     else if (e.k === 'note') text(l, e.at, e.s || 15, e.t);
     else if (e.k === 'dim') {
       const L = Math.hypot(e.b[0] - e.a[0], e.b[1] - e.a[1]) || 1, n: XY = [-(e.b[1] - e.a[1]) / L, (e.b[0] - e.a[0]) / L];

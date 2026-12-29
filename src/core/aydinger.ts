@@ -4,6 +4,7 @@
  */
 import type { BakisRec, El, Kam, XY, XYZ } from './types';
 import { boxOf, unpackStroke } from './geom';
+import { hatPlan } from './hat';
 import { isabet, isinKes, nesnesi, uzaya, V, ZEMIN, type Duzlem, type Model } from './hacim';
 
 /** Kesik gösterilen duvarın boyu, cm */
@@ -20,7 +21,7 @@ export const gozu = (k: Kam): XYZ => V.art(k.t, yonler(k).e, k.r);
 
 /** Nesnenin üstünde eşit aralıklı noktalar */
 export function ornekle(e: El, n = 24): XY[] {
-  const l: XY[] = e.k === 'stroke' ? unpackStroke(e.p, e.u).map((q): XY => [q.x, q.y]) : e.k === 'line' || e.k === 'area' || e.k === 'wall' ? ((e.k === 'area' || e.closed) && e.p.length ? [...e.p, e.p[0]] : e.p) : e.k === 'dim' ? [e.a, e.b] : [e.at]; if (l.length < 2) return l;
+  const l: XY[] = e.k === 'stroke' ? unpackStroke(e.p, e.u).map((q): XY => [q.x, q.y]) : e.k === 'line' || e.k === 'area' || e.k === 'wall' ? ((e.k === 'area' || e.closed) && e.p.length ? [...e.p, e.p[0]] : e.p) : e.k === 'dim' ? [e.a, e.b] : e.k === 'hat' ? hatPlan(e) : [e.at]; if (l.length < 2) return l;
   const s = [0]; for (let i = 1; i < l.length; i++) s.push(s[i - 1] + Math.hypot(l[i][0] - l[i - 1][0], l[i][1] - l[i - 1][1])); const L = s.at(-1)!; if (!L) return [l[0]]; const out: XY[] = []; let i = 1; for (let k = 0; k < n; k++) { const h = (L * k) / (n - 1); while (i < l.length - 1 && s[i] < h) i++; const d = s[i] - s[i - 1] || 1, t = Math.min(1, Math.max(0, (h - s[i - 1]) / d)); out.push([l[i - 1][0] + (l[i][0] - l[i - 1][0]) * t, l[i - 1][1] + (l[i][1] - l[i - 1][1]) * t]); } return out;
 }
 /** Çizginin ardında ne var: gözden çıkan ışınların yapıya ilk değdiği yüz ve değdiği yerin kutusu */

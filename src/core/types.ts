@@ -97,7 +97,11 @@ export interface LayerRec extends Rec {
   /** alt katmansa ana katmanı; boş yazı: gruptan çıkarıldı. Yoksa kimliğin ~ öncesi: eski sürüm bu alanı silse de yerleşim grubunda kalır. */ g?: string;
   /** ana katmanda: aynı anda bir alt katman açık */ tek?: 0 | 1; /** açık ya da çizilen alt katman; ana katmanın kendisi ilk alt katmandır */ ac?: string; /** ilk alt katmanın adı */ ilk?: string; /** ilk alt katman gizli */ v0?: 0 | 1; /** ilk alt katmanın ötekiler arasındaki sırası; yoksa başta */ o0?: number;
 }
-export type El = Stroke | Line | Wall | Area | Dim | Note | Furn | Img;
+/** Eğrinin değdiği yüz: 3B modeldeki anahtarı ve adı */
+export interface HatUcu { ref: string; ad: string }
+/** Havada çizgi: uzayda duran eğri. Plandaki görünüşü üstten izidir; hiçbir yüzeye bağlı değildir. */
+export interface Hat extends ElBase { k: 'hat'; col: string; /** kalınlık, cm */ w: number; /** x,y,z, x,y,z… cm */ p: number[]; /** son çizildiği bakıştaki göz: ikinci açıdan düzeltirken gerekir */ goz?: XYZ; /** başladığı ve bittiği yüzey */ bas?: HatUcu; son?: HatUcu }
+export type El = Stroke | Line | Wall | Area | Dim | Note | Furn | Img | Hat;
 /**
  * Üstüne çizilen yüzey. `ref` 3B modeldeki yüzün anahtarıdır (nesne kimliği | yüz); yüz yerinden oynarsa çizim onunla gider.
  * o,u,v yüzeyin ilk çizildiği andaki düzlemidir: yüz artık yoksa çizim orada kalır, kaybolmaz.

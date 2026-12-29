@@ -3,6 +3,7 @@ import { merdivenBilgi, merdivenPlan } from '../core/merdiven';
 import type { BaseModel, Box, BSection, Dim, El, Furn, Img, Stroke, Wall, XY } from '../core/types';
 import { area, boxGrow, boxHit, boxOf, boxUnion, centroid, dist, inPoly, m2, NOBOX, normDeg, offsetPath, rad, rot, unpackStroke, type PP } from '../core/geom';
 import { item, sembol, type Prim } from '../core/tefris';
+import { hatKot, hatNok, hatPlan } from '../core/hat';
 import { boxOk } from '../core/geom';
 import { cizgiBas, cizgiYolu, tasma, uc, type CizgiYolu } from './murekkep';
 
@@ -61,6 +62,7 @@ function cached(e: El): Cache {
   switch (e.k) {
     case 'stroke': { const pts = unpackStroke(e.p, e.u); c = { pts, box: pts.length ? boxGrow(boxOf(pts.map((q) => [q.x, q.y] as XY)), tasma(pts, e.w, e.m)) : NOBOX }; break; }
     case 'line': c = { path: polyPath(e.p, !!e.closed), box: boxGrow(boxOf(e.p), e.w) }; break;
+    case 'hat': { const p = hatPlan(e); c = { path: polyPath(p, false), box: p.length ? boxGrow(boxOf(p), e.w) : NOBOX }; break; }
     case 'wall': c = { path: e.p.length > 1 ? wallPoly(e).path : new Path2D(), box: boxGrow(boxOf(e.p), e.t) }; break;
     case 'area': c = { path: polyPath(e.p, true), box: boxOf(e.p) }; break;
     case 'dim': c = { box: boxGrow(boxOf([e.a, e.b, ...dimPts(e)]), 20) }; break;
@@ -96,6 +98,8 @@ export function drawEl(d: Draw, e: El, view?: Box): void {
       break;
     }
     case 'line': c.strokeStyle = murekkep(e.col, t); c.lineWidth = Math.max(e.w, 0.8 / z); c.lineCap = c.lineJoin = 'round'; if (e.dash) c.setLineDash([e.w * 4 + 8, e.w * 3 + 6]); c.stroke(k.path!); c.setLineDash([]); break;
+    // Havadaki eğrinin üstten izi: baş üstündeyse planda alışıldığı gibi kesik çizgi
+    case 'hat': { c.strokeStyle = murekkep(e.col, t); c.lineWidth = Math.max(e.w, 1 / z); c.lineCap = c.lineJoin = 'round'; const [a] = hatKot(hatNok(e)); if (a > 120) c.setLineDash([Math.max(8, 6 / z), Math.max(7, 5 / z)]); c.stroke(k.path!); c.setLineDash([]); break; }
     case 'wall': c.fillStyle = t.wall; c.fill(k.path!); break;
     case 'area': {
       const col = murekkep(e.col, t); c.save(); c.globalAlpha *= 0.16; c.fillStyle = col; c.fill(k.path!); c.restore();

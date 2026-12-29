@@ -202,8 +202,8 @@ export class App {
     this.secimTaze();
     // Yalnız çizgi değiştiyse tuvalin o parçası yenilenir; tefriş ve not mekân adlarının yerini de oynatır
     this.geoN++; const a = new Set(eskiEls), b = new Set(this.els), fark = [...eskiEls.filter((e) => !b.has(e)), ...this.els.filter((e) => !a.has(e))];
-    const A = new Set(eskiHepsi), B = new Set(this.hepsi), duz = (e: El) => e.k === 'stroke' || e.k === 'line' || e.k === 'dim' || e.k === 'note' || e.k === 'img', model = eskiKat !== kat || eskiHepsi.some((e) => !B.has(e) && !duz(e)) || this.hepsi.some((e) => !A.has(e) && !duz(e)); /* yüzeydeki kütlenin yüzey kaydı sonradan da inebilir */ const ky = this.hepsi.flatMap((e) => (e.k === 'area' && e.h && e.yz ? [e.yz + this.yuzeyler.has(e.yz)] : [])).join(); if (model || ky !== this.kutY) this.modN++; this.kutY = ky;
-    const parca = !(model && this.kagit) && fark.length < 400 && eskiKat === kat && fark.every((e) => e.k === 'stroke' || e.k === 'line'); this.changed('icerik', parca ? elsBox(fark) : undefined);
+    const A = new Set(eskiHepsi), B = new Set(this.hepsi), duz = (e: El) => e.k === 'stroke' || e.k === 'line' || e.k === 'dim' || e.k === 'note' || e.k === 'img' || e.k === 'hat', model = eskiKat !== kat || eskiHepsi.some((e) => !B.has(e) && !duz(e)) || this.hepsi.some((e) => !A.has(e) && !duz(e)); /* yüzeydeki kütlenin yüzey kaydı sonradan da inebilir */ const ky = this.hepsi.flatMap((e) => (e.k === 'area' && e.h && e.yz ? [e.yz + this.yuzeyler.has(e.yz)] : [])).join(); if (model || ky !== this.kutY) this.modN++; this.kutY = ky;
+    const parca = !(model && this.kagit) && fark.length < 400 && eskiKat === kat && fark.every((e) => e.k === 'stroke' || e.k === 'line' || e.k === 'hat'); this.changed('icerik', parca ? elsBox(fark) : undefined);
   }
   /** Silinen ya da katmanı gizlenen nesne seçili kalmaz */
   private secimTaze() { if (!this.sel.size) return; const v = new Map(this.layers.map((l) => [l.id, l.vis])), ids = new Set(this.els.filter((e) => v.get(e.L) !== 0).map((e) => e.id)); this.sel = new Set([...this.sel].filter((i) => ids.has(i))); }
