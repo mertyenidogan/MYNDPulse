@@ -86,7 +86,11 @@ export interface Merdiven {
 export interface Furn extends ElBase { k: 'furn'; f: string; at: XY; r: number; w: number; d: number; mx?: 1; lab?: string; mer?: Merdiven }
 export interface Img extends ElBase { k: 'img'; hash: string; at: XY; w: number; h: number; r: number; op: number }
 /** Katman ayarı da eşitlenir */
-export interface LayerRec extends Rec { k: 'layer'; name: string; o: number; vis: 0 | 1; lock: 0 | 1; op: number }
+export interface LayerRec extends Rec {
+  k: 'layer'; name: string; o: number; vis: 0 | 1; lock: 0 | 1; op: number;
+  /** alt katmansa ana katmanı */ g?: string;
+  /** ana katmanda: aynı anda bir alt katman açık */ tek?: 0 | 1; /** açık ya da çizilen alt katman; ana katmanın kendisi ilk alt katmandır */ ac?: string; /** ilk alt katmanın adı */ ilk?: string; /** ilk alt katman gizli */ v0?: 0 | 1;
+}
 export type El = Stroke | Line | Wall | Area | Dim | Note | Furn | Img;
 /**
  * Üstüne çizilen yüzey. `ref` 3B modeldeki yüzün anahtarıdır (nesne kimliği | yüz); yüz yerinden oynarsa çizim onunla gider.
@@ -130,20 +134,22 @@ export const LAYERS = [
   { id: 'notlar', name: 'Notlar', o: 40 },
 ] as const;
 
-export const PALETTE = [
-  { ad: 'Siyah', hex: '#1E1E1E' },
-  { ad: 'Revizyon kırmızısı', hex: '#D7262B' },
-  { ad: 'Mavi', hex: '#1F5FBF' },
-  { ad: 'Yeşil', hex: '#2E8B57' },
-  { ad: 'Turuncu', hex: '#E07B1A' },
-  { ad: 'Mor', hex: '#7B3FA0' },
-  { ad: 'Gri', hex: '#8A8A86' },
-  { ad: 'Sarı', hex: '#F2C230' },
-] as const;
-/** Eskiz renk takımları */
-export const TAKIMLAR: { id: string; ad: string; r: readonly { ad: string; hex: string }[] }[] = [
-  { id: 'eskiz', ad: 'Eskiz', r: PALETTE },
-  { id: 'gri', ad: 'Gri', r: [{ ad: 'Sıcak gri 1', hex: '#D9D6D0' }, { ad: 'Sıcak gri 3', hex: '#BDB8B0' }, { ad: 'Sıcak gri 5', hex: '#98928A' }, { ad: 'Sıcak gri 7', hex: '#6B665F' }, { ad: 'Soğuk gri 1', hex: '#D3D9DE' }, { ad: 'Soğuk gri 3', hex: '#AEB8C1' }, { ad: 'Soğuk gri 5', hex: '#808D99' }, { ad: 'Soğuk gri 7', hex: '#4F5B66' }] },
-  { id: 'toprak', ad: 'Toprak', r: [{ ad: 'Sanguin', hex: '#A5432D' }, { ad: 'Sepya', hex: '#6B4A32' }, { ad: 'Umbra', hex: '#4A3728' }, { ad: 'Bordo', hex: '#7A2631' }, { ad: 'Terrakotta', hex: '#CC6B49' }, { ad: 'Aşı boyası', hex: '#C8892F' }, { ad: 'Kil', hex: '#A88A72' }, { ad: 'Kum', hex: '#D9BE94' }] },
-  { id: 'peyzaj', ad: 'Peyzaj', r: [{ ad: 'Çim', hex: '#7FA650' }, { ad: 'Zeytin', hex: '#6E7B3A' }, { ad: 'Çam', hex: '#2F5D46' }, { ad: 'Adaçayı', hex: '#A3B59A' }, { ad: 'Gök', hex: '#A9CFE3' }, { ad: 'Su', hex: '#7FB4CC' }, { ad: 'Deniz', hex: '#2F7A94' }, { ad: 'Gölge', hex: '#6F6A9A' }] },
+/** Eskiz renkleri: her sütun bir renk ailesi, koyudan açığa dört ton. Hepsi aynı anda görünür. */
+const aile = (...r: [string, string][]) => r.map(([ad, hex]) => ({ ad, hex }));
+export const RENKLER: readonly (readonly { ad: string; hex: string }[])[] = [
+  aile(['Siyah', '#1E1E1E'], ['Grafit', '#4B4B49'], ['Gri', '#8A8A86'], ['Açık gri', '#C6C6C2']),
+  aile(['Sıcak gri 7', '#6B665F'], ['Sıcak gri 5', '#98928A'], ['Sıcak gri 3', '#BDB8B0'], ['Sıcak gri 1', '#D9D6D0']),
+  aile(['Soğuk gri 7', '#4F5B66'], ['Soğuk gri 5', '#808D99'], ['Soğuk gri 3', '#AEB8C1'], ['Soğuk gri 1', '#D3D9DE']),
+  aile(['Umbra', '#4A3728'], ['Sepya', '#6B4A32'], ['Kil', '#A88A72'], ['Kum', '#D9BE94']),
+  aile(['Bordo', '#7A2631'], ['Sanguin', '#A5432D'], ['Terrakotta', '#CC6B49'], ['Somon', '#EDB79E']),
+  aile(['Koyu kırmızı', '#A31621'], ['Revizyon kırmızısı', '#D7262B'], ['Mercan', '#F0736A'], ['Pudra', '#F6C0BA']),
+  aile(['Kiremit', '#B4530A'], ['Turuncu', '#E07B1A'], ['Kayısı', '#F3A85F'], ['Şeftali', '#FAD5AE']),
+  aile(['Aşı boyası', '#C8892F'], ['Sarı', '#F2C230'], ['Limon', '#F7DC6F'], ['Krem', '#F5E6B3']),
+  aile(['Zeytin', '#6E7B3A'], ['Çim', '#7FA650'], ['Filiz', '#AECB7E'], ['Nane', '#D6E6BF']),
+  aile(['Çam', '#2F5D46'], ['Yeşil', '#2E8B57'], ['Adaçayı', '#A3B59A'], ['Buğu', '#CFE3D3']),
+  aile(['Deniz', '#2F7A94'], ['Turkuaz', '#3BA6B5'], ['Su', '#7FB4CC'], ['Gök', '#A9CFE3']),
+  aile(['Lacivert', '#1B3766'], ['Mavi', '#1F5FBF'], ['Bulut mavisi', '#6C9BE3'], ['Buz mavisi', '#BFD4F4']),
+  aile(['Patlıcan', '#4A2A63'], ['Mor', '#7B3FA0'], ['Gölge', '#6F6A9A'], ['Leylak', '#CDBBE0']),
+  aile(['Vişne', '#8E1F54'], ['Fuşya', '#C7397F'], ['Pembe', '#E88DB5'], ['Gül', '#F7D0DF']),
 ];
+export const renkAdi = (hex: string) => RENKLER.flat().find((c) => c.hex.toUpperCase() === hex.toUpperCase())?.ad;

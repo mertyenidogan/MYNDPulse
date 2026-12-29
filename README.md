@@ -2,25 +2,27 @@
 
 Tablet, telefon ve bilgisayarda aynı koddan çalışan mimari eskiz programı. BIM ya da DXF kat planını altlık alır; üzerine kalemle çizilir, tefriş eklenip çıkarılır, öneriler ve revizyonlar ayrı tutulur, Claude ve ChatGPT’den yerleşim önerisi alınır.
 
-![Tablette plan ve kalem yarım dairesi](docs/ekran-tablet.png)
+![Tablette plan, kalemler ve bütün renkler](docs/ekran-tablet.png)
 
 ## Ekran
 
 Tuval bütün pencereyi kaplar; araçlar kenarda ince şeritlerde durur.
 
-- **Solda başlıklar:** Seç, Çiz, Yapı, Tefriş, Şekil, Silgi, Proje. Dokununca seçenekler yarım daire olarak açılır; kalem ve duvar kalınlığı dairenin kenarındaki kadrandan ayarlanır. Çizmeye başlayınca daire kapanır, şeritler geri çekilir.
-- **Sağda katmanlar:** dokununca gizlenir ya da görünür; basılı tutunca (farede sağ tık) saydamlık, kilit ve “bu katmana çiz” açılır.
+- **Solda başlıklar:** Seç, Çiz, Yapı, Tefriş, Şekil, Silgi, Proje. Dokununca seçenekler buzlu bir dairede açılır; kalem ve duvar kalınlığı dairenin kenarındaki kadrandan ayarlanır, ayarlarken ortada çizginin gerçek boyda örneği görünür. Bütün renkler (14 aile, 4 ton) aynı anda ekrandadır. Daire tuvale dokunana kadar açık kalır; çizmeye başlayınca kapanır, şeritler geri çekilir.
+- **Sağda katmanlar:** çizilenin gittiği katman maviyle dolar ve adı yanında yazar. Dokununca katman gizlenir ya da görünür; adına dokununca ya da basılı tutunca (farede sağ tık) saydamlık, kilit, “bu katmana çiz” ve alt katmanlar açılır.
+- **Yerleşim seçenekleri:** Tefriş katmanının altında Yerleşim 1, 2, 3 açılır; boş ya da eldekinin kopyasıyla eklenir, şeritteki 1 2 3 ile geçilir. Aynı anda biri açıktır, yeni tefriş açık olana yerleşir; kapalı olanlar çıktıya, AI’a ve BIM’e gitmez. Kendi katmanların da birbirinin altına gruplanır.
 - **Altta anahtarlar:** IZGARA (F7), YAKALA (F3), ALTLIK (F4: altlık planına yapışma), DİK (F8) ve çizim adımı (F9). Adım 5 cm’dir: duvar, çizgi ve tefriş 5 cm’nin katlarında ilerler; 1, 10, 25, 50, 100 ya da serbest seçilebilir.
 - **Boy yazma:** duvar ya da çizgi çekerken `345` yazıp Enter’a bas; çizgi o yönde 345 cm olur.
+- **Kopyalama:** Shift’e basıp sürükle ya da Ctrl+C, Ctrl+V (imlecin altına). Ctrl+X keser, Ctrl+D yanına çoğaltır, Ctrl+Shift+V aynı yere yapıştırır; öneriler ve yerleşimler arasında da çalışır.
 - **Tuşlar:** K kalem, P kurşun, B kara kalem, M marker, U suluboya, F fosforlu, Ç çizgi, D duvar, A alan, O ölçü, N not, E silgi (yeniden E: nesne silgisi, dokunduğunu bütün siler), V seç, H kaydır, T tefriş ara, `.` ve `,` seçili tefrişi bir boy büyütür ya da küçültür, 0 sığdır, 3 üç boyut.
 
 ## Neler yapar
 
-- **Kalemler:** kalem, kurşun (HB), kara kalem (6B), kömür, fırça, kesik uçlu marker, suluboya, fosforlu. Kuru kalemler taranmış kâğıt dokusuna basar; bastırdıkça koyulaşır, kalemi yatırınca yan yüzüyle tarar. Her kalem kendi rengini ve kalınlığını hatırlar. Renk takımları: Eskiz, Gri, Toprak, Peyzaj ve kendi renklerin.
+- **Kalemler:** kalem, kurşun (HB), kara kalem (6B), kömür, fırça, kesik uçlu marker, suluboya, fosforlu. Kuru kalemler taranmış kâğıt dokusuna basar; bastırdıkça koyulaşır, kalemi yatırınca yan yüzüyle tarar. Her kalem kendi rengini ve kalınlığını hatırlar. 56 hazır rengin yanına kendi renklerin eklenir.
 - **Çizim:** çizgi, duvar, alan, ölçü, not. Çizginin sonunda beklersen düz çizgiye döner.
 - **Kalem basıncı:** bastırdıkça çizgi kalınlaşır, kuru kalemler koyulaşır. Ayarlar’da Hafif, Normal, Sert ve Kapalı seçilir; yanındaki alanda kalemini denersin.
 - **Parmak:** çizmez, tuvali kaydırır ve yakınlaştırır (Ayarlar’dan çizmeye açılabilir). İki parmakla dokunma geri alır, üç parmak yineler. S Pen düğmesine basılı tutunca kalem silgi olur.
-- **Tefriş:** gerçek ölçülü semboller. Yarım daireden ya da listeden sürüklenir; duvara yaslanır, kapı ve pencere duvarın içine oturur, kullanım payını ve çakışmayı gösterir.
+- **Tefriş:** gerçek ölçülü semboller. Daireden ya da listeden sürüklenir; duvara yaslanır, kapı ve pencere duvarın içine oturur, kullanım payını ve çakışmayı gösterir.
 - **Tefrişi çevirme:** seçili nesnenin çubuğundaki − ve + ikili koltuğu üçlüye, dört kişilik masayı altı kişiliğe çevirir. Ortadaki yazı bütün boyları ve biçimleri açar (köşe, U, yuvarlak, başı boş). Nesnenin duvara yaslı arkası yerinde kalır, genişlerken boş taraf seçilir, yer yetmezse kaç cm çakıştığı yazılır. BIM’den gelen tefriş de aynı yolla döner: BIM kimliği korunur, dışa aktarımda “update” olarak çıkar; masanın çevresindeki ayrı sandalyeler masaya katılır. Kenarından çekilen koltuk ve masa kişi sayısını kendisi bulur. ⇄ ile nesne başka bir tefrişle değiştirilir.
 - **Merdiven:** düz, L, U, üç kollu ve döner. Çubuktaki `18 × 16,7 / 28` yazısı (rıht sayısı × rıht / basış) ölçü panelini açar: çıkılan yükseklik, rıht sayısı, basış, kol genişliği, kollara düşen rıht, kollar arası boşluk, sahanlık ya da dönel basamak, dönerde toplam dönüş ve iç yarıçap. Yükseklik BIM’den gelen kat yüksekliğiyle başlar. Biçim değişince ilk basamak yerinde kalır, kenarından çekince kol ya da basış uyar. Panel 2R + B değerini hesaplar; rıht 18’i aşarsa, basış 27’nin altına inerse ya da 2R + B 60–64 dışına çıkarsa uyarır. Bu sınırlar ön kontrol içindir, yürürlükteki imar ve yangın yönetmeliğiyle ayrıca karşılaştırılmalıdır. Ölçüler DXF’e yazı, BIM farkına `stairs` olarak geçer.
 - **3B çizim:** plan ayağa kalkar, her yüzey bir kâğıt olur. Kalem değdiği duvara, zemine, eşyaya çizer; dokunulan yüzey tutulur, öne arkaya kaydırılır, karşısına geçilince ölçülü görünüş olur. Dikdörtgen çekilip kütleye kaldırılır. [Ayrıntı](docs/3B.md)

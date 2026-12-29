@@ -1,9 +1,9 @@
 /** Ana ekran: tuval ve çevresindeki araçlar. */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { app } from '../app';
-import { Editor, yaziyor } from '../canvas/editor';
+import { Editor, tasi, yaziyor } from '../canvas/editor';
 import type { UcEditor } from '../uc/uc';
-import type { Area, El, Furn, Img, Note } from '../core/types';
+import type { Area, Furn, Img, Note } from '../core/types';
 import { area, dist, m2, mt, normDeg, pathLen, r1, rot } from '../core/geom';
 import { aileBul, boyYazi, komsu } from '../core/aile';
 import { merdivenMi } from '../core/merdiven';
@@ -12,21 +12,22 @@ import type { Baglanti } from '../sync/baglan';
 import { canliBagla, cihazAdi } from '../sync/baglan';
 import { yayinda } from '../platform';
 import { Ikon } from './ikon';
+import { cogalt, kopyala, secili, yapistir } from './pano';
 import { DURUM, KAYNAK, KatmanPanel, OneriPanel, RevizyonPanel, TefrisPanel } from './paneller';
 import { Bildirimler, IB, Menu, Sembol, Sor, titre, UiCtx, useApp, useDar, useUi, type Ui } from './parca';
 import { AiPencere, AyarPencere, CiktiPencere, durumYazi } from './pencereler';
 import { MerdivenDugme, MerdivenPanel } from './MerdivenAyar';
 import { Logo, PaftaMenu, Projeler } from './Projeler';
 import { Anahtarlar, KatmanSerit } from './Serit';
-import { Basliklar, PolyCubuk, TUSLAR } from './Yay';
+import { Basliklar, BASLIKLAR, PolyCubuk, TUSLAR } from './Yay';
 
 export function Ana({ bag }: { bag: Baglanti }) {
   const a = useApp(), dar = useDar(), [ed, setEd] = useState<Editor | null>(null), [panel, acHam] = useState<string | null>(null), [yay, yayHam] = useState<string | null>(null), [tefKat, tefKatSec] = useState('Sık'), [pencere, pen] = useState<string | null>(null), [har, setHar] = useState<{ w: 'undo' | 'redo'; at: [number, number]; ol: boolean; n: number } | null>(null), [pr, setPr] = useState(!a.project), host = useRef<HTMLDivElement>(null), dosya = useRef<HTMLInputElement>(null), alt = useRef(false), son = useRef(5), [bir, setBir] = useState(false), [kal, setKal] = useState<{ d: number; f: (cm: number) => void } | null>(null);
   const al = useCallback(async (l: File[]) => { for (const f of l) { try { await app.importFile(f, alt.current ? 'altlik' : 'yeni'); setPr(!app.project); } catch (e) { app.hata(e); } } alt.current = false; }, []);
   const dosyaSec = useCallback((altlik = false) => { alt.current = altlik; dosya.current!.value = ''; dosya.current!.click(); }, []);
-  // Yarım daire ile panel aynı anda açık durmaz: tuval açık kalır
-  const ac = useCallback((p: string | null | ((x: string | null) => string | null)) => { acHam(p); yayHam(null); }, []), yayAc = useCallback((b: string | null) => { yayHam(b); if (b) acHam((x) => (x === 'tefris' || ref.current.dar ? null : x)); }, []);
-  const ref = useRef({ dar, panel, yay, sag: a.prefs.sag }); ref.current = { dar, panel, yay, sag: a.prefs.sag };
+  // Açılan daire tuvale dokunana kadar durur. Aynı yere açılan panel (tefriş, telefonda hepsi) ile yer değiştirir
+  const ac = useCallback((p: string | null | ((x: string | null) => string | null)) => { acHam((x) => { const n = typeof p === 'function' ? p(x) : p; if (n && (n === 'tefris' || ref.current.dar)) yayHam(null); return n; }); }, []), yayAc = useCallback((b: string | null) => { yayHam(b); if (b) acHam((x) => (x === 'tefris' || ref.current.dar ? null : x)); }, []);
+  const edR = useRef(ed); edR.current = ed; const ref = useRef({ dar, panel, yay, sag: a.prefs.sag }); ref.current = { dar, panel, yay, sag: a.prefs.sag };
   useEffect(() => {
     const e = new Editor(host.current!, app); e.tik = () => titre(5); e.hareket = (w, at, ol) => { titre(ol ? 8 : 0); setHar({ w, at, ol, n: performance.now() }); }; e.pad = () => { const r = ref.current; if (r.dar) return innerHeight < 480 ? [58, 16, 66, 16] : [112, 16, 122, 16]; const g = 386, sol = (r.panel === 'tefris') !== r.sag; return [66, r.panel && !sol ? g : 76, 62, r.panel && sol ? g : 76]; };
     e.kalibre = (p, q) => { const g = app.els.find((x) => app.sel.has(x.id) && x.k === 'img') as Img | undefined ?? app.els.filter((x) => x.k === 'img').at(-1) as Img | undefined; if (!g) return; setKal({ d: dist(p, q), f: (cm) => { const k = cm / dist(p, q); app.commit([{ ...g, at: [r1(p[0] + (g.at[0] - p[0]) * k), r1(p[1] + (g.at[1] - p[1]) * k)], w: r1(g.w * k), h: r1(g.h * k) }]); app.tool('sec'); app.changed('sayfa'); } }); };
@@ -44,10 +45,12 @@ export function Ana({ bag }: { bag: Baglanti }) {
   useEffect(() => {
     let n = 0; const var_ = (e: DragEvent) => [...(e.dataTransfer?.types ?? [])].includes('Files');
     const g = (e: DragEvent) => { if (var_(e)) { e.preventDefault(); n++; setBir(true); } }, c = (e: DragEvent) => { if (var_(e) && --n <= 0) { n = 0; setBir(false); } }, u = (e: DragEvent) => { if (var_(e)) e.preventDefault(); }, b = (e: DragEvent) => { if (!var_(e)) return; e.preventDefault(); n = 0; setBir(false); void al([...e.dataTransfer!.files]); };
-    const y = (e: ClipboardEvent) => { if (yaziyor(e.target) || document.querySelector('dialog[open]')) return; const f = [...(e.clipboardData?.files ?? [])].filter((x) => x.type.startsWith('image/')); if (f.length) { e.preventDefault(); void al(f); } };
+    const y = (e: ClipboardEvent) => { if (yaziyor(e.target) || document.querySelector('dialog[open]')) return; const f = [...(e.clipboardData?.files ?? [])].filter((x) => x.type.startsWith('image/')); if (f.length) { e.preventDefault(); void al(f); } else if (edR.current && yapistir(edR.current, e.clipboardData)) e.preventDefault(); };
+    const kop = (e: ClipboardEvent) => { if (yaziyor(e.target) || document.querySelector('dialog[open], .projeler') || !getSelection()?.isCollapsed) return; if (kopyala(e.clipboardData, e.type === 'cut')) e.preventDefault(); };
+    addEventListener('copy', kop); addEventListener('cut', kop);
     addEventListener('dragenter', g); addEventListener('dragleave', c); addEventListener('dragover', u); addEventListener('drop', b); addEventListener('paste', y);
     (window as any).launchQueue?.setConsumer(async (p: any) => { if (p.files?.length) void al(await Promise.all(p.files.map((h: any) => h.getFile()))); });
-    return () => { removeEventListener('dragenter', g); removeEventListener('dragleave', c); removeEventListener('dragover', u); removeEventListener('drop', b); removeEventListener('paste', y); };
+    return () => { removeEventListener('dragenter', g); removeEventListener('dragleave', c); removeEventListener('dragover', u); removeEventListener('drop', b); removeEventListener('paste', y); removeEventListener('copy', kop); removeEventListener('cut', kop); };
   }, []);
   useEffect(() => {
     // CAD alışkanlığı: F3 yakala, F4 altlık, F7 ızgara, F8 dik, F9 adım
@@ -59,12 +62,12 @@ export function Ana({ bag }: { bag: Baglanti }) {
       if (app.uc && !app.kagit && (z ? t === 'a' || t === 'd' : ['Delete', 'Backspace', 'r', '.', ','].includes(e.key) || e.key.startsWith('Arrow'))) { if (z) e.preventDefault(); return; }
       if (F[e.key] && !e.repeat && !z && !e.altKey) { e.preventDefault(); F[e.key](); ed?.redrawLive(); } else if (!z && !e.altKey && ed?.yaz(e.key)) e.preventDefault();
       else if (z && t === 'z') { e.preventDefault(); if (e.shiftKey) app.redo(); else if (!ed?.polyGeri()) app.undo(); } else if (z && t === 'y') { e.preventDefault(); app.redo(); }
-      else if (z && t === 'd') { e.preventDefault(); cogalt(); } else if (z && t === 'a') { e.preventDefault(); app.tool('sec'); app.sel = new Set(app.visible().filter((x) => app.editable(x) && x.k !== 'img').map((x) => x.id)); app.changed('ustte'); }
+      else if (z && t === 'd') { e.preventDefault(); cogalt(); } else if (z && e.shiftKey && t === 'v') { e.preventDefault(); if (ed) yapistir(ed, null, true); } else if (z && t === 'a') { e.preventDefault(); app.tool('sec'); app.sel = new Set(app.visible().filter((x) => app.editable(x) && x.k !== 'img').map((x) => x.id)); app.changed('ustte'); }
       else if (z || e.altKey) return;
       else if (e.key === 'Escape') { if (ref.current.yay) yayAc(null); else if (ed?.poly) { ed.cancel(); app.changed('ustte'); } else if (app.place) app.tool('sec'); else if (app.sel.size) { app.sel = new Set(); app.changed('ustte'); } else if (app.ghost && !ref.current.panel) void app.compare(null); else if (ref.current.panel) ac(null); else if (app.kagit) ucR.current?.don(); }
       else if (e.key === 'Enter' && ed?.poly) ed.bitir(); else if ((e.key === 'Delete' || e.key === 'Backspace') && app.sel.size) { e.preventDefault(); app.del(app.sel); }
       else if (e.key.startsWith('Arrow') && app.sel.size) { e.preventDefault(); const s = e.shiftKey ? 50 : app.prefs.grid || 1; kaydir(e.key === 'ArrowLeft' ? -s : e.key === 'ArrowRight' ? s : 0, e.key === 'ArrowUp' ? s : e.key === 'ArrowDown' ? -s : 0); }
-      else if (t === 'r' && ed?.koyDondur(e.shiftKey ? -90 : 90)) return; else if (t === 'r' && app.sel.size) dondur(e.shiftKey ? -90 : 90); else if ((t === '.' || t === ',') && app.sel.size) boyla(t === '.' ? 1 : -1); else if (t === '3') app.uzay(); else if (t === 't' && app.kagit) app.planaCagir(); else if (t === 't') ac((x) => (x === 'tefris' ? null : 'tefris')); else if (t === '0') ed?.fit(); else if (t === '+') ed?.zoom(1.25); else if (t === '-') ed?.zoom(0.8); else if (TUSLAR[t] && !e.repeat) { yayAc(null); if (ref.current.panel === 'tefris') ac(null); if (t === 'e' && app.prefs.tool === 'silgi') app.setPrefs({ silNesne: !app.prefs.silNesne }); else app.tool(TUSLAR[t]); }
+      else if (t === 'r' && ed?.koyDondur(e.shiftKey ? -90 : 90)) return; else if (t === 'r' && app.sel.size) dondur(e.shiftKey ? -90 : 90); else if ((t === '.' || t === ',') && app.sel.size) boyla(t === '.' ? 1 : -1); else if (t === '3') app.uzay(); else if (t === 't' && app.kagit) app.planaCagir(); else if (t === 't') ac((x) => (x === 'tefris' ? null : 'tefris')); else if (t === '0') ed?.fit(); else if (t === '+') ed?.zoom(1.25); else if (t === '-') ed?.zoom(0.8); else if (TUSLAR[t] && !e.repeat) { if (ref.current.yay) yayAc(BASLIKLAR.find((b) => b.arac.includes(TUSLAR[t]))?.id ?? null); if (ref.current.panel === 'tefris') ac(null); if (t === 'e' && app.prefs.tool === 'silgi') app.setPrefs({ silNesne: !app.prefs.silNesne }); else app.tool(TUSLAR[t]); }
     }; addEventListener('keydown', k); return () => removeEventListener('keydown', k);
   }, [ed]);
   useLayoutEffect(() => { document.documentElement.dataset.theme = a.prefs.paper === 'siyah' ? 'dark' : 'light'; }, [a.prefs.paper]);
@@ -127,14 +130,12 @@ function YuzeyCubuk() {
 }
 
 /* ---- seçim ---- */
-const secili = () => app.els.filter((e) => app.sel.has(e.id) && app.editable(e));
-function kaydir(dx: number, dy: number) { const m = (p: [number, number]): [number, number] => [r1(p[0] + dx), r1(p[1] + dy)]; app.commit(secili().map((e): any => (e.k === 'stroke' ? { ...e, p: [e.p[0] + Math.round(dx * (e.u ?? 10)), e.p[1] + Math.round(dy * (e.u ?? 10)), ...e.p.slice(2)] } : 'at' in e ? { ...e, at: m(e.at) } : e.k === 'dim' ? { ...e, a: m(e.a), b: m(e.b) } : { ...e, p: e.p.map(m) }))); }
+function kaydir(dx: number, dy: number) { app.commit(secili().map((e) => tasi(e, dx, dy))); }
 /** Tefriş kendi merkezinde, çoklu seçim ortak merkezde döner */
 function dondur(d: number) {
   const l = secili().filter((e): e is Furn | Img => e.k === 'furn' || e.k === 'img'); if (!l.length) return; const c: [number, number] = [l.reduce((s, e) => s + e.at[0], 0) / l.length, l.reduce((s, e) => s + e.at[1], 0) / l.length];
   app.commit(l.map((e) => { const q = l.length > 1 ? rot(e.at, d, c) : e.at; return { ...e, at: [r1(q[0]), r1(q[1])] as [number, number], r: r1(normDeg(e.r + d)) }; }));
 }
-function cogalt() { const l = secili(); if (!l.length) return; const z = app.zTop(), ids: string[] = []; const n = l.map((e, i) => { const id = Math.random().toString(36).slice(2, 8) + Date.now().toString(36) + i; ids.push(id); const { ref: _r, c: _c, ...r } = e as El & { ref?: string }; const o = 20; return { ...(r as any), id, z: z + i, ...('at' in e ? { at: [e.at[0] + o, e.at[1] - o] } : e.k === 'stroke' ? { p: [e.p[0] + o * (e.u ?? 10), e.p[1] - o * (e.u ?? 10), ...e.p.slice(2)] } : e.k === 'dim' ? { a: [e.a[0] + o, e.a[1] - o], b: [e.b[0] + o, e.b[1] - o] } : { p: e.p.map((q) => [q[0] + o, q[1] - o]) }) }; }); app.commit(n); app.sel = new Set(ids); app.changed('ustte'); }
 function SecimCubugu({ ed }: { ed: Editor }) {
   const a = useApp(), ui = useUi(), r = useRef<HTMLDivElement>(null), l = a.readonly ? [] : a.els.filter((e) => a.sel.has(e.id)), e = l.length === 1 ? l[0] : null, donen = l.some((x) => x.k === 'furn' || x.k === 'img');
   useLayoutEffect(() => { if (!l.length) return; let f = 0; const y = () => { f = requestAnimationFrame(y); const n = r.current, b = ed.selBox(); if (!n || !b) return; const g = ed.busy; n.classList.toggle('sakli', g); if (g || document.querySelector('.uyg.dar')) return; const w = n.offsetWidth, h = n.offsetHeight, W = innerWidth, H = innerHeight, bos = ed.pad(), sol = bos[3], sag = Math.max(sol + w, W - bos[1]); let t = b[1] - h - 18; if (t < 64) t = b[3] + 48; if (t + h > H - 62) t = Math.max(64, H - h - 62); const s = `translate(${Math.round(Math.max(sol, Math.min(sag - w, (b[0] + b[2]) / 2 - w / 2)))}px,${Math.round(t)}px)`; if (n.style.transform !== s) n.style.transform = s; }; y(); return () => cancelAnimationFrame(f); });
@@ -147,11 +148,11 @@ function SecimCubugu({ ed }: { ed: Editor }) {
 function Sayi({ v, on, ad }: { v: number; on: (v: number) => void; ad: string }) { const [t, s] = useState(String(Math.round(v))); useLayoutEffect(() => s(String(Math.round(v))), [v]); const git = () => { const n = parseFloat(t.replace(',', '.')); if (n > 0 && n < 5000 && Math.abs(n - v) > 0.05) on(r1(n)); else s(String(Math.round(v))); }; return <input type="text" inputMode="decimal" aria-label={ad} value={t} onInput={(e) => s(e.currentTarget.value)} onBlur={git} onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }} />; }
 /** Tefrişi yerinde çevirir: − 3 kişi +, ortadaki yazı bütün boyları ve biçimleri açar */
 function Boy({ l }: { l: Furn[] }) {
-  const a = useApp(), y = aileBul(l[0]); if (!y || l.some((x) => aileBul(x)?.a !== y.a)) return null; const id = l.map((x) => x.id), var_ = (n: 1 | -1) => l.some((f) => komsu(f, n, a.els));
-  return <span class="boyu" role="group" aria-label="Boy"><IB ikon="eksi" b={17} ad="Bir boy küçült (,)" off={!var_(-1)} on={() => boyla(-1)} /><Menu cls="cevir" dcls="boy-d" ad="Bütün boylar ve biçimler" dugme={<b key={boyYazi(l[0], a.els)}>{boyYazi(l[0], a.els)}</b>}>{(kapat) => y.a.b.map((b, bi) => { const yazi = b.u.every((u) => !u.n), en = Math.max(...b.u.map((u) => Math.max(u.w, u.d))); return <div key={b.ad} role="group" aria-label={b.ad}>{y.a.b.length > 1 && <h4>{b.ad}</h4>}<div class={'cevir-iz' + (yazi ? ' yazi' : '')}>{b.u.map((u, i) => <button type="button" role="menuitem" key={u.et} aria-current={bi === y.b && i === y.i} aria-label={`${b.ad}, ${u.et}`} onClick={() => { kapat(); titre(5); a.degistir(id, u); }}>{!yazi && <Sembol id={u.f} b={46} boy={[u.w, u.d, en]} />}<span>{u.et}</span></button>)}</div></div>; })}</Menu><IB ikon="arti" b={17} ad="Bir boy büyüt (.)" off={!var_(1)} on={() => boyla(1)} /></span>;
+  const a = useApp(), y = aileBul(l[0]); if (!y || l.some((x) => aileBul(x)?.a !== y.a)) return null; const id = l.map((x) => x.id), gor = a.visible(), var_ = (n: 1 | -1) => l.some((f) => komsu(f, n, gor));
+  return <span class="boyu" role="group" aria-label="Boy"><IB ikon="eksi" b={17} ad="Bir boy küçült (,)" off={!var_(-1)} on={() => boyla(-1)} /><Menu cls="cevir" dcls="boy-d" ad="Bütün boylar ve biçimler" dugme={<b key={boyYazi(l[0], gor)}>{boyYazi(l[0], gor)}</b>}>{(kapat) => y.a.b.map((b, bi) => { const yazi = b.u.every((u) => !u.n), en = Math.max(...b.u.map((u) => Math.max(u.w, u.d))); return <div key={b.ad} role="group" aria-label={b.ad}>{y.a.b.length > 1 && <h4>{b.ad}</h4>}<div class={'cevir-iz' + (yazi ? ' yazi' : '')}>{b.u.map((u, i) => <button type="button" role="menuitem" key={u.et} aria-current={bi === y.b && i === y.i} aria-label={`${b.ad}, ${u.et}`} onClick={() => { kapat(); titre(5); a.degistir(id, u); }}>{!yazi && <Sembol id={u.f} b={46} boy={[u.w, u.d, en]} />}<span>{u.et}</span></button>)}</div></div>; })}</Menu><IB ikon="arti" b={17} ad="Bir boy büyüt (.)" off={!var_(1)} on={() => boyla(1)} /></span>;
 }
 /** Seçili tefrişleri kendi ailesinde bir boy büyütür ya da küçültür */
-const boyla = (n: 1 | -1) => { if (app.readonly) return; titre(5); app.degistir(app.sel, (f) => komsu(f, n, app.els)); };
+const boyla = (n: 1 | -1) => { if (app.readonly) return; titre(5); const gor = app.visible(); app.degistir(app.sel, (f) => komsu(f, n, gor)); };
 /** Boyut değişince arka kenar yerinde kalır: duvara yaslı dolap duvardan kopmaz */
 function Olcu({ f, sabit }: { f: Furn; sabit: boolean }) {
   const d = (w: number, h: number) => { const s = rot([0, (f.d - h) / 2], f.r); app.commit([{ ...f, w, d: h, at: [r1(f.at[0] + s[0]), r1(f.at[1] + s[1])] }]); };

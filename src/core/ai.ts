@@ -5,7 +5,7 @@ import { area, boxGrow, boxOf, centroid, dist, normDeg, pathLen, r1, rot, simpli
 import { item, TEFRIS, KATEGORILER } from './tefris';
 import type { NewEl } from './legacy';
 import type { YuzeyOzet } from './hacim';
-import { TAKIMLAR } from './types';
+import { renkAdi } from './types';
 
 export const AI_FORMAT = 'mynd-eskiz-oneri';
 /** AI görselinde karşıdan gösterilen yüzey sayısı: fazlası resmi okunmaz küçültür */
@@ -18,7 +18,7 @@ const n2 = (x: number) => (Math.round(x * 100) / 100).toFixed(2);
 const P = (p: XY) => [Math.round(p[0]), Math.round(p[1])] as XY;
 const J = (v: unknown) => JSON.stringify(v);
 const KALEM_AD: Partial<Record<Stroke['m'], string>> = { fosfor: 'FOSFORLU', kece: 'MARKER BOYAMA', sulu: 'SULUBOYA BOYAMA' };
-const colName = (h: string) => TAKIMLAR.flatMap((t) => t.r).find((c) => c.hex.toUpperCase() === h.toUpperCase())?.ad ?? h;
+const colName = (h: string) => renkAdi(h) ?? h;
 
 /** Kısa ama tekil kimlik: yanıt başka cihazda, günler sonra yapıştırılsa da eşleşir. */
 export function shortIds(els: { id: string }[]): Map<string, string> {

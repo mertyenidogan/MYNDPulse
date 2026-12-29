@@ -3,7 +3,8 @@ import { Repo } from './core/repo';
 import { openLocal, type BlobRow } from './core/local';
 import { nextLetter, revLabels, rid, cmpClock } from './core/merge';
 import type { AiIstek, BaseModel, BaseRec, Box, El, Folder, Furn, Kopru, LayerRec, Project, Prop, PropRec, PropStatus, Rec, Rev, Sheet, XY, XYZ, Yuzey } from './core/types';
-import { emptyBase, isEl, LAYERS } from './core/types';
+import { emptyBase, isEl } from './core/types';
+import { acikta, katKur, siradakiAd, type HamKatman, type Kat, type Layer } from './core/katman';
 import { cevir, merdivenYeni, type Uye } from './core/aile';
 import { merdivenMi } from './core/merdiven';
 import type { Item } from './core/tefris';
@@ -19,19 +20,20 @@ import type { Basinc } from './canvas/murekkep';
 import type { Sync, SyncState } from './sync/engine';
 
 export type ToolId = 'sec' | 'el' | 'kalem' | 'kursun' | 'kara' | 'komur' | 'firca' | 'kece' | 'sulu' | 'fosfor' | 'cizgi' | 'duvar' | 'alan' | 'dikdortgen' | 'olcu' | 'not' | 'silgi' | 'tefris' | 'kalibre';
-export interface Layer { id: string; name: string; o: number; vis: 0 | 1; lock: 0 | 1; op: number }
 export interface Prefs {
-  tool: ToolId; col: string; w: Record<string, number>; wallT: number; paper: Kagit; /** adım, cm; 0: serbest */ grid: number; /** son girilen merdiven yüksekliği */ merH: number; /** çizilenlere yapış */ snap: boolean; /** altlık planına da yapış */ snapBase: boolean; /** yalnız yatay ve düşey */ dik: boolean; showGrid: boolean; gridTip: 'nokta' | 'cizgi'; /** simgelerin altında ad */ yazili: boolean; /** kadran ve düğmelerde hafif titreşim */ titre: boolean; /** silgi çizgiyi bölmez, dokunduğu nesneyi bütün siler */ silNesne: boolean; /** kalemin yazdığı katman */ kat: string; /** altlığın saydamlığı */ baseOp: number; /** altlık planı görünür */ baseGor: boolean; /** başlık başına son araç */ son: Record<string, ToolId>; /** her kalem kendi rengini hatırlar */ renk: Partial<Record<ToolId, string>>; /** açık renk takımı ve kullanıcının kendi renkleri */ takim: string; ozel: string[]; /** parmak tuvali yalnız kaydırır ya da kalem gibi çizer */ parmak: 'kaydir' | 'ciz'; /** kalem basıncının eğrisi */ basinc: Basinc; /** “parmak kaydırır” bir kez söylendi */ parmakSoy: boolean; /** 3B'de duvarlar tam boy; değilse 120 cm'de kesik */ tamDuvar: boolean; /** 3B'nin nasıl çalıştığı bir kez söylendi */ ucSoy: boolean;
+  tool: ToolId; col: string; w: Record<string, number>; wallT: number; paper: Kagit; /** adım, cm; 0: serbest */ grid: number; /** son girilen merdiven yüksekliği */ merH: number; /** çizilenlere yapış */ snap: boolean; /** altlık planına da yapış */ snapBase: boolean; /** yalnız yatay ve düşey */ dik: boolean; showGrid: boolean; gridTip: 'nokta' | 'cizgi'; /** simgelerin altında ad */ yazili: boolean; /** kadran ve düğmelerde hafif titreşim */ titre: boolean; /** silgi çizgiyi bölmez, dokunduğu nesneyi bütün siler */ silNesne: boolean; /** kalemin yazdığı katman */ kat: string; /** altlığın saydamlığı */ baseOp: number; /** altlık planı görünür */ baseGor: boolean; /** başlık başına son araç */ son: Record<string, ToolId>; /** her kalem kendi rengini hatırlar */ renk: Partial<Record<ToolId, string>>; /** kullanıcının kendi renkleri */ ozel: string[]; /** parmak tuvali yalnız kaydırır ya da kalem gibi çizer */ parmak: 'kaydir' | 'ciz'; /** kalem basıncının eğrisi */ basinc: Basinc; /** “parmak kaydırır” bir kez söylendi */ parmakSoy: boolean; /** 3B'de duvarlar tam boy; değilse 120 cm'de kesik */ tamDuvar: boolean; /** 3B'nin nasıl çalıştığı bir kez söylendi */ ucSoy: boolean;
   route: { project?: string; sheet?: string; prop?: string }; fav: string[]; ad: string; sag: boolean; dash: boolean; baseVis: { tefris: boolean; mekan: boolean; cizgi: boolean; aks: boolean; yazi: boolean; duvar: boolean };
 }
 const PREFS: Prefs = {
-  tool: 'kalem', col: '#D7262B', w: { kalem: 3, kursun: 2.6, kara: 6, komur: 16, firca: 7, kece: 18, sulu: 34, fosfor: 16, cizgi: 2.4, silgi: 22 }, wallT: 10, paper: 'beyaz', grid: 5, merH: 300, snap: true, snapBase: true, dik: false, showGrid: true, gridTip: 'nokta', yazili: false, titre: true, silNesne: false, kat: 'eskiz', baseOp: 1, baseGor: true, son: {}, renk: { kalem: '#D7262B', kursun: '#1E1E1E', kara: '#1E1E1E', komur: '#1E1E1E', firca: '#1E1E1E', kece: '#AEB8C1', sulu: '#7FB4CC', fosfor: '#F2C230' }, takim: 'eskiz', ozel: [], parmak: 'kaydir', basinc: 'normal', parmakSoy: false, tamDuvar: false, ucSoy: false, route: {}, fav: ['koltuk-uclu', 'masa-6', 'yatak-cift', 'gardirop', 'klozet', 'lavabo'], ad: '', sag: false, dash: false,
+  tool: 'kalem', col: '#D7262B', w: { kalem: 3, kursun: 2.6, kara: 6, komur: 16, firca: 7, kece: 18, sulu: 34, fosfor: 16, cizgi: 2.4, silgi: 22 }, wallT: 10, paper: 'beyaz', grid: 5, merH: 300, snap: true, snapBase: true, dik: false, showGrid: true, gridTip: 'nokta', yazili: false, titre: true, silNesne: false, kat: 'eskiz', baseOp: 1, baseGor: true, son: {}, renk: { kalem: '#D7262B', kursun: '#1E1E1E', kara: '#1E1E1E', komur: '#1E1E1E', firca: '#1E1E1E', kece: '#AEB8C1', sulu: '#7FB4CC', fosfor: '#F2C230' }, ozel: [], parmak: 'kaydir', basinc: 'normal', parmakSoy: false, tamDuvar: false, ucSoy: false, route: {}, fav: ['koltuk-uclu', 'masa-6', 'yatak-cift', 'gardirop', 'klozet', 'lavabo'], ad: '', sag: false, dash: false,
   baseVis: { tefris: false, mekan: true, cizgi: true, aks: true, yazi: true, duvar: true },
 };
 const loadPrefs = (): Prefs => { try { const p = JSON.parse(localStorage.getItem('mynd-eskiz-tercih') ?? '{}'); return { ...PREFS, ...(p.pen === 'off' ? { parmak: 'ciz' } : {}), ...p, w: { ...PREFS.w, ...p.w }, renk: { ...PREFS.renk, ...p.renk }, baseVis: { ...PREFS.baseVis, ...p.baseVis } }; } catch { return structuredClone(PREFS); } };
 
 export interface Toast { id: number; t: string; tip?: 'hata' | 'tamam'; is?: { ad: string; f: () => void } }
 export interface Snapshot { v: 1; recs: PropRec[] }
+/** Revizyonun içi: katmanları da kaydedildiği andaki gibidir */
+interface RevIc { els: El[]; yuz: Map<string, Yuzey>; kat: Kat }
 export interface Edit { at: XY; id?: string; t: string; pin?: 1 }
 /** Kendi nesnesi olan katmanlar; kalem bunlara yazmaz */
 /** Yalnız planda çalışan araçlar */
@@ -48,7 +50,7 @@ export class App {
   repo!: Repo; sync: Sync | null = null; syncState: SyncState = { hal: 'kapali', bekleyen: 0 };
   prefs = loadPrefs(); hazir = false;
   /** açık öneri içeriği */
-  /** açık kâğıttaki nesneler: plan ya da bir yüzey */ els: El[] = []; /** önerinin bütün nesneleri */ hepsi: El[] = []; layers: Layer[] = [];
+  /** açık kâğıttaki nesneler: plan ya da bir yüzey */ els: El[] = []; /** önerinin bütün nesneleri */ hepsi: El[] = []; /** canlı önerinin katmanları */ private canliKat: Kat = katKur([]);
   /** üstüne çizilen yüzeyler */ yuzeyler = new Map<string, Yuzey>(); /** açık kâğıt: null plan, yoksa karşıdan bakılan yüzey */ kagit: string | null = null; /** 3B görünüm açık */ uc = false; base: BaseModel | null = null; baseState: 'yok' | 'yukleniyor' | 'hazir' | 'bekliyor' = 'yok';
   /** Tefriş panelinden seçilen, seçili nesnenin yerine geçer */ degis = false;
   sel = new Set<string>(); edit: Edit | null = null; place: string | null = null; viewRev: string | null = null;
@@ -58,7 +60,7 @@ export class App {
   private hist = new Map<string, { undo: Rec[][][]; redo: Rec[][][] }>(); private images = new Map<string, CanvasImageSource | null | 'bekle'>();
   private geo: { faces: Seg[]; axes: { a: XY; b: XY; t: number }[]; snap: SnapIndex } | null = null; private geoKey: unknown[] = [];
   private yak: { faces: Seg[]; axes: { a: XY; b: XY; t: number }[]; snap: SnapIndex } | null = null; private yakKey: unknown[] = [];
-  private revEls = new Map<string, { els: El[]; yuz: Map<string, Yuzey> }>(); private aday = new Map<string, Yuzey>(); private modN = 0; private kutY = ''; private modeller = new Map<number, { k: unknown[]; m: Model }>(); private gor: { k: unknown[]; m: BaseModel } | null = null; private sho: { k: unknown[]; e: El[] } | null = null;
+  private revEls = new Map<string, RevIc>(); private aday = new Map<string, Yuzey>(); private modN = 0; private kutY = ''; private modeller = new Map<number, { k: unknown[]; m: Model }>(); private gor: { k: unknown[]; m: BaseModel } | null = null; private sho: { k: unknown[]; e: El[] } | null = null;
 
   /* ---- bildirim ---- */
   on = (f: () => void) => { this.subs.add(f); return () => void this.subs.delete(f); };
@@ -150,7 +152,7 @@ export class App {
     return id;
   }
   /** Öneri kopyalanınca nesnelerle birlikte gidenler: katman ayarları, yüzeyler */
-  private yanKayit(): Rec[] { return [...live<LayerRec>(this.repo.get(docOf(this.prop!.id))?.values(), 'layer'), ...this.yuzler.values()]; }
+  private yanKayit(): Rec[] { return [...(this.viewRev ? ([...this.kat.ham.values()] as unknown as Rec[]) : live<LayerRec>(this.repo.get(docOf(this.prop!.id))?.values(), 'layer')), ...this.yuzler.values()]; }
   /** Açık öneriyi (ya da revizyonunu) kopyalayıp yeni öneri açar */
   async duplicate(title = '') { const p = this.prop, s = this.sheet; if (!p || !s) return; const els = this.tum.map(({ c: _c, ...e }) => e as NewEl); await this.addProp(s.id, { title, els, kayit: this.yanKayit(), src: p.id }); this.toast(`Öneri ${this.prop?.name} açıldı. Öneri ${p.name} olduğu gibi duruyor.`, 'tamam'); }
 
@@ -180,39 +182,86 @@ export class App {
   private hafif = false; private geoN = 0;
   /** Kalem çizgisi en üste eklenir: sıralama, geometri ve tuval baştan kurulmaz; çizgiyi tuvale çağıran basar. */
   addStroke(e: NewEl): El | null { this.hafif = true; let id = ''; try { id = this.add(e); } finally { this.hafif = false; } return this.hepsi.find((x) => x.id === id) ?? null; }
-  private ekle(e: El) { const o = new Map(this.layers.map((l, i) => [l.id, i])), s = o.get(e.L) ?? 99, sok = (l: El[]) => { let i = l.length; while (i && (o.get(l[i - 1].L) ?? 99) > s) i--; return [...l.slice(0, i), e, ...l.slice(i)]; }; this.hepsi = sok(this.hepsi); if (this.kagitta(e)) this.els = sok(this.els); }
+  private ekle(e: El) { const o = new Map(this.canliKat.layers.map((l, i) => [l.id, i])), s = o.get(e.L) ?? 99, sok = (l: El[]) => { let i = l.length; while (i && (o.get(l[i - 1].L) ?? 99) > s) i--; return [...l.slice(0, i), e, ...l.slice(i)]; }; this.hepsi = sok(this.hepsi); if (this.kagitta(e)) this.els = sok(this.els); }
   private kagitta = (e: El) => (e.yz ?? null) === this.kagit;
   refresh() {
-    const eskiEls = this.els, eskiHepsi = this.hepsi, eskiKat = JSON.stringify(this.layers), p = this.prop, m = p ? this.repo.get(docOf(p.id)) : undefined, over = new Map(live<LayerRec>(m?.values(), 'layer').map((l) => [l.id, l]));
-    const all: Layer[] = LAYERS.map((l) => ({ id: l.id, name: l.name, o: l.o, vis: 1, lock: 0, op: 1 })); all.unshift({ id: 'altresim', name: 'Altlık görseli', o: 0, vis: 1, lock: 0, op: 1 });
-    for (const l of over.values()) { const i = all.findIndex((x) => x.id === l.id), v = { id: l.id, name: l.name, o: l.o, vis: l.vis, lock: l.lock, op: l.op }; if (i >= 0) all[i] = v; else all.push(v); }
-    this.layers = all.sort(byO); const ord = new Map(this.layers.map((l, i) => [l.id, i]));
+    const eskiEls = this.els, eskiHepsi = this.hepsi, eskiKat = JSON.stringify(this.canliKat.layers), p = this.prop, m = p ? this.repo.get(docOf(p.id)) : undefined;
+    this.canliKat = katKur(m?.values() ?? []); const kat = JSON.stringify(this.canliKat.layers), ord = new Map(this.canliKat.layers.map((l, i) => [l.id, i]));
     this.yuzeyler = new Map(live<Yuzey>(m?.values(), 'yuzey').map((y) => [y.id, y]));
     this.hepsi = [...(m?.values() ?? [])].filter((r): r is El => !r.x && isEl(r as PropRec)).sort((a, b) => (ord.get(a.L) ?? 99) - (ord.get(b.L) ?? 99) || a.z - b.z || (a.id < b.id ? -1 : 1)); this.els = this.hepsi.filter(this.kagitta);
-    if (this.sel.size) { const ids = new Set(this.els.map((e) => e.id)); this.sel = new Set([...this.sel].filter((i) => ids.has(i))); }
+    this.secimTaze();
     // Yalnız çizgi değiştiyse tuvalin o parçası yenilenir; tefriş ve not mekân adlarının yerini de oynatır
     this.geoN++; const a = new Set(eskiEls), b = new Set(this.els), fark = [...eskiEls.filter((e) => !b.has(e)), ...this.els.filter((e) => !a.has(e))];
-    const A = new Set(eskiHepsi), B = new Set(this.hepsi), duz = (e: El) => e.k === 'stroke' || e.k === 'line' || e.k === 'dim' || e.k === 'note' || e.k === 'img', model = eskiKat !== JSON.stringify(this.layers) || eskiHepsi.some((e) => !B.has(e) && !duz(e)) || this.hepsi.some((e) => !A.has(e) && !duz(e)); /* yüzeydeki kütlenin yüzey kaydı sonradan da inebilir */ const ky = this.hepsi.flatMap((e) => (e.k === 'area' && e.h && e.yz ? [e.yz + this.yuzeyler.has(e.yz)] : [])).join(); if (model || ky !== this.kutY) this.modN++; this.kutY = ky;
-    const parca = !(model && this.kagit) && fark.length < 400 && eskiKat === JSON.stringify(this.layers) && fark.every((e) => e.k === 'stroke' || e.k === 'line'); this.changed('icerik', parca ? elsBox(fark) : undefined);
+    const A = new Set(eskiHepsi), B = new Set(this.hepsi), duz = (e: El) => e.k === 'stroke' || e.k === 'line' || e.k === 'dim' || e.k === 'note' || e.k === 'img', model = eskiKat !== kat || eskiHepsi.some((e) => !B.has(e) && !duz(e)) || this.hepsi.some((e) => !A.has(e) && !duz(e)); /* yüzeydeki kütlenin yüzey kaydı sonradan da inebilir */ const ky = this.hepsi.flatMap((e) => (e.k === 'area' && e.h && e.yz ? [e.yz + this.yuzeyler.has(e.yz)] : [])).join(); if (model || ky !== this.kutY) this.modN++; this.kutY = ky;
+    const parca = !(model && this.kagit) && fark.length < 400 && eskiKat === kat && fark.every((e) => e.k === 'stroke' || e.k === 'line'); this.changed('icerik', parca ? elsBox(fark) : undefined);
   }
+  /** Silinen ya da katmanı gizlenen nesne seçili kalmaz */
+  private secimTaze() { if (!this.sel.size) return; const v = new Map(this.layers.map((l) => [l.id, l.vis])), ids = new Set(this.els.filter((e) => v.get(e.L) !== 0).map((e) => e.id)); this.sel = new Set([...this.sel].filter((i) => ids.has(i))); }
   /** Ekranda görünen: canlı öneri ya da açılan revizyon */
   get shown(): El[] { if (!this.viewRev) return this.els; const k = [this.viewRev, this.kagit]; if (!this.sho || k.some((v, i) => v !== this.sho!.k[i])) this.sho = { k, e: this.tum.filter(this.kagitta) }; return this.sho.e; }
   /** Bütün kâğıtlardaki nesneler */
   get tum(): El[] { return this.viewRev ? this.revEls.get(this.viewRev)?.els ?? [] : this.hepsi; }
   get yuzler(): Map<string, Yuzey> { return this.viewRev ? this.revEls.get(this.viewRev)?.yuz ?? new Map() : this.yuzeyler; }
+  /** Kapalı seçenekler dışındaki her şey; elle gizlenen katmanlar da girer */
+  get gecerli(): El[] { return acikta(this.tum, this.kat); }
   /** Plandaki bütün nesneler */
-  get planTum() { return this.kagit ? this.tum.filter((e) => !e.yz) : this.shown; }
+  get planTum() { return this.kagit ? this.gecerli.filter((e) => !e.yz) : acikta(this.shown, this.kat); }
   /** Plandaki görünen nesneler, hangi kâğıt açık olursa olsun */
   plan() { return this.gorunen().filter((e) => !e.yz); }
   gorunen() { const v = new Map(this.layers.map((l) => [l.id, l.vis])); return this.tum.filter((e) => v.get(e.L) !== 0); }
   get readonly() { return !this.prop || !!this.viewRev; }
-  layer(id: string): Layer { return this.layers.find((l) => l.id === id) ?? { id, name: id, o: 99, vis: 1, lock: 0, op: 1 }; }
+  layer(id: string): Layer { return this.layers.find((l) => l.id === id) ?? { id, name: id, o: 99, vis: 1, lock: 0, op: 1, grup: id }; }
   visible() { const v = new Map(this.layers.map((l) => [l.id, l.vis])); return this.shown.filter((e) => v.get(e.L) !== 0); }
   editable(e: El) { const l = this.layer(e.L); return l.vis === 1 && l.lock === 0; }
-  setLayer(l: Layer) { if (!this.prop) return; this.commit([{ k: 'layer', ...l } as any], false); }
-  addLayer(name: string) { const id = rid(6); this.setLayer({ id, name, o: Math.max(...this.layers.map((l) => l.o)) + 10, vis: 1, lock: 0, op: 1 }); this.setPrefs({ kat: id }); return id; }
 
-  get geometry() { const b = this.kagit ? null : this.base, k = [b, this.geoN]; if (!this.geo || k.some((v, i) => v !== this.geoKey[i])) { this.geoKey = k; this.geo = { faces: wallFaces(b, this.els), axes: wallAxes(b, this.els), snap: snapPoints(b, this.els) }; } return this.geo; }
+  /* ---- katmanlar ---- */
+  private get kat(): Kat { return (this.viewRev && this.revEls.get(this.viewRev)?.kat) || this.canliKat; }
+  /** Çizim sırasıyla bütün alt katmanlar */
+  get layers() { return this.kat.layers; } /** Ana katmanlar ve içindekiler */ get gruplar() { return this.kat.gruplar; }
+  grup(id: string) { const k = this.kat; return k.gruplar.find((g) => g.id === id) ?? k.gruplar.find((g) => g.id === this.layer(id).grup) ?? k.gruplar[0]; }
+  /** Ana katmana çizilen nesnenin gerçekten yazıldığı alt katman */
+  yazKat(id: string) { const g = this.kat.gruplar.find((x) => x.id === id); return g ? g.ac : id; }
+  private hamKat({ id, name, o, vis, lock, op, g, tek, ac, ilk, v0 }: Partial<HamKatman> & { id: string }): HamKatman { const e = this.kat.ham.get(id), y = { name, o, vis, lock, op, tek, ac, ilk, v0 }; return { k: 'layer', name: id, o: 99, vis: 1, lock: 0, op: 1, ...e, ...Object.fromEntries(Object.entries(y).filter(([, v]) => v !== undefined)), ...(g ? { g } : {}), id }; }
+  /** Katmanın verilen ayarlarını değiştirir. Açık revizyonda yalnız görünüş değişir, kayda girmez. */
+  setLayer(...l: (Partial<HamKatman> & { id: string })[]) {
+    if (!this.prop) return; const y = l.map((q) => this.hamKat(q)); if (!this.viewRev) { this.commit(y as any, false); return; }
+    const r = this.revEls.get(this.viewRev)!; r.kat = katKur([...r.kat.ham.values(), ...y] as any); this.modN++; this.geoN++; this.changed('icerik');
+  }
+  private sonO(l: HamKatman[]) { return Math.max(0, ...l.map((x) => x.o)) + 10; }
+  addLayer(name: string) { const id = rid(6); this.setLayer({ id, name, o: this.sonO([...this.kat.ham.values()].filter((l) => !l.g)) }); this.setPrefs({ kat: id }); this.sonGrup = id; return id; }
+  /** Alt katmana geçer: tefriş ve duvarda ötekiler kapanır, yeni çizilen buraya yazılır */
+  altSec(id: string) { const g = this.grup(id); this.sonGrup = g.id; if (!SABIT.includes(g.id) && this.prefs.kat !== g.id) this.setPrefs({ kat: g.id }); this.setLayer({ id: g.id, ac: id, vis: 1, ...(!g.tek && id === g.id ? { v0: 1 } : {}) }, ...(!g.tek && id !== g.id ? [{ id, vis: 1 as const }] : [])); }
+  altGoster(id: string, vis: 0 | 1) { const g = this.grup(id); if (g.tek) { if (vis) this.altSec(id); return; } this.setLayer(id === g.id ? { id, v0: vis } : { id, vis }); }
+  /** Gizli ya da kilitli katmanı çizilebilir yapar */
+  katAc(id: string) { const g = this.grup(id); this.setLayer({ id: g.id, vis: 1, lock: 0, ...(g.tek ? { ac: id } : id === g.id ? { v0: 1 } : {}) }, ...(id !== g.id ? [{ id, vis: 1 as const, lock: 0 as const }] : [])); }
+  /** Katmana çizilebilir mi; değilse nedenini söyler ve açmayı önerir */
+  cizilir(id: string) { const L = this.layer(id); if (L.vis && !L.lock) return true; this.toast(`“${L.name}” katmanı ${L.vis ? 'kilitli' : 'gizli'}. Çizmek için katmanı aç.`, 'hata', { ad: 'Aç', f: () => this.katAc(id) }); return false; }
+  /** Gruba boş ya da açık olanın kopyasıyla alt katman ekler ve ona geçer. Kopya BIM bağını korur: aynı nesnenin başka yeridir. */
+  altEkle(gid: string, kopya = false, ad?: string) {
+    if (this.readonly) return ''; const g = this.grup(gid), id = rid(6), l = [...this.kat.ham.values()].filter((x) => x.id !== g.id && this.layer(x.id).grup === g.id); let z = this.zTop();
+    const k = kopya ? this.hepsi.filter((e) => e.L === g.ac).map((e) => ({ ...e, id: rid(), L: id, z: z++ })) : []; this.sonGrup = g.id; if (!SABIT.includes(g.id)) this.setPrefs({ kat: g.id });
+    this.commit([this.hamKat({ id, name: ad ?? siradakiAd(g), o: this.sonO(l), g: g.id }), this.hamKat({ id: g.id, ac: id, vis: 1 }), ...k] as any); return id;
+  }
+  altAd(id: string, ad: string) { const g = this.grup(id); this.setLayer(id === g.id && g.yaprak.length > 1 ? { id, ilk: ad } : { id, name: ad }); }
+  /** Alt katmanı ya da kullanıcının ana katmanını içindekilerle siler; tek adımda geri alınır */
+  katSil(id: string) {
+    const g = this.grup(id), y = g.yaprak.find((x) => x.id === id)!; if (this.readonly || (g.yaprak.length < 2 && SABIT.concat('eskiz').includes(id))) return; if (this.layer(id).lock) { this.toast(`“${y.ad}” kilitli.`, 'hata'); return; }
+    const sil = (L: string) => this.hepsi.filter((e) => e.L === L).map((e) => ({ id: e.id, k: e.k, x: 1 })), out: any[] = sil(id);
+    // İlk alt katman silinince yerine sonraki geçer: ana katmanın kimliği durur
+    if (id === g.id && g.yaprak.length > 1) { const n = g.yaprak[1]; out.push(...this.hepsi.filter((e) => e.L === n.id).map((e) => ({ ...e, L: id })), { id: n.id, k: 'layer', x: 1 }, this.hamKat({ id, ilk: n.ad, v0: n.acik ? 1 : 0, ac: g.ac === n.id ? id : g.ac })); }
+    else { out.push({ id, k: 'layer', x: 1 }); if (g.ac === id && id !== g.id) out.push(this.hamKat({ id: g.id, ac: g.yaprak[g.yaprak.findIndex((x) => x.id === id) - 1].id })); }
+    this.commit(out); this.toast(`${y.ad} silindi.`, undefined, { ad: 'Geri al', f: () => this.undo() });
+  }
+  /** Kullanıcının katmanını başka bir ana katmanın içine alır; null: gruptan çıkarır */
+  grupla(id: string, gid: string | null) { /* kalem bu katmandaysa grupta da oraya çizer */ const cizilen = !!gid && !SABIT.includes(gid) && this.cizKat === id, { g: _g, ...l } = this.hamKat({ id }), ham = [...this.kat.ham.values()]; this.commit([{ ...l, o: this.sonO(ham.filter((x) => (gid ? this.layer(x.id).grup === gid : !x.g))), ...(gid ? { g: gid } : {}) } as any, ...(cizilen ? [this.hamKat({ id: gid!, ac: id })] : [])] as any, false); }
+  /** Son çalışılan ana katman: seçim ve silgi elindeyken de aktif katman bellidir */ sonGrup = 'eskiz';
+  /** Şimdi çizilse nereye yazılacağı; nesne seçiliyse onun katmanı */
+  get aktifKat(): string {
+    const t = this.prefs.tool; if (this.sel.size) { const l = new Set(this.els.filter((e) => this.sel.has(e.id)).map((e) => e.L)); if (l.size === 1) { const [q] = l; this.sonGrup = this.layer(q).grup; return q; } }
+    const g = this.place || t === 'tefris' ? 'tefris' : t === 'duvar' || t === 'olcu' ? 'yapi' : t === 'not' ? 'notlar' : ['sec', 'el', 'silgi', 'kalibre'].includes(t) ? null : this.grup(this.cizKat).id; if (g) this.sonGrup = g; return this.yazKat(this.kat.gruplar.some((x) => x.id === this.sonGrup) ? this.sonGrup : 'eskiz');
+  }
+
+  get geometry() { const b = this.kagit ? null : this.base, k = [b, this.geoN]; if (!this.geo || k.some((v, i) => v !== this.geoKey[i])) { this.geoKey = k; const e = acikta(this.els, this.kat); this.geo = { faces: wallFaces(b, e), axes: wallAxes(b, e), snap: snapPoints(b, e) }; } return this.geo; }
   /** Ekranda ve çıktıda görünen altlık: plan, yüzeyde görünüş */
   get altlik() { return this.kagit ? (this.prefs.baseGor ? this.gorunus : null) : this.prefs.baseGor ? this.base : null; }
 
@@ -239,14 +288,14 @@ export class App {
     const m = this.model(0);     const yuz = m.bul.has(y.ref), D = yuzeyDuzlemi(m, y), g = gorunusCiz(m, D, yuz ? 130 : 0, yuz ? Math.max(0, y.d ?? 0) : 800); /* kaydırılmış yüzeyde asıl duvar arkada görünür */ if (yuz && y.d) g.cizgi.push(...gorunusCiz(m, otele(D, -y.d), 0, 0).cizgi); const b: BaseModel = { ...emptyBase(y.ad, 'MYND Eskiz'), gor: g, lines: [...g.parca.map((q) => ({ l: q.t, p: q.p.flat(), closed: 1 as const })), ...g.cizgi.map((q) => ({ l: 'yuz', p: q.flat() }))] }; return b;
   }
   /** Yüzeylere çizilenler; hepsi: gizli katmanlar da. Yüzler, ekranda gizli duvar ve tefrişle birlikte aranır. */
-  yuzeyOzeti(hepsi = false) { const l = (hepsi ? this.tum : this.gorunen()).filter((e) => e.yz), { baseGor: g, baseVis: v } = this.prefs; return l.length ? yuzeyOzetleri(g && v.duvar && v.tefris && this.layers.every((x) => x.vis) ? this.model(0) : modelKur(this.base, this.tum.filter((x) => !x.yz || x.k === 'area'), { h: this.katH, kes: 0, tefris: true, yuzeyler: this.yuzler.values() }), this.yuzler.values(), l, (p) => odaBul(this.base, p)) : []; }
+  yuzeyOzeti(hepsi = false) { const l = (hepsi ? this.gecerli : this.gorunen()).filter((e) => e.yz), { baseGor: g, baseVis: v } = this.prefs; return l.length ? yuzeyOzetleri(g && v.duvar && v.tefris && this.gruplar.every((x) => x.vis && x.yaprak.every((q) => q.acik || x.tek)) ? this.model(0) : modelKur(this.base, this.gecerli.filter((x) => !x.yz || x.k === 'area'), { h: this.katH, kes: 0, tefris: true, yuzeyler: this.yuzler.values() }), this.yuzler.values(), l, (p) => odaBul(this.base, p)) : []; }
   /** Yakalamanın baktığı yerler: görünen çizimler ve açıksa altlığın görünen parçaları */
   get yakalama() {
     const { snapBase, baseVis: v } = this.prefs, k = [this.altlik, this.geoN, snapBase, v]; if (this.yak && k.every((x, i) => x === this.yakKey[i])) return this.yak; this.yakKey = k;
     const b = snapBase && this.altlik ? { ...this.altlik, ...(v.duvar ? {} : { walls: [], columns: [], openings: [], stairs: [], rooms: [] }), ...(v.cizgi ? {} : { lines: [] }) } : null, e = this.visible(); return (this.yak = { faces: wallFaces(b, e), axes: wallAxes(b, e), snap: snapPoints(b, e) });
   }
   /** Kalem, çizgi ve alanın yazıldığı katman: silinmiş ya da başka öneride kalmış katman yerine Eskiz */
-  get cizKat() { const k = this.prefs.kat; return this.layers.some((l) => l.id === k) && !SABIT.includes(k) ? k : 'eskiz'; }
+  get cizKat() { const k = this.layers.find((l) => l.id === this.prefs.kat)?.grup; return this.yazKat(k && !SABIT.includes(k) ? k : 'eskiz'); }
   /** Paftanın açılış alanı */
   home(): Box { if (this.kagit) { const g = this.gorunus?.gor, e = elsBox(this.shown), q = g ? boxOf([...g.parca.flatMap((x) => x.p), ...g.cizgi.flat()]) : e, y = this.yuzey(this.kagit), r = y && bugunkuYuz(this.model(0), y)?.key, f = r ? this.model(0).yuz.filter((x) => x.key === r).flatMap((x) => x.parca.flat()) : undefined, k = f?.length ? boxOf(f) : boxOk(q) ? q : e, t = boxOk(e) ? (boxOk(k) ? boxUnion(k, e) : e) : k; return boxOk(t) ? boxGrow(t, 40) : [-200, -20, 200, 320]; }
     let b = this.sheet?.box; if (b && boxOk(b)) return b; b = this.base ? baseBox(this.base) : elsBox(this.shown); if (this.base && this.shown.length) { const e = elsBox(this.shown); if (boxOk(e)) b = boxOk(b) ? boxUnion(b, e) : e; } return boxOk(b) ? boxGrow(b, Math.max(20, (b[2] - b[0]) * 0.02)) : [-300, -200, 300, 200]; }
@@ -268,14 +317,14 @@ export class App {
     const out = this.repo.commit(d, recs.map((r) => (r.x ? { id: r.id, k: r.k, x: 1 } : r)) as any);
     if (undoable) { const h = this.hist.get(d) ?? { undo: [], redo: [] }; this.hist.set(d, h); h.undo.push([before, out]); if (h.undo.length > 200) h.undo.shift(); h.redo = []; }
   }
-  add(e: NewEl): string { if (this.kagit && (e.k === 'wall' || e.k === 'furn')) { this.planaCagir(); return ''; } const id = rid(); this.commit([{ z: this.zTop(), ...(this.kagit ? { yz: this.kagit } : {}), ...(e as object), id } as any]); return id; }
+  add(e: NewEl): string { if (this.kagit && (e.k === 'wall' || e.k === 'furn')) { this.planaCagir(); return ''; } const id = rid(); this.commit([{ z: this.zTop(), ...(this.kagit ? { yz: this.kagit } : {}), ...(e as object), L: this.yazKat(e.L as string), id } as any]); return id; }
   /** Merdivenin çıkacağı yükseklik: BIM'den gelen kat yüksekliği, yoksa son kullanılan */
   get katH() { const h = this.base?.level.height; return h && h > 150 && h < 1500 ? r1(h) : this.prefs.merH; }
   /** Kütüphaneden plana gelecek nesne */
   tefrisYeni(t: Item, at: XY, r: number): Furn { const f: Furn = { id: '', k: 'furn', c: [0, ''], L: 'tefris', z: 0, f: t.id, at, r, w: t.w, d: t.d }; return merdivenMi(t.id) ? merdivenYeni(f, t.id, this.katH) : f; }
   /** Tefrişi yerinde başka boya ya da türe çevirir; tek geri alma adımı */
   degistir(ids: Iterable<string>, u: Uye | ((f: Furn) => Uye | null)) {
-    const l = new Set(ids), out: any[] = []; let els = this.els, sik = 0, san = 0; for (const e of this.els) { if (!l.has(e.id) || e.k !== 'furn' || !this.editable(e)) continue; const h = typeof u === 'function' ? u(e) : u; if (!h) continue; const c = cevir(e, h, els, this.base, this.katH), y = c.yeni; sik = Math.max(sik, c.sikisik); san += c.silinen.length; const at = new Set(c.silinen.map((s) => s.id)); els = els.filter((x) => !at.has(x.id)).map((x) => (x.id === e.id ? y : x)); out.push(y, ...c.silinen.map((s) => ({ id: s.id, k: s.k, x: 1 }))); }
+    const l = new Set(ids), out: any[] = []; let els = this.visible(), sik = 0, san = 0; for (const e of this.els) { if (!l.has(e.id) || e.k !== 'furn' || !this.editable(e)) continue; const h = typeof u === 'function' ? u(e) : u; if (!h) continue; const c = cevir(e, h, els, this.base, this.katH), y = c.yeni; sik = Math.max(sik, c.sikisik); san += c.silinen.length; const at = new Set(c.silinen.map((s) => s.id)); els = els.filter((x) => !at.has(x.id)).map((x) => (x.id === e.id ? y : x)); out.push(y, ...c.silinen.map((s) => ({ id: s.id, k: s.k, x: 1 }))); }
     if (!out.length) return; this.commit(out); if (sik > 3) this.toast(`Yer dar: ${sik} cm çakışıyor.`); else if (san) this.toast(`Çevredeki ${san} sandalye masaya katıldı.`);
   }
   del(ids: Iterable<string>) { const m = new Map(this.hepsi.map((e) => [e.id, e])); const r = [...ids].map((i) => m.get(i)).filter((e): e is El => !!e && this.editable(e)); this.commit(r.map((e) => ({ id: e.id, k: e.k, x: 1 }) as any)); this.sel = new Set(); this.changed('ustte'); }
@@ -286,8 +335,8 @@ export class App {
     if (ok.length) { const out = this.repo.commit(d, ok.map(([, b]) => { const { c: _c, ...r } = b; return r; })); h[to].push([ok.map(([a]) => a), out]);
       // Geri yazılan kayıt yeni saat alır; aynı nesnenin öteki adımları bu saati tanımalı, yoksa zincir kopar
       const eski = new Map(ok.flatMap(([, b], i) => (b.c ? [[b.id, [b.c, out[i]]] as const] : []))); for (const l of [h.undo, h.redo]) for (const adim of l) adim[1] = adim[1].map((a) => { const y = eski.get(a.id); return y && a.c && cmpClock(a.c, y[0]) === 0 ? y[1] : a; }); }
-    if (ok.length < after.length) this.toast('Başka cihazda değişen nesneler geri alınmadı.');
-    else if (!this.uc && ok.length) { const y = new Set(ok.map(([a, b]) => ((b.x ? a : b) as El).yz ?? null)); if (!y.has(this.kagit)) { const q = [...y][0]; this.toast(`${q ? (this.yuzey(q)?.ad ?? 'Yüzey') + ' üstündeki' : 'Plandaki'} son işlem ${from === 'undo' ? 'geri alındı' : 'yinelendi'}.`); } }
+    if (after.some((a) => isEl(a as PropRec) && !ok.some(([q]) => q.id === a.id))) this.toast('Başka cihazda değişen nesneler geri alınmadı.');
+    else if (!this.uc && ok.some(([a]) => isEl(a as PropRec))) { const y = new Set(ok.filter(([a]) => isEl(a as PropRec)).map(([a, b]) => ((b.x ? a : b) as El).yz ?? null)); if (!y.has(this.kagit)) { const q = [...y][0]; this.toast(`${q ? (this.yuzey(q)?.ad ?? 'Yüzey') + ' üstündeki' : 'Plandaki'} son işlem ${from === 'undo' ? 'geri alındı' : 'yinelendi'}.`); } }
     // Duran nesne seçili kalır: ölçü ayarlarken geri alınca panel kapanmaz
     if (this.sel.size) { const duran = new Set(this.els.map((e) => e.id)); this.sel = new Set([...this.sel].filter((i) => duran.has(i))); this.changed('ustte'); }
   }
@@ -300,21 +349,21 @@ export class App {
     const hash = await this.repo.putBlob(JSON.stringify({ v: 1, recs } satisfies Snapshot), 'application/json'), no = Math.max(0, ...this.revs(p.id).map((r) => r.no)) + 1;
     const id = rid(); this.put([{ id, k: 'rev', prop: p.id, no, note, at: Date.now(), by: this.prefs.ad, hash, n }]); this.toast(`${this.revLabel(this.rec<Rev>(id)!)} kaydedildi.`, 'tamam'); return id;
   }
-  async revContent(r: Rev): Promise<{ els: El[]; yuz: Map<string, Yuzey> } | null> { const s = await this.repo.getJson<Snapshot>(r.hash); return s?.v === 1 ? { els: s.recs.filter(isEl), yuz: new Map(live<Yuzey>(s.recs, 'yuzey').map((y) => [y.id, y])) } : null; }
+  async revContent(r: Rev): Promise<RevIc | null> { const s = await this.repo.getJson<Snapshot>(r.hash); return s?.v === 1 ? { kat: katKur(s.recs), els: s.recs.filter(isEl), yuz: new Map(live<Yuzey>(s.recs, 'yuzey').map((y) => [y.id, y])) } : null; }
   async openRev(r: Rev | null) { if (!r) { this.viewRev = null; if (this.kagit && !this.yuzey(this.kagit)) this.kagitAc(null); this.changed('icerik'); return; } const e = await this.revContent(r); if (!e) { this.toast('Bu revizyon henüz bu cihaza inmedi. Eşitleme bitince yeniden dene.', 'hata'); return; } this.revEls.set(r.id, e); if (this.kagit && !e.yuz.has(this.kagit)) this.kagitAc(null); this.viewRev = r.id; this.sel = new Set(); this.ghost = null; this.changed('icerik'); }
   async restoreRev(r: Rev) {
     const e = await this.revContent(r); if (!e) return; this.viewRev = null; const now = new Map(this.hepsi.map((x) => [x.id, x])), want = new Map(e.els.map((x) => [x.id, x])); this.commit([...e.yuz.values()].filter((y) => !this.yuzeyler.has(y.id)).map(({ c: _c, ...y }) => y), false);
-    this.commit([...this.hepsi.filter((x) => !want.has(x.id)).map((x) => ({ id: x.id, k: x.k, x: 1 }) as any), ...e.els.filter((x) => { const y = now.get(x.id); return !y || cmpClock(x.c, y.c) !== 0; }).map(({ c: _c, ...x }) => x as any)]);
+    const kr = [...e.kat.ham.values()], ka = this.canliKat.ham; this.commit([...kr.filter((l) => JSON.stringify(l) !== JSON.stringify(ka.get(l.id))), ...[...ka.values()].filter((l) => l.g && !e.kat.ham.has(l.id)).map((l) => ({ id: l.id, k: 'layer', x: 1 }) as any), ...this.hepsi.filter((x) => !want.has(x.id)).map((x) => ({ id: x.id, k: x.k, x: 1 }) as any), ...e.els.filter((x) => { const y = now.get(x.id); return !y || cmpClock(x.c, y.c) !== 0; }).map(({ c: _c, ...x }) => x as any)]);
     this.toast(`Öneri ${this.prop?.name}, ${this.revLabel(r)} hâline döndü.`, 'tamam', { ad: 'Geri al', f: () => this.undo() });
   }
   async compare(k: { prop?: string; rev?: string } | null) {
     if (!k) { this.ghost = null; this.changed('icerik'); return; }
-    if (k.rev) { const r = this.rec<Rev>(k.rev)!, e = await this.revContent(r); if (e) this.ghost = { ad: this.revLabel(r), els: e.els }; }
-    else if (k.prop) { const p = this.oneri(k.prop)!, m = await this.repo.load(docOf(p.id)); this.ghost = { ad: 'Öneri ' + p.name, els: [...m.values()].filter((r): r is El => !r.x && isEl(r as PropRec)).sort((a, b) => a.z - b.z) }; }
+    if (k.rev) { const r = this.rec<Rev>(k.rev)!, e = await this.revContent(r); if (e) this.ghost = { ad: this.revLabel(r), els: acikta(e.els, e.kat) }; }
+    else if (k.prop) { const p = this.oneri(k.prop)!, m = await this.repo.load(docOf(p.id)); this.ghost = { ad: 'Öneri ' + p.name, els: acikta([...m.values()].filter((r): r is El => !r.x && isEl(r as PropRec)), katKur(m.values())).sort((a, b) => a.z - b.z) }; }
     this.changed('icerik');
   }
   /** Önerinin planı; yüzeylere çizilenler girmez */
-  async propEls(id: string): Promise<El[]> { const m = await this.repo.load(docOf(id)); return [...m.values()].filter((r): r is El => !r.x && isEl(r as PropRec) && !(r as El).yz); }
+  async propEls(id: string): Promise<El[]> { const m = await this.repo.load(docOf(id)); return acikta([...m.values()].filter((r): r is El => !r.x && isEl(r as PropRec) && !(r as El).yz), katKur(m.values())); }
   /** Karşılaştırılan çizimin açık kâğıttaki bölümü */
   get golge(): El[] { return this.ghost?.els.filter(this.kagitta) ?? []; }
 
@@ -373,7 +422,7 @@ export class App {
   /* ---- AI önerileri ---- */
   async addAi(list: AiProposal[], origin: Prop['origin']) {
     const s = this.sheet, p = this.prop; if (!s || !p) return; const src = this.tum.slice(), warn: string[] = [], kayit = this.yanKayit(); let first = '';
-    for (const q of list) { const r = applyAi(src, q, this.planKutu(), this.katH, this.yuzler.values()); warn.push(...r.warnings); const id = await this.addProp(s.id, { title: q.title, why: q.why, els: r.els, kayit, origin, src: p.id, ac: false }); first ||= id; }
+    for (const q of list) { const r = applyAi(src, q, this.planKutu(), this.katH, this.yuzler.values()); warn.push(...r.warnings); /* AI'ın eklediği tefriş açık yerleşime girer */ const els = r.els.map((e) => (e.id ? e : { ...e, L: this.yazKat(e.L as string) })), id = await this.addProp(s.id, { title: q.title, why: q.why, els, kayit, origin, src: p.id, ac: false }); first ||= id; }
     await this.go(s.project, s.id, first, true); await this.compare({ prop: p.id }); this.toast(`${list.length} öneri eklendi.${this.uc ? '' : ` Soluk çizgiler Öneri ${p.name}.`}${warn.length ? ` ${warn.length} uyarı: ${warn.slice(0, 2).join('; ')}` : ''}`, warn.length ? undefined : 'tamam'); return warn;
   }
 
@@ -381,7 +430,7 @@ export class App {
   fileBase() { const P = this.project, s = this.sheet, p = this.prop, r = this.viewRev ? this.rec<Rev>(this.viewRev) : undefined; return [P?.code || P?.name, s?.name, p && 'Oneri-' + p.name, this.kagit && this.yuzey(this.kagit)?.ad, r && this.revLabel(r)].filter(Boolean).join('_').replace(/ı/g, 'i').replace(/İ/g, 'I').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^\w\-]+/g, '-').slice(0, 90) || 'eskiz'; }
   meta() { const p = this.prop!, rs = this.revs(p.id), r = this.viewRev ? this.rec<Rev>(this.viewRev) : rs[0]; return { project: this.project?.name ?? '', code: this.project?.code ?? '', sheet: this.sheet?.name ?? '', proposal: p.name, title: p.title, revision: r ? this.revLabel(r) + (this.viewRev ? '' : ' sonrası canlı hâl') : '', status: { taslak: 'taslak', onay: 'onaylandı', ret: 'reddedildi' }[p.status], at: new Date().toLocaleString('tr-TR') }; }
   exportDxf() { return writeDxf(this.visible()); }
-  exportDelta() { const m = this.meta(); return JSON.stringify(bimDelta(this.base, this.tum.filter((e) => !e.yz), { ...m, at: new Date().toISOString() }, this.yuzeyOzeti(true)), null, 1); }
+  exportDelta() { const m = this.meta(); return JSON.stringify(bimDelta(this.base, this.gecerli.filter((e) => !e.yz), { ...m, at: new Date().toISOString() }, this.yuzeyOzeti(true)), null, 1); }
   async exportBackup(): Promise<string> {
     await this.repo.flush(); const recs = await this.repo.local.prefix<Rec>('recs', '');
     // Başka cihazda yüklenmiş altlık, görsel ve revizyonlar bu cihazda açılmamış olabilir: önce onlar getirilir

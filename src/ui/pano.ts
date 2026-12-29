@@ -1,0 +1,40 @@
+/**
+ * Kes, kopyala, yapıştır. Pano sistemin panosudur: başka pencerede açık projeye de yapışır.
+ * Aynı yerde imlecin altına, başka öneriye ya da yerleşime ise aynı koordinata yapıştırır.
+ */
+import { app } from '../app';
+import { tasi, type Editor } from '../canvas/editor';
+import { elsBox } from '../canvas/render';
+import { boxOk } from '../core/geom';
+import { rid } from '../core/merge';
+import { isEl, type El } from '../core/types';
+
+const TUR = 'application/x-mynd-eskiz', KAY = 20;
+interface Pano { v: 1; els: El[]; /** alt katmanın ana katmanı */ grup: Record<string, string>; /** kopyalandığı ya da son yapıştığı yer */ yer: string; yz: string | null }
+let ic: Pano | null = null, son = '';
+export const secili = () => app.els.filter((e) => app.sel.has(e.id) && app.editable(e));
+/** 3B öndeyken planın görünmeyen seçimi üstünde iş yapılmaz */
+const kapali = () => app.uc && !app.kagit;
+const yer = (gruplar: Iterable<string>) => [app.prop?.id, app.kagit, ...[...new Set(gruplar)].sort().map((g) => app.yazKat(g))].join();
+
+export function kopyala(d: DataTransfer | null, kes = false): boolean {
+  const l = kapali() || (kes && app.readonly) ? [] : app.readonly ? app.shown.filter((e) => app.sel.has(e.id)) : secili(); if (!l.length) return false;
+  const grup = Object.fromEntries(l.map((e) => [e.L, app.layer(e.L).grup])); ic = { v: 1, els: l, grup, yer: yer(Object.values(grup)), yz: app.kagit }; son = '';
+  d?.setData(TUR, JSON.stringify(ic)); if (kes) app.del(l.map((e) => e.id)); return true;
+}
+function oku(d: DataTransfer | null): Pano | null {
+  if (!d || !d.types.length) return ic; const t = d.getData(TUR); if (!t) return null; if (ic && t.length === JSON.stringify(ic).length && t.includes(ic.els[0].id)) return ic;
+  try { const p = JSON.parse(t); return p?.v === 1 && Array.isArray(p.els) && p.els.every((e: any) => e && typeof e.id === 'string' && typeof e.L === 'string' && isEl(e)) ? (ic = { v: 1, els: p.els, grup: p.grup ?? {}, yer: String(p.yer), yz: p.yz ?? null }) : null; } catch { return null; }
+}
+/** yerinde: nesneler kopyalandıkları koordinata gelir */
+export function yapistir(ed: Editor, d: DataTransfer | null, yerinde = false): boolean {
+  const p = oku(d); if (!p || kapali() || app.readonly) return false; let l = p.els; if (app.kagit) { l = l.filter((e) => e.k !== 'wall' && e.k !== 'furn'); if (l.length < p.els.length) app.planaCagir(); } if (!l.length) return true;
+  const kat = (L: string) => app.yazKat(app.gruplar.some((g) => g.id === (p.grup[L] ?? L)) ? (p.grup[L] ?? L) : 'eskiz'), hedef = new Set(l.map((e) => kat(e.L))); for (const k of hedef) if (!app.cizilir(k)) return true;
+  const Y = yer(l.map((e) => app.layer(kat(e.L)).grup)), ayniDuzlem = p.yz === app.kagit, b = elsBox(l), G = app.prefs.grid || 1, im = ed.imlec; let dx = 0, dy = 0;
+  if (!(ayniDuzlem && (yerinde || Y !== p.yer)) && boxOk(b)) { const h = im ?? (ayniDuzlem ? null : ed.orta); if (h) { dx = Math.round((h[0] - (b[0] + b[2]) / 2) / G) * G; dy = Math.round((h[1] - (b[1] + b[3]) / 2) / G) * G; } else { dx = KAY; dy = -KAY; } }
+  while (!yerinde && `${Y}|${dx},${dy}` === son) { dx += KAY; dy -= KAY; son = ''; } son = `${Y}|${dx},${dy}`; if (Y !== p.yer) p.yer = Y; if (!im && (dx || dy)) p.els = p.els.map((e) => tasi(e, dx, dy));
+  // Nesne bu öneride yoksa BIM bağı korunur; duruyorsa kopya yeni nesnedir
+  const bagli = new Set(app.gecerli.map((e) => e.ref).filter(Boolean)); let z = app.zTop(); const yeni = l.map((e) => { const { c: _c, ref, yz: _y, ...r } = tasi(e, dx, dy) as El & { yz?: string }; return { ...r, id: rid(), L: kat(e.L), z: z++, ...(ref && !bagli.has(ref) ? { ref } : {}), ...(app.kagit ? { yz: app.kagit } : {}) }; });
+  app.commit(yeni as any); app.tool('sec'); app.sel = new Set(yeni.map((e) => e.id)); app.changed('ustte'); return true;
+}
+export function cogalt() { const l = secili(); if (!l.length) return; let z = app.zTop(); const y = l.map((e) => { const { ref: _r, c: _c, ...r } = tasi(e, KAY, -KAY); return { ...r, id: rid(), z: z++ }; }); app.commit(y as any); app.sel = new Set(y.map((e) => e.id)); app.changed('ustte'); }

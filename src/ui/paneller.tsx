@@ -1,11 +1,13 @@
 /** Yan paneller: tefriş, katmanlar, öneriler, revizyonlar. */
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { SABIT } from '../app';
+import type { Grup } from '../core/katman';
+import { AltKatmanlar } from './Katman';
 import type { El, Prop, PropStatus, Rev } from '../core/types';
 import { araTefris, item, KATEGORILER } from '../core/tefris';
 import { fark } from '../core/ai';
 import { Ikon } from './ikon';
-import { IB, Menu, MI, OneriKucuk, Sembol, Sor, tarih, useApp, useUi } from './parca';
+import { Anahtar, IB, Menu, MI, OneriKucuk, Sembol, Sor, tarih, useApp, useUi } from './parca';
 import { useTefSur } from './Yay';
 
 export const Baslik = ({ ad, not }: { ad: string; not?: string }) => { const ui = useUi(); return <header class="panel-bas"><h2>{ad}{not && <small>{not}</small>}</h2><IB ikon="x" ad="Paneli kapat" on={() => ui.ac(null)} /></header>; };
@@ -28,9 +30,11 @@ export function TefrisPanel() {
 
 /* ================= katmanlar ================= */
 export function KatmanPanel() {
-  const a = useApp(), [yeni, setYeni] = useState(false), v = a.prefs.baseVis, sec = [...a.layers].reverse(), n = (id: string) => a.hepsi.filter((e) => e.L === id).length;
-  const tasi = a.els.filter((e) => a.sel.has(e.id));
-  return <><Baslik ad="Katmanlar" /><ul class="katman">{sec.map((l) => <li key={l.id} class={l.vis ? '' : 'gizli-k'}><IB ikon={l.vis ? 'goz' : 'gozyok'} b={20} ad={l.vis ? `${l.name} katmanını gizle` : `${l.name} katmanını göster`} on={() => a.setLayer({ ...l, vis: l.vis ? 0 : 1 })} /><div><b>{l.name}</b><small>{l.id === a.cizKat ? 'kalem buraya yazar' : `${n(l.id)} nesne`}</small><input type="range" min="0.1" max="1" step="0.05" value={l.op} aria-label={l.name + ' saydamlığı'} onChange={(e) => a.setLayer({ ...l, op: +e.currentTarget.value })} /></div>{tasi.length > 0 && !tasi.every((e) => e.L === l.id) && l.id !== 'altresim' && <button class="d kucuk-d" onClick={() => a.commit(tasi.map((e) => ({ ...e, L: l.id })))}>Buraya al</button>}{!tasi.length && !SABIT.includes(l.id) && l.id !== a.cizKat && <IB ikon="kalem" b={18} ad={`Kalemi ${l.name} katmanına al`} on={() => a.setPrefs({ kat: l.id })} />}<IB ikon={l.lock ? 'kilit' : 'acikkilit'} b={20} ad={l.lock ? `${l.name} kilidini aç` : `${l.name} katmanını kilitle`} acik={!!l.lock} on={() => a.setLayer({ ...l, lock: l.lock ? 0 : 1 })} /></li>)}</ul>
+  const a = useApp(), [yeni, setYeni] = useState(false), v = a.prefs.baseVis, n = (g: Grup) => a.hepsi.filter((e) => g.yaprak.some((y) => y.id === e.L)).length, aktif = a.grup(a.aktifKat).id;
+  const tasi = a.els.filter((e) => a.sel.has(e.id)), ozel = (g: Grup) => !SABIT.includes(g.id) && g.id !== 'eskiz';
+  return <><Baslik ad="Katmanlar" /><ul class="katman">{[...a.gruplar].reverse().map((g) => <li key={g.id} class={(g.vis ? '' : 'gizli-k') + (g.id === aktif ? ' aktif' : '')}><div class="kat-ust"><IB ikon={g.vis ? 'goz' : 'gozyok'} b={20} ad={g.vis ? `${g.name} katmanını gizle` : `${g.name} katmanını göster`} on={() => a.setLayer({ id: g.id, vis: g.vis ? 0 : 1 })} /><div><b>{g.name}</b><small>{g.id === aktif ? 'aktif' : `${n(g)} nesne`}</small><input type="range" min="0.1" max="1" step="0.05" value={g.op} aria-label={g.name + ' saydamlığı'} onChange={(e) => a.setLayer({ id: g.id, op: +e.currentTarget.value })} /></div>{tasi.length > 0 && !tasi.every((e) => a.layer(e.L).grup === g.id) && g.id !== 'altresim' && <button class="d kucuk-d" onClick={() => a.commit(tasi.map((e) => ({ ...e, L: g.ac })))}>Buraya al</button>}{!tasi.length && !SABIT.includes(g.id) && g.ac !== a.cizKat && <IB ikon="kalem" b={18} ad={`Kalemi ${g.name} katmanına al`} on={() => a.altSec(g.ac)} />}
+      {ozel(g) && !a.readonly && <Menu ad={`${g.name} işlemleri`} dcls="ib" dugme={<Ikon ad="menu" b={18} />}>{(kapat) => <>{a.gruplar.filter((x) => x.id !== g.id && x.id !== 'altresim').map((x) => <button key={x.id} role="menuitem" onClick={() => { kapat(); a.grupla(g.id, x.id); }}>{x.name} grubuna al</button>)}<button role="menuitem" class="kir" onClick={() => { kapat(); a.katSil(g.id); }}>Sil</button></>}</Menu>}<IB ikon={g.lock ? 'kilit' : 'acikkilit'} b={20} ad={g.lock ? `${g.name} kilidini aç` : `${g.name} katmanını kilitle`} acik={!!g.lock} on={() => a.setLayer({ id: g.id, lock: g.lock ? 0 : 1 })} /></div>
+      {g.id !== 'altresim' && (g.yaprak.length > 1 || g.id === aktif) && <AltKatmanlar g={g} />}{g.yaprak.length > 1 && <Anahtar ad="Aynı anda biri açık" acik={g.tek} on={() => a.setLayer({ id: g.id, tek: g.tek ? 0 : 1 })} />}</li>)}</ul>
     <button class="d gen" disabled={!a.prop} onClick={() => setYeni(true)}><Ikon ad="arti" b={18} />Katman ekle</button>
     {a.base && <><h3>Altlık</h3><label class="kaydir satir"><span>Koyuluk</span><input type="range" min="0.15" max="1" step="0.05" value={a.prefs.baseOp} aria-label="Altlık koyuluğu" onInput={(e) => a.setPrefs({ baseOp: +e.currentTarget.value }, 'icerik')} /></label><div class="altlik-sec">{([['duvar', 'Duvar ve boşluk', a.base.walls.length + a.base.columns.length], ['mekan', 'Mekân adı ve m²', a.base.rooms.length], ['aks', 'Akslar', a.base.axes.length], ['tefris', 'BIM tefrişi (soluk)', a.base.furniture.length], ['cizgi', 'DXF çizgileri', a.base.lines.length], ['yazi', 'DXF yazıları', a.base.texts.length]] as const).filter(([, , c]) => c).map(([k, ad]) => <label key={k} class="anahtar"><span>{ad}</span><input type="checkbox" role="switch" checked={v[k]} onChange={(e) => a.setPrefs({ baseVis: { ...v, [k]: e.currentTarget.checked } }, 'icerik')} /></label>)}</div></>}
     {yeni && <Sor ad="Katman ekle" etiket="Katman adı" tamam="Ekle" kapat={() => setYeni(false)} on={(x) => a.addLayer(x)} />}</>;
@@ -54,7 +58,7 @@ export function OneriPanel() {
 const adi = (e: El) => (e.k === 'furn' ? item(e.f)?.ad ?? e.lab ?? e.f : { stroke: 'Kalem çizgisi', line: 'Çizgi', wall: 'Duvar', area: 'Alan', dim: 'Ölçü', note: 'Not', img: 'Görsel' }[e.k]);
 const topla = (l: El[]) => { const m = new Map<string, number>(); l.forEach((e) => m.set(adi(e), (m.get(adi(e)) ?? 0) + 1)); return [...m].map(([k, n]) => (n > 1 ? `${n} ${k.toLocaleLowerCase('tr')}` : k)).join(', '); };
 /** Bindirilen öneri ya da revizyonla açık olan arasındaki fark */
-export function FarkOzet() { const a = useApp(), g = a.ghost; const f = useMemo(() => g && fark(g.els, a.tum), [g, a.tum]); if (!g || !f) return null; return <section class="fark"><h3>{g.ad} ile fark</h3>{!f.eklenen.length && !f.silinen.length && !f.degisen.length ? <p>İki çizim aynı.</p> : <dl>{f.eklenen.length > 0 && <><dt>Eklenen</dt><dd>{topla(f.eklenen)}</dd></>}{f.silinen.length > 0 && <><dt>Kaldırılan</dt><dd>{topla(f.silinen)}</dd></>}{f.degisen.length > 0 && <><dt>Değişen</dt><dd>{topla(f.degisen.map(([, y]) => y))}</dd></>}</dl>}<button class="d kucuk-d" onClick={() => void a.compare(null)}>Bindirmeyi kaldır</button></section>; }
+export function FarkOzet() { const a = useApp(), g = a.ghost; const f = useMemo(() => g && fark(g.els, a.gecerli), [g, a.tum, a.layers]); if (!g || !f) return null; return <section class="fark"><h3>{g.ad} ile fark</h3>{!f.eklenen.length && !f.silinen.length && !f.degisen.length ? <p>İki çizim aynı.</p> : <dl>{f.eklenen.length > 0 && <><dt>Eklenen</dt><dd>{topla(f.eklenen)}</dd></>}{f.silinen.length > 0 && <><dt>Kaldırılan</dt><dd>{topla(f.silinen)}</dd></>}{f.degisen.length > 0 && <><dt>Değişen</dt><dd>{topla(f.degisen.map(([, y]) => y))}</dd></>}</dl>}<button class="d kucuk-d" onClick={() => void a.compare(null)}>Bindirmeyi kaldır</button></section>; }
 
 /* ================= revizyonlar ================= */
 export function RevizyonPanel() {
