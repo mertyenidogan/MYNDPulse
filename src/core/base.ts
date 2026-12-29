@@ -76,8 +76,8 @@ export function baseBox(m: BaseModel): Box {
 }
 
 /** Duvara yaslanan tefriş: en yakın duvar yüzüne sırtını döner. Yakında duvar yoksa null. */
-export function snapToWall(at: XY, d: number, faces: Seg[], reach: number): { at: XY; r: number } | null {
-  let best: { at: XY; r: number; e: number } | null = null;
+export function snapToWall(at: XY, d: number, faces: Seg[], reach: number): { at: XY; r: number; /** yüzün bir ucu */ uc: XY } | null {
+  let best: { at: XY; r: number; uc: XY; e: number } | null = null;
   for (const f of faces) {
     if (!f.n) continue;
     const ux = f.b[0] - f.a[0], uy = f.b[1] - f.a[1], l = Math.hypot(ux, uy);
@@ -90,9 +90,9 @@ export function snapToWall(at: XY, d: number, faces: Seg[], reach: number): { at
     if (e > reach || (best && e >= best.e)) continue;
     // sırt (+Y) duvara, yani -n yönüne bakacak
     const r = (Math.atan2(-f.n[1], -f.n[0]) * 180) / Math.PI - 90;
-    best = { at: [at[0] + f.n[0] * (d / 2 - h), at[1] + f.n[1] * (d / 2 - h)], r: ((r % 360) + 360) % 360, e };
+    best = { at: [at[0] + f.n[0] * (d / 2 - h), at[1] + f.n[1] * (d / 2 - h)], r: ((r % 360) + 360) % 360, uc: f.a, e };
   }
-  return best && { at: best.at, r: best.r };
+  return best && { at: best.at, r: best.r, uc: best.uc };
 }
 /** Kapı ve pencere: duvar eksenine oturur, derinliği duvar kalınlığı olur. */
 export function snapIntoWall(at: XY, r0: number, axes: { a: XY; b: XY; t: number }[], reach: number): { at: XY; r: number; d: number } | null {

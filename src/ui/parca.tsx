@@ -11,7 +11,7 @@ import { boxGrow, boxOk, boxUnion } from '../core/geom';
 import { item } from '../core/tefris';
 import { Ikon } from './ikon';
 
-export interface Ui { ed: Editor | null; bag: Baglanti; panel: string | null; ac: (p: string | null) => void; pencere: string | null; pen: (p: string | null) => void; dosyaSec: (altlik?: boolean) => void; dar: boolean }
+export interface Ui { ed: Editor | null; bag: Baglanti; panel: string | null; ac: (p: string | null) => void; pencere: string | null; pen: (p: string | null) => void; dosyaSec: (altlik?: boolean) => void; dar: boolean; /** açık yarım daire */ yay: string | null; yayAc: (b: string | null) => void; tefKat: string; tefKatSec: (k: string) => void }
 export const UiCtx = createContext<Ui>(null as unknown as Ui);
 export const useUi = () => useContext(UiCtx);
 /** Uygulama her değiştiğinde yeniden çizer */

@@ -1,28 +1,26 @@
 /** Yan paneller: tefriş, katmanlar, öneriler, revizyonlar. */
-import { useMemo, useRef, useState } from 'preact/hooks';
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { SABIT } from '../app';
 import type { El, Prop, PropStatus, Rev } from '../core/types';
 import { araTefris, item, KATEGORILER } from '../core/tefris';
 import { fark } from '../core/ai';
 import { Ikon } from './ikon';
 import { IB, Menu, MI, OneriKucuk, Sembol, Sor, tarih, useApp, useUi } from './parca';
+import { useTefSur } from './Yay';
 
 const Baslik = ({ ad, not }: { ad: string; not?: string }) => { const ui = useUi(); return <header class="panel-bas"><h2>{ad}{not && <small>{not}</small>}</h2><IB ikon="x" ad="Paneli kapat" on={() => ui.ac(null)} /></header>; };
 
 /* ================= tefriş ================= */
 export function TefrisPanel() {
-  const a = useApp(), ui = useUi(), [q, setQ] = useState(''), [kat, setKat] = useState<string>('Sık'), liste = useMemo(() => (q ? araTefris(q) : kat === 'Sık' ? a.prefs.fav.map(item).filter((x) => !!x) : araTefris('', kat)), [q, kat, a.prefs.fav]);
-  const birakti = useRef(-1e9), sur = useRef<{ id: string; x: number; y: number; on: boolean; pid: number; yatay: boolean } | null>(null);
-  const cik = () => { const s = sur.current; sur.current = null; if (s?.on) ui.ed?.dragFrom(s.id, { clientX: -1, clientY: -1 }, 'iptal'); };
+  const a = useApp(), ui = useUi(), [q, setQ] = useState(''), kat = ui.tefKat, setKat = ui.tefKatSec, liste = useMemo(() => (q ? araTefris(q) : kat === 'Sık' ? a.prefs.fav.map(item).filter((x) => !!x) : araTefris('', kat)), [q, kat, a.prefs.fav]), sur = useTefSur(true), ara = useRef<HTMLInputElement>(null);
+  // Klavyeli cihazda aramaya hemen yazılır; dokunmatikte ekran klavyesi kendiliğinden açılmaz
+  useEffect(() => { if (matchMedia('(pointer: fine)').matches) ara.current?.focus(); }, []);
+  const ilk = () => { const t = liste[0]; if (!t || a.readonly) return; a.sel = new Set(); a.place = t.id; a.tool('tefris'); ara.current?.blur(); };
   return <><Baslik ad="Tefriş" not="Sürükle ya da dokunup plana yerleştir" />
-    <div class="ara"><Ikon ad="ara" b={18} /><input type="search" placeholder="Koltuk, evye, 160…" aria-label="Tefriş ara" value={q} onInput={(e) => setQ(e.currentTarget.value)} /></div>
+    <div class="ara"><Ikon ad="ara" b={18} /><input ref={ara} type="search" placeholder="Koltuk, evye, 160…" aria-label="Tefriş ara" value={q} onInput={(e) => setQ(e.currentTarget.value)} onKeyDown={(e) => { if (e.key === 'Enter' && q) ilk(); else if (e.key === 'Escape') { e.preventDefault(); if (q) setQ(''); else { e.currentTarget.blur(); ui.ac(null); } } }} /></div>
     {!q && <div class="seritler" role="tablist" aria-label="Tefriş türü">{['Sık', ...KATEGORILER].map((k) => <button key={k} role="tab" aria-selected={k === kat} onClick={() => setKat(k)}>{k}</button>)}</div>}
     <div class="tef-izgara">{liste.map((t) => { const fav = a.prefs.fav.includes(t.id); return <div key={t.id} class={'tef' + (a.place === t.id ? ' on' : '')}>
-      <button type="button" class="tef-d" aria-pressed={a.place === t.id} aria-label={`${t.ad}, ${t.w} × ${t.d} cm`}
-        onPointerDown={(e) => { if (e.button) return; sur.current = { id: t.id, x: e.clientX, y: e.clientY, on: false, pid: e.pointerId, yatay: false }; }}
-        onPointerMove={(e) => { const s = sur.current; if (!s || s.pid !== e.pointerId) return; const dx = e.clientX - s.x, dy = e.clientY - s.y; if (!s.on) { if (Math.hypot(dx, dy) < 9) return; if (e.pointerType === 'touch' && !ui.dar && Math.abs(dy) > Math.abs(dx)) { sur.current = null; return; } if (e.pointerType === 'touch' && ui.dar && dy > -Math.abs(dx)) { sur.current = null; return; } s.on = true; e.currentTarget.setPointerCapture(e.pointerId); if (ui.dar) document.body.classList.add('surukle'); } ui.ed?.dragFrom(s.id, e, 'surukle'); }}
-        onPointerUp={(e) => { const s = sur.current; sur.current = null; document.body.classList.remove('surukle'); if (s?.on) { birakti.current = performance.now(); ui.ed?.dragFrom(s.id, e, 'birak'); } }} onPointerCancel={() => { document.body.classList.remove('surukle'); cik(); }}
-        onClick={() => { if (performance.now() - birakti.current < 400) return; /* sürükleyip bırakınca gelen tıklama */ if (a.readonly) { a.toast(a.prop ? 'Revizyon salt okunur.' : 'Önce bir pafta aç.'); return; } a.sel = new Set(); a.place = a.place === t.id ? null : t.id; a.tool(a.place ? 'tefris' : 'sec'); if (ui.dar) ui.ac(null); }}>
-        <Sembol id={t.id} /><span>{t.ad}</span><small>{t.w} × {t.d}</small></button>
+      <button type="button" class="tef-d" aria-pressed={a.place === t.id} aria-label={`${t.ad}, ${t.w} × ${t.d} cm`} {...sur(t.id)}><Sembol id={t.id} /><span>{t.ad}</span><small>{t.w} × {t.d}</small></button>
       <button type="button" class={'yildiz' + (fav ? ' on' : '')} aria-label={fav ? 'Sık kullanılanlardan çıkar' : 'Sık kullanılanlara ekle'} aria-pressed={fav} onClick={() => a.setPrefs({ fav: fav ? a.prefs.fav.filter((x) => x !== t.id) : [t.id, ...a.prefs.fav] })}><Ikon ad="yildiz" b={16} /></button></div>; })}</div>
     {!liste.length && <p class="bos-not">{q ? `“${q}” bulunamadı.` : 'Yıldıza dokunduğun tefrişler burada durur.'}</p>}</>;
 }
@@ -31,9 +29,9 @@ export function TefrisPanel() {
 export function KatmanPanel() {
   const a = useApp(), [yeni, setYeni] = useState(false), v = a.prefs.baseVis, sec = [...a.layers].reverse(), n = (id: string) => a.els.filter((e) => e.L === id).length;
   const tasi = a.els.filter((e) => a.sel.has(e.id));
-  return <><Baslik ad="Katmanlar" /><ul class="katman">{sec.map((l) => <li key={l.id} class={l.vis ? '' : 'gizli-k'}><IB ikon={l.vis ? 'goz' : 'gozyok'} b={20} ad={l.vis ? `${l.name} katmanını gizle` : `${l.name} katmanını göster`} on={() => a.setLayer({ ...l, vis: l.vis ? 0 : 1 })} /><div><b>{l.name}</b><small>{n(l.id)} nesne</small><input type="range" min="0.1" max="1" step="0.05" value={l.op} aria-label={l.name + ' saydamlığı'} onChange={(e) => a.setLayer({ ...l, op: +e.currentTarget.value })} /></div>{tasi.length > 0 && !tasi.every((e) => e.L === l.id) && l.id !== 'altresim' && <button class="d kucuk-d" onClick={() => a.commit(tasi.map((e) => ({ ...e, L: l.id })))}>Buraya al</button>}<IB ikon={l.lock ? 'kilit' : 'acikkilit'} b={20} ad={l.lock ? `${l.name} kilidini aç` : `${l.name} katmanını kilitle`} acik={!!l.lock} on={() => a.setLayer({ ...l, lock: l.lock ? 0 : 1 })} /></li>)}</ul>
+  return <><Baslik ad="Katmanlar" /><ul class="katman">{sec.map((l) => <li key={l.id} class={l.vis ? '' : 'gizli-k'}><IB ikon={l.vis ? 'goz' : 'gozyok'} b={20} ad={l.vis ? `${l.name} katmanını gizle` : `${l.name} katmanını göster`} on={() => a.setLayer({ ...l, vis: l.vis ? 0 : 1 })} /><div><b>{l.name}</b><small>{l.id === a.cizKat ? 'kalem buraya yazar' : `${n(l.id)} nesne`}</small><input type="range" min="0.1" max="1" step="0.05" value={l.op} aria-label={l.name + ' saydamlığı'} onChange={(e) => a.setLayer({ ...l, op: +e.currentTarget.value })} /></div>{tasi.length > 0 && !tasi.every((e) => e.L === l.id) && l.id !== 'altresim' && <button class="d kucuk-d" onClick={() => a.commit(tasi.map((e) => ({ ...e, L: l.id })))}>Buraya al</button>}{!tasi.length && !SABIT.includes(l.id) && l.id !== a.cizKat && <IB ikon="kalem" b={18} ad={`Kalemi ${l.name} katmanına al`} on={() => a.setPrefs({ kat: l.id })} />}<IB ikon={l.lock ? 'kilit' : 'acikkilit'} b={20} ad={l.lock ? `${l.name} kilidini aç` : `${l.name} katmanını kilitle`} acik={!!l.lock} on={() => a.setLayer({ ...l, lock: l.lock ? 0 : 1 })} /></li>)}</ul>
     <button class="d gen" disabled={!a.prop} onClick={() => setYeni(true)}><Ikon ad="arti" b={18} />Katman ekle</button>
-    {a.base && <><h3>Altlık</h3><div class="altlik-sec">{([['duvar', 'Duvar ve boşluk', a.base.walls.length + a.base.columns.length], ['mekan', 'Mekân adı ve m²', a.base.rooms.length], ['aks', 'Akslar', a.base.axes.length], ['tefris', 'BIM tefrişi (soluk)', a.base.furniture.length], ['cizgi', 'DXF çizgileri', a.base.lines.length], ['yazi', 'DXF yazıları', a.base.texts.length]] as const).filter(([, , c]) => c).map(([k, ad]) => <label key={k} class="anahtar"><span>{ad}</span><input type="checkbox" role="switch" checked={v[k]} onChange={(e) => a.setPrefs({ baseVis: { ...v, [k]: e.currentTarget.checked } }, 'icerik')} /></label>)}</div></>}
+    {a.base && <><h3>Altlık</h3><label class="kaydir satir"><span>Koyuluk</span><input type="range" min="0.15" max="1" step="0.05" value={a.prefs.baseOp} aria-label="Altlık koyuluğu" onInput={(e) => a.setPrefs({ baseOp: +e.currentTarget.value }, 'icerik')} /></label><div class="altlik-sec">{([['duvar', 'Duvar ve boşluk', a.base.walls.length + a.base.columns.length], ['mekan', 'Mekân adı ve m²', a.base.rooms.length], ['aks', 'Akslar', a.base.axes.length], ['tefris', 'BIM tefrişi (soluk)', a.base.furniture.length], ['cizgi', 'DXF çizgileri', a.base.lines.length], ['yazi', 'DXF yazıları', a.base.texts.length]] as const).filter(([, , c]) => c).map(([k, ad]) => <label key={k} class="anahtar"><span>{ad}</span><input type="checkbox" role="switch" checked={v[k]} onChange={(e) => a.setPrefs({ baseVis: { ...v, [k]: e.currentTarget.checked } }, 'icerik')} /></label>)}</div></>}
     {yeni && <Sor ad="Katman ekle" etiket="Katman adı" tamam="Ekle" kapat={() => setYeni(false)} on={(x) => a.addLayer(x)} />}</>;
 }
 

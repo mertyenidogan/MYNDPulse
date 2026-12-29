@@ -16,11 +16,11 @@ import type { Sync, SyncState } from './sync/engine';
 export type ToolId = 'sec' | 'el' | 'kalem' | 'kursun' | 'fosfor' | 'cizgi' | 'duvar' | 'alan' | 'dikdortgen' | 'olcu' | 'not' | 'silgi' | 'tefris' | 'kalibre';
 export interface Layer { id: string; name: string; o: number; vis: 0 | 1; lock: 0 | 1; op: number }
 export interface Prefs {
-  tool: ToolId; col: string; w: Record<string, number>; wallT: number; paper: Kagit; grid: number; snap: boolean; showGrid: boolean; pen: 'auto' | 'on' | 'off';
+  tool: ToolId; col: string; w: Record<string, number>; wallT: number; paper: Kagit; /** adım, cm; 0: serbest */ grid: number; /** çizilenlere yapış */ snap: boolean; /** altlık planına da yapış */ snapBase: boolean; /** yalnız yatay ve düşey */ dik: boolean; showGrid: boolean; gridTip: 'nokta' | 'cizgi'; /** simgelerin altında ad */ adlar: boolean; /** kalemin yazdığı katman */ kat: string; /** altlığın saydamlığı */ baseOp: number; /** altlık planı görünür */ baseGor: boolean; /** başlık başına son araç */ son: Record<string, ToolId>; pen: 'auto' | 'on' | 'off';
   route: { project?: string; sheet?: string; prop?: string }; fav: string[]; ad: string; sag: boolean; dash: boolean; baseVis: { tefris: boolean; mekan: boolean; cizgi: boolean; aks: boolean; yazi: boolean; duvar: boolean };
 }
 const PREFS: Prefs = {
-  tool: 'kalem', col: '#D7262B', w: { kalem: 3, kursun: 2.4, fosfor: 16, cizgi: 2.4, silgi: 22 }, wallT: 10, paper: 'beyaz', grid: 5, snap: true, showGrid: true, pen: 'auto', route: {}, fav: ['koltuk-uclu', 'masa-6', 'yatak-cift', 'gardirop', 'klozet', 'lavabo'], ad: '', sag: false, dash: false,
+  tool: 'kalem', col: '#D7262B', w: { kalem: 3, kursun: 2.4, fosfor: 16, cizgi: 2.4, silgi: 22 }, wallT: 10, paper: 'beyaz', grid: 5, snap: true, snapBase: true, dik: false, showGrid: true, gridTip: 'nokta', adlar: true, kat: 'eskiz', baseOp: 1, baseGor: true, son: {}, pen: 'auto', route: {}, fav: ['koltuk-uclu', 'masa-6', 'yatak-cift', 'gardirop', 'klozet', 'lavabo'], ad: '', sag: false, dash: false,
   baseVis: { tefris: false, mekan: true, cizgi: true, aks: true, yazi: true, duvar: true },
 };
 const loadPrefs = (): Prefs => { try { const p = JSON.parse(localStorage.getItem('mynd-eskiz-tercih') ?? '{}'); return { ...PREFS, ...p, w: { ...PREFS.w, ...p.w }, baseVis: { ...PREFS.baseVis, ...p.baseVis } }; } catch { return structuredClone(PREFS); } };
@@ -28,6 +28,8 @@ const loadPrefs = (): Prefs => { try { const p = JSON.parse(localStorage.getItem
 export interface Toast { id: number; t: string; tip?: 'hata' | 'tamam'; is?: { ad: string; f: () => void } }
 export interface Snapshot { v: 1; recs: PropRec[] }
 export interface Edit { at: XY; id?: string; t: string; pin?: 1 }
+/** Kendi nesnesi olan katmanlar; kalem bunlara yazmaz */
+export const SABIT = ['altresim', 'tefris', 'yapi', 'notlar'];
 const docOf = (prop: string) => 'p-' + prop;
 const live = <T extends Rec>(m: Iterable<Rec> | undefined, k: string): T[] => { const o: T[] = []; for (const r of m ?? []) if (r.k === k && !r.x) o.push(r as T); return o; };
 const byO = (a: { o: number; id: string }, b: { o: number; id: string }) => a.o - b.o || (a.id < b.id ? -1 : 1);
@@ -46,6 +48,7 @@ export class App {
   private subs = new Set<() => void>(); private canvasSubs = new Set<(k: 'icerik' | 'sayfa' | 'ustte', hasar?: Box) => void>();
   private hist = new Map<string, { undo: Rec[][][]; redo: Rec[][][] }>(); private images = new Map<string, CanvasImageSource | null | 'bekle'>();
   private geo: { faces: Seg[]; axes: { a: XY; b: XY; t: number }[]; snap: SnapIndex } | null = null; private geoKey: unknown[] = [];
+  private yak: { faces: Seg[]; axes: { a: XY; b: XY; t: number }[]; snap: SnapIndex } | null = null; private yakKey: unknown[] = [];
   private revEls: Map<string, El[]> = new Map();
 
   /* ---- bildirim ---- */
@@ -174,9 +177,18 @@ export class App {
   visible() { const v = new Map(this.layers.map((l) => [l.id, l.vis])); return this.shown.filter((e) => v.get(e.L) !== 0); }
   editable(e: El) { const l = this.layer(e.L); return l.vis === 1 && l.lock === 0; }
   setLayer(l: Layer) { if (!this.prop) return; this.commit([{ k: 'layer', ...l } as any], false); }
-  addLayer(name: string) { const id = rid(6); this.setLayer({ id, name, o: Math.max(...this.layers.map((l) => l.o)) + 10, vis: 1, lock: 0, op: 1 }); return id; }
+  addLayer(name: string) { const id = rid(6); this.setLayer({ id, name, o: Math.max(...this.layers.map((l) => l.o)) + 10, vis: 1, lock: 0, op: 1 }); this.setPrefs({ kat: id }); return id; }
 
   get geometry() { const k = [this.base, this.geoN]; if (!this.geo || k.some((v, i) => v !== this.geoKey[i])) { this.geoKey = k; this.geo = { faces: wallFaces(this.base, this.els), axes: wallAxes(this.base, this.els), snap: snapPoints(this.base, this.els) }; } return this.geo; }
+  /** Ekranda ve çıktıda görünen altlık planı */
+  get altlik() { return this.prefs.baseGor ? this.base : null; }
+  /** Yakalamanın baktığı yerler: görünen çizimler ve açıksa altlığın görünen parçaları */
+  get yakalama() {
+    const { snapBase, baseVis: v } = this.prefs, k = [this.altlik, this.geoN, snapBase, v]; if (this.yak && k.every((x, i) => x === this.yakKey[i])) return this.yak; this.yakKey = k;
+    const b = snapBase && this.altlik ? { ...this.altlik, ...(v.duvar ? {} : { walls: [], columns: [], openings: [], stairs: [], rooms: [] }), ...(v.cizgi ? {} : { lines: [] }) } : null, e = this.visible(); return (this.yak = { faces: wallFaces(b, e), axes: wallAxes(b, e), snap: snapPoints(b, e) });
+  }
+  /** Kalem, çizgi ve alanın yazıldığı katman: silinmiş ya da başka öneride kalmış katman yerine Eskiz */
+  get cizKat() { const k = this.prefs.kat; return this.layers.some((l) => l.id === k) && !SABIT.includes(k) ? k : 'eskiz'; }
   /** Paftanın açılış alanı */
   home(): Box { let b = this.sheet?.box; if (b && boxOk(b)) return b; b = this.base ? baseBox(this.base) : elsBox(this.shown); if (this.base && this.shown.length) { const e = elsBox(this.shown); if (boxOk(e)) b = boxOk(b) ? boxUnion(b, e) : e; } return boxOk(b) ? boxGrow(b, Math.max(20, (b[2] - b[0]) * 0.02)) : [-300, -200, 300, 200]; }
 

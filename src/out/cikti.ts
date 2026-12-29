@@ -19,8 +19,8 @@ async function bekle(app: App) { const hs = [...app.visible().filter((e) => e.k 
 export function planCiz(app: App, c: CanvasRenderingContext2D, b: Box, k: number, ox = 0, oy = 0, els: El[] = app.visible()) {
   const d: Draw = { c, z: k, t: KAGIT.beyaz, img: (h) => app.image(h) }, ops = new Map(app.layers.map((l) => [l.id, l.op]));
   c.save(); c.beginPath(); c.rect(ox, oy, (b[2] - b[0]) * k, (b[3] - b[1]) * k); c.clip(); c.translate(ox - b[0] * k, oy + b[3] * k); c.scale(k, -k);
-  for (const e of els) if (e.k === 'img') { c.globalAlpha = ops.get(e.L) ?? 1; drawEl(d, e, b); } c.globalAlpha = 1; if (app.base) drawBase(d, app.base, app.prefs.baseVis, b);
-  drawEls(d, els, { base: app.prefs.baseVis.mekan ? app.base : null, hepsi: app.shown, op: (l) => ops.get(l) ?? 1, sira: (l) => app.layer(l).o, view: b }); c.restore();
+  for (const e of els) if (e.k === 'img') { c.globalAlpha = ops.get(e.L) ?? 1; drawEl(d, e, b); } c.globalAlpha = 1; if (app.altlik) { c.globalAlpha = app.prefs.baseOp; drawBase(d, app.altlik, app.prefs.baseVis, b); c.globalAlpha = 1; }
+  drawEls(d, els, { base: app.prefs.baseVis.mekan ? app.altlik : null, hepsi: app.shown, op: (l) => ops.get(l) ?? 1, sira: (l) => app.layer(l).o, view: b }); c.restore();
 }
 export async function png(app: App, uzun = 2400): Promise<Blob> {
   await bekle(app); const b = ciktiKutusu(app), k = uzun / Math.max(b[2] - b[0], b[3] - b[1]), c = canvas((b[2] - b[0]) * k, (b[3] - b[1]) * k), x = c.getContext('2d')!; x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); planCiz(app, x, b, k); return toBlob(c, 'image/png');

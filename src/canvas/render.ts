@@ -6,10 +6,10 @@ import { boxOk } from '../core/geom';
 import { cizgiYolu, ortu } from './murekkep';
 
 export type Kagit = 'beyaz' | 'eskiz' | 'siyah';
-export const KAGIT: Record<Kagit, { bg: string; ink: string; soft: string; faint: string; grid: string; grid2: string; fill: string; wall: string; koyu: boolean }> = {
-  beyaz: { bg: '#FFFFFF', ink: '#1E1E1E', soft: '#6B6B68', faint: '#A9A9A4', grid: '#F0F0EE', grid2: '#E2E2DF', fill: '#FFFFFF', wall: '#2A2A2A', koyu: false },
-  eskiz: { bg: '#F6EFD9', ink: '#22201B', soft: '#6F6959', faint: '#ACA48E', grid: '#EEE6CD', grid2: '#E2D8BB', fill: '#FBF6E6', wall: '#2F2C25', koyu: false },
-  siyah: { bg: '#161616', ink: '#F2F2EF', soft: '#A3A39E', faint: '#6A6A66', grid: '#1E1E1E', grid2: '#2A2A2A', fill: '#1D1D1D', wall: '#E4E4E0', koyu: true },
+export const KAGIT: Record<Kagit, { bg: string; ink: string; soft: string; faint: string; grid: string; grid2: string; nokta: string; nokta2: string; fill: string; wall: string; koyu: boolean }> = {
+  beyaz: { bg: '#FFFFFF', ink: '#1E1E1E', soft: '#6B6B68', faint: '#A9A9A4', grid: '#EEF1F5', grid2: '#DCE2EA', nokta: '#CBD2DC', nokta2: '#8A94A3', fill: '#FFFFFF', wall: '#2A2A2A', koyu: false },
+  eskiz: { bg: '#F6EFD9', ink: '#22201B', soft: '#6F6959', faint: '#ACA48E', grid: '#EEE6CD', grid2: '#E2D8BB', nokta: '#D6CAA6', nokta2: '#A0936B', fill: '#FBF6E6', wall: '#2F2C25', koyu: false },
+  siyah: { bg: '#14171B', ink: '#F1F4F8', soft: '#A2ABB8', faint: '#66707E', grid: '#1D2127', grid2: '#2A303A', nokta: '#363D49', nokta2: '#6B7686', fill: '#1B1F25', wall: '#DFE4EB', koyu: true },
 };
 export type Theme = (typeof KAGIT)[Kagit];
 
@@ -179,9 +179,18 @@ export function drawEls(d: Draw, els: El[], o: { base?: BaseModel | null; hepsi:
   c.globalAlpha = 1; if (!ad) drawRooms(d, o.base!, o.hepsi);
 }
 
-export function drawGrid(d: Draw, v: Box) {
-  const { c, z, t } = d, step = z > 0.55 ? 10 : z > 0.09 ? 100 : z > 0.02 ? 500 : 0; if (!step) return;
-  const l = (s: number, col: string, w: number) => { if (s * z < 5) return; c.beginPath(); for (let x = Math.ceil(v[0] / s) * s; x <= v[2]; x += s) { c.moveTo(x, v[1]); c.lineTo(x, v[3]); } for (let y = Math.ceil(v[1] / s) * s; y <= v[3]; y += s) { c.moveTo(v[0], y); c.lineTo(v[2], y); } c.strokeStyle = col; c.lineWidth = w / z; c.stroke(); };
-  l(step, t.grid, 1); l(step * (step === 10 ? 10 : 5), t.grid2, 1);
+/** Nokta aralığı: seçili adımın, ekranda rahat okunan ilk katı */
+export const izgaraAdimi = (adim: number, z: number, en: number) => [5, 10, 25, 50, 100, 200, 500, 1000, 2000, 5000, 10000].find((s) => s % (adim || 10) === 0 && s * z >= en) ?? 0;
+/** Noktalar aygıt pikseline oturtulur: hepsi aynı koyulukta, kaydırırken titremez */
+export function drawGrid(d: Draw, v: Box, adim: number, tip: 'nokta' | 'cizgi', cam: { toScreen(p: XY): XY }, dpr: number) {
+  const { c, z, t } = d, s = izgaraAdimi(adim, z, tip === 'nokta' ? 13 : 9); if (!s) return; const ana = s < 100 ? 100 : s * 5, x0 = Math.ceil(v[0] / s), x1 = Math.floor(v[2] / s), y0 = Math.ceil(v[1] / s), y1 = Math.floor(v[3] / s); if ((x1 - x0) * (y1 - y0) > 40000) return;
+  const X: number[] = [], Y: number[] = [], px = (n: number) => Math.round(n * dpr); for (let i = x0; i <= x1; i++) X.push(px(cam.toScreen([i * s, 0])[0])); for (let i = y0; i <= y1; i++) Y.push(px(cam.toScreen([0, i * s])[1]));
+  const k = Math.max(1, Math.round(1.25 * dpr)), K = Math.max(k + 1, Math.round(2.1 * dpr)), ust = px(cam.toScreen([0, v[3]])[1]), alt = px(cam.toScreen([0, v[1]])[1]), sol = px(cam.toScreen([v[0], 0])[0]), sag = px(cam.toScreen([v[2], 0])[0]); c.save(); c.setTransform(1, 0, 0, 1, 0, 0);
+  for (const b of [false, true]) {
+    if (tip === 'cizgi') { c.fillStyle = b ? t.grid2 : t.grid; X.forEach((x, i) => { if (((x0 + i) * s) % ana === 0 === b) c.fillRect(x, ust, 1, alt - ust); }); Y.forEach((y, i) => { if (((y0 + i) * s) % ana === 0 === b) c.fillRect(sol, y, sag - sol, 1); }); continue; }
+    // Metre köşeleri biraz iri: göz ölçüyü noktadan okur
+    const n = b ? K : k, o = n >> 1; c.fillStyle = b ? t.nokta2 : t.nokta; for (let j = 0; j < Y.length; j++) { const m = ((y0 + j) * s) % ana === 0; if (b && !m) continue; for (let i = 0; i < X.length; i++) if ((m && ((x0 + i) * s) % ana === 0) === b) c.fillRect(X[i] - o, Y[j] - o, n, n); }
+  }
+  c.restore();
 }
 export const elsBox = (els: El[]): Box => els.reduce((b, e) => { const x = elBox(e); return boxOk(x) ? boxUnion(b, x) : b; }, NOBOX);

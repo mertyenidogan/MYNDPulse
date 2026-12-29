@@ -1,6 +1,6 @@
 /** Ana ekran: tuval ve çevresindeki araçlar. */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
-import { app, type ToolId } from '../app';
+import { app } from '../app';
 import { Editor, yaziyor } from '../canvas/editor';
 import type { Area, El, Furn, Img, Note } from '../core/types';
 import { area, dist, m2, mt, normDeg, pathLen, r1, rot } from '../core/geom';
@@ -8,20 +8,23 @@ import { item } from '../core/tefris';
 import type { Baglanti } from '../sync/baglan';
 import { canliBagla, cihazAdi } from '../sync/baglan';
 import { yayinda } from '../platform';
-import { AracAyari, ARACLAR, Cark, CarkDugme } from './Cark';
 import { Ikon } from './ikon';
 import { DURUM, KAYNAK, KatmanPanel, OneriPanel, RevizyonPanel, TefrisPanel } from './paneller';
-import { Bildirimler, IB, Menu, MI, Sor, UiCtx, useApp, useDar, useUi, type Ui } from './parca';
+import { Bildirimler, IB, Sor, UiCtx, useApp, useDar, useUi, type Ui } from './parca';
 import { AiPencere, AyarPencere, CiktiPencere, durumYazi } from './pencereler';
 import { Logo, PaftaMenu, Projeler } from './Projeler';
+import { Anahtarlar, KatmanSerit } from './Serit';
+import { Basliklar, PolyCubuk, TUSLAR } from './Yay';
 
 export function Ana({ bag }: { bag: Baglanti }) {
-  const a = useApp(), dar = useDar(), [ed, setEd] = useState<Editor | null>(null), [panel, ac] = useState<string | null>(null), [pencere, pen] = useState<string | null>(null), [pr, setPr] = useState(!a.project), host = useRef<HTMLDivElement>(null), dosya = useRef<HTMLInputElement>(null), alt = useRef(false), [bir, setBir] = useState(false), [kal, setKal] = useState<{ d: number; f: (cm: number) => void } | null>(null);
+  const a = useApp(), dar = useDar(), [ed, setEd] = useState<Editor | null>(null), [panel, acHam] = useState<string | null>(null), [yay, yayHam] = useState<string | null>(null), [tefKat, tefKatSec] = useState('Sık'), [pencere, pen] = useState<string | null>(null), [pr, setPr] = useState(!a.project), host = useRef<HTMLDivElement>(null), dosya = useRef<HTMLInputElement>(null), alt = useRef(false), son = useRef(5), [bir, setBir] = useState(false), [kal, setKal] = useState<{ d: number; f: (cm: number) => void } | null>(null);
   const al = useCallback(async (l: File[]) => { for (const f of l) { try { await app.importFile(f, alt.current ? 'altlik' : 'yeni'); setPr(!app.project); } catch (e) { app.hata(e); } } alt.current = false; }, []);
   const dosyaSec = useCallback((altlik = false) => { alt.current = altlik; dosya.current!.value = ''; dosya.current!.click(); }, []);
+  // Yarım daire ile panel aynı anda açık durmaz: tuval açık kalır
+  const ac = useCallback((p: string | null | ((x: string | null) => string | null)) => { acHam(p); yayHam(null); }, []), yayAc = useCallback((b: string | null) => { yayHam(b); if (b) acHam((x) => (x === 'tefris' || ref.current.dar ? null : x)); }, []);
   const ref = useRef({ dar, panel, sag: a.prefs.sag }); ref.current = { dar, panel, sag: a.prefs.sag };
   useEffect(() => {
-    const e = new Editor(host.current!, app); e.pad = () => { const r = ref.current; if (r.dar) return [118, 14, 96, 14]; const c = 270, p = r.panel ? 420 : 96; if (innerHeight > innerWidth) return [450, 40, 84, 44]; return innerWidth < 1000 ? [84, r.sag ? c * 0.3 : p, 74, r.sag ? p : 40] : [84, r.sag ? c : p, 60, r.sag ? p : c]; };
+    const e = new Editor(host.current!, app); e.pad = () => { const r = ref.current; if (r.dar) return [112, 16, 122, 16]; const g = 356, sol = (r.panel === 'tefris') !== r.sag; return [66, r.panel && !sol ? g : 76, 62, r.panel && sol ? g : 76]; };
     e.kalibre = (p, q) => { const g = app.els.find((x) => app.sel.has(x.id) && x.k === 'img') as Img | undefined ?? app.els.filter((x) => x.k === 'img').at(-1) as Img | undefined; if (!g) return; setKal({ d: dist(p, q), f: (cm) => { const k = cm / dist(p, q); app.commit([{ ...g, at: [r1(p[0] + (g.at[0] - p[0]) * k), r1(p[1] + (g.at[1] - p[1]) * k)], w: r1(g.w * k), h: r1(g.h * k) }]); app.tool('sec'); app.changed('sayfa'); } }); };
     setEd(e); e.fit(); (window as any).__mynd = { app, ed: e, bag }; void canliBagla(app, e, cihazAdi()); return () => e.destroy();
   }, []);
@@ -36,31 +39,34 @@ export function Ana({ bag }: { bag: Baglanti }) {
     return () => { removeEventListener('dragenter', g); removeEventListener('dragleave', c); removeEventListener('dragover', u); removeEventListener('drop', b); removeEventListener('paste', y); };
   }, []);
   useEffect(() => {
-    const T: Record<string, ToolId> = Object.fromEntries(ARACLAR.map((t) => [t.tus.toLocaleLowerCase('tr'), t.id])); T.c = 'cizgi'; T.h = 'el'; T.f = 'fosfor';
+    // CAD alışkanlığı: F3 yakala, F4 altlık, F7 ızgara, F8 dik, F9 adım
+    const F: Record<string, () => void> = { F3: () => app.setPrefs({ snap: !app.prefs.snap }), F4: () => app.setPrefs(app.prefs.snap ? { snapBase: !app.prefs.snapBase } : { snap: true, snapBase: true }), F7: () => app.setPrefs({ showGrid: !app.prefs.showGrid }, 'icerik'), F8: () => app.setPrefs({ dik: !app.prefs.dik }), F9: () => { son.current = app.prefs.grid || son.current; app.setPrefs({ grid: app.prefs.grid ? 0 : son.current }, 'icerik'); } };
     const k = (e: KeyboardEvent) => {
       if (yaziyor(e.target) || document.querySelector('dialog[open], .projeler')) return; const z = e.ctrlKey || e.metaKey, t = e.key.toLocaleLowerCase('tr');
-      if (z && t === 'z') { e.preventDefault(); if (e.shiftKey) app.redo(); else if (!ed?.polyGeri()) app.undo(); } else if (z && t === 'y') { e.preventDefault(); app.redo(); }
+      if (F[e.key] && !e.repeat && !z && !e.altKey) { e.preventDefault(); F[e.key](); ed?.redrawLive(); } else if (!z && !e.altKey && ed?.yaz(e.key)) e.preventDefault();
+      else if (z && t === 'z') { e.preventDefault(); if (e.shiftKey) app.redo(); else if (!ed?.polyGeri()) app.undo(); } else if (z && t === 'y') { e.preventDefault(); app.redo(); }
       else if (z && t === 'd') { e.preventDefault(); cogalt(); } else if (z && t === 'a') { e.preventDefault(); app.tool('sec'); app.sel = new Set(app.visible().filter((x) => app.editable(x) && x.k !== 'img').map((x) => x.id)); app.changed('ustte'); }
       else if (z || e.altKey) return;
-      else if (e.key === 'Escape') { if (ed?.poly) { ed.cancel(); app.changed('ustte'); } else if (app.place) app.tool('sec'); else if (app.sel.size) { app.sel = new Set(); app.changed('ustte'); } else if (app.ghost) void app.compare(null); else ac(null); }
+      else if (e.key === 'Escape') { if (ed?.poly) { ed.cancel(); app.changed('ustte'); } else if (app.place) app.tool('sec'); else if (app.sel.size) { app.sel = new Set(); app.changed('ustte'); } else if (app.ghost && !ref.current.panel) void app.compare(null); else ac(null); }
       else if (e.key === 'Enter' && ed?.poly) ed.bitir(); else if ((e.key === 'Delete' || e.key === 'Backspace') && app.sel.size) { e.preventDefault(); app.del(app.sel); }
       else if (e.key.startsWith('Arrow') && app.sel.size) { e.preventDefault(); const s = e.shiftKey ? 50 : app.prefs.grid || 1; kaydir(e.key === 'ArrowLeft' ? -s : e.key === 'ArrowRight' ? s : 0, e.key === 'ArrowUp' ? s : e.key === 'ArrowDown' ? -s : 0); }
-      else if (t === 'r' && ed?.koyDondur(e.shiftKey ? -90 : 90)) return; else if (t === 'r' && app.sel.size) dondur(e.shiftKey ? -90 : 90); else if (t === 't') ac((x) => (x === 'tefris' ? null : 'tefris')); else if (t === '0') ed?.fit(); else if (t === '+') ed?.zoom(1.25); else if (t === '-') ed?.zoom(0.8); else if (T[t] && !e.repeat) app.tool(T[t]);
+      else if (t === 'r' && ed?.koyDondur(e.shiftKey ? -90 : 90)) return; else if (t === 'r' && app.sel.size) dondur(e.shiftKey ? -90 : 90); else if (t === 't') ac((x) => (x === 'tefris' ? null : 'tefris')); else if (t === '0') ed?.fit(); else if (t === '+') ed?.zoom(1.25); else if (t === '-') ed?.zoom(0.8); else if (TUSLAR[t] && !e.repeat) { yayAc(null); if (ref.current.panel === 'tefris') ac(null); app.tool(TUSLAR[t]); }
     }; addEventListener('keydown', k); return () => removeEventListener('keydown', k);
   }, [ed]);
-  const ui = useMemo<Ui>(() => ({ ed, bag, panel, ac, pencere, pen, dosyaSec, dar }), [ed, panel, pencere, dar, dosyaSec]);
-  const P = panel === 'tefris' ? <TefrisPanel /> : panel === 'katman' ? <KatmanPanel /> : panel === 'oneri' ? <OneriPanel /> : panel === 'revizyon' ? <RevizyonPanel key={a.prop?.id} /> : null, cizim = !!a.prop && !a.viewRev;
-  return <UiCtx.Provider value={ui}><div class={`uyg kagit-${a.prefs.paper}${a.prefs.sag ? ' sag' : ''}${panel ? ' panelli' : ''}${dar ? ' dar' : ''}`}>
-    <div class="tuval" ref={host} role="application" aria-label="Çizim alanı" tabIndex={-1} />
+  useLayoutEffect(() => { document.documentElement.dataset.theme = a.prefs.paper === 'siyah' ? 'dark' : 'light'; }, [a.prefs.paper]);
+  const ui = useMemo<Ui>(() => ({ ed, bag, panel, ac, pencere, pen, dosyaSec, dar, yay, yayAc, tefKat, tefKatSec }), [ed, panel, pencere, dar, dosyaSec, yay, tefKat]);
+  const P = panel === 'tefris' ? <TefrisPanel /> : panel === 'katman' ? <KatmanPanel /> : panel === 'oneri' ? <OneriPanel /> : panel === 'revizyon' ? <RevizyonPanel key={a.prop?.id} /> : null;
+  // Kalem kâğıttayken ekrana değen avuç düğmelere basmasın
+  const avuc = (e: Event) => { if ((e as PointerEvent).pointerType === 'touch' && ed?.avuc && !(e.target as Element).closest('.tuval')) { e.stopPropagation(); e.preventDefault(); } };
+  return <UiCtx.Provider value={ui}><div class={`uyg kagit-${a.prefs.paper}${a.prefs.sag ? ' sag' : ''}${panel ? ' panelli' : ''}${dar ? ' dar' : ''}`} onPointerDownCapture={avuc} onClickCapture={avuc}>
+    <div class="tuval" ref={host} role="application" aria-label="Çizim alanı" tabIndex={-1} onPointerDownCapture={() => { if (yay) yayAc(null); }} />
     {!pr && a.project && <>
-      <header class="ust"><div class="ust-sol"><button class="marka" aria-label="MYND Eskiz, projeler" title="Projeler" onClick={() => setPr(true)}><Logo h={13} /></button><PaftaMenu projeler={() => setPr(true)} /></div>
+      <header class="ust"><div class="ust-sol yuzen"><button class="marka" aria-label="MYND Eskiz, projeler" title="Projeler" onClick={() => setPr(true)}><Logo h={12} /></button><PaftaMenu projeler={() => setPr(true)} /></div>
         {!dar && <OneriSekme />}
-        <div class="ust-sag"><EsitDugme /><button class="ai-d" disabled={!a.prop} onClick={() => pen('ai')}><Ikon ad="gonder" b={18} /><span>AI’a sor</span></button><Menu ad="Diğer" dcls="ib kutu" dugme={<Ikon ad="menu" />}>{(k) => <><MI ikon="disa" ad="Dışa aktar" not="PDF, PNG, DXF, BIM" off={!a.prop} on={() => { k(); pen('cikti'); }} /><MI ikon="ice" ad="Dosya aç" on={() => { k(); dosyaSec(); }} /><hr />{a.sheet && ed && (a.sheet.box ? <MI ikon="sigdir" ad="Pafta sınırını kaldır" on={() => { k(); const { box: _b, clip: _c, ...s } = a.sheet!; a.repo.commit('ws', [s]); a.changed('sayfa'); }} /> : <MI ikon="sigdir" ad="Görünümü pafta sınırı yap" not="Çıktı ve AI görseli bu alanı alır" on={() => { k(); a.patch(a.sheet!.id, { box: ed.cam.box().map(Math.round) }); a.changed('icerik'); }} />)}<MI ikon="ayar" ad="Ayarlar" on={() => { k(); pen('ayar'); }} /></>}</Menu></div></header>
-      {dar && <OneriSekme />}
-      {!dar && cizim && <div class="sol"><Cark /><AracAyari /></div>}
-      <nav class="dok" aria-label="Paneller">{dar && cizim && <CarkDugme />}<IB cls="yazili" ikon="tefris" ad="Tefriş" yazi acik={panel === 'tefris'} on={() => ac(panel === 'tefris' ? null : 'tefris')} /><IB cls="yazili" ikon="katman" ad="Katman" yazi acik={panel === 'katman'} on={() => ac(panel === 'katman' ? null : 'katman')} /><IB cls="yazili" ikon="oneri" ad="Öneri" yazi acik={panel === 'oneri'} on={() => ac(panel === 'oneri' ? null : 'oneri')} /><IB cls="yazili" ikon="revizyon" ad="Revizyon" yazi acik={panel === 'revizyon'} on={() => ac(panel === 'revizyon' ? null : 'revizyon')} /></nav>
-      <div class="gecmis"><IB ikon="gerial" ad="Geri al" off={!a.can('undo') && !ed?.poly} on={() => { if (!ed?.polyGeri()) a.undo(); }} /><IB ikon="yinele" ad="Yinele" off={!a.can('redo')} on={() => a.redo()} /></div>
-      {ed && <Olcek ed={ed} />}{P && <aside class="panel" aria-label="Panel">{P}</aside>}
+        <div class="ust-sag yuzen">{!dar && <Gecmis ed={ed} />}<EsitDugme /><button class="ai-d" disabled={!a.prop} onClick={() => pen('ai')}><Ikon ad="gonder" b={18} /><span>AI’a sor</span></button></div></header>
+      {dar && <OneriSekme />}{dar && <div class="gecmis yuzen"><Gecmis ed={ed} /></div>}
+      <Basliklar /><KatmanSerit /><Anahtarlar /><PolyCubuk />{ed && <Olcek ed={ed} />}
+      {P && <aside class={'panel yuzen' + (panel === 'tefris' ? ' yan' : '')} aria-label="Panel">{P}</aside>}
       <Bilgi />{ed && <SecimCubugu ed={ed} />}{ed && a.edit && <YaziKutusu ed={ed} key={a.edit.id ?? 'yeni'} />}</>}
     {pr && <Projeler kapat={a.project ? () => setPr(false) : null} git={() => { setPr(false); requestAnimationFrame(() => ed?.fit()); }} />}
     {pencere === 'ai' && a.prop && <AiPencere />}{pencere === 'cikti' && a.prop && <CiktiPencere />}{pencere === 'ayar' && <AyarPencere />}
@@ -73,25 +79,26 @@ export function Ana({ bag }: { bag: Baglanti }) {
 /* ---- üst çubuk ---- */
 function OneriSekme() {
   const a = useApp(), ui = useUi(), s = a.sheet; if (!s) return null; const l = a.props(s.id);
-  return <div class="sekmeler" role="tablist" aria-label="Öneriler">{l.map((p) => <button key={p.id} role="tab" aria-selected={p.id === a.prop?.id} class={'sekme st-' + p.status} title={`Öneri ${p.name}${p.title ? ': ' + p.title : ''} · ${DURUM[p.status]} · ${KAYNAK[p.origin]}`} onClick={() => (p.id === a.prop?.id ? ui.ac(ui.panel === 'oneri' ? null : 'oneri') : void a.go(s.project, s.id, p.id, true))}><b>{p.name}</b>{p.id === a.prop?.id && p.title && <span>{p.title}</span>}{p.status !== 'taslak' && <Ikon ad={p.status === 'onay' ? 'tamam' : 'x'} b={14} />}</button>)}<IB ikon="arti" b={20} ad={a.prop ? `Öneri ${a.prop.name} çizimini çoğalt` : 'Öneri ekle'} on={() => void (a.prop ? a.duplicate() : a.addProp(s.id))} /></div>;
+  return <div class="sekmeler yuzen" role="tablist" aria-label="Öneriler">{l.map((p) => <button key={p.id} role="tab" aria-selected={p.id === a.prop?.id} class={'sekme st-' + p.status} title={`Öneri ${p.name}${p.title ? ': ' + p.title : ''} · ${DURUM[p.status]} · ${KAYNAK[p.origin]}`} onClick={() => (p.id === a.prop?.id ? ui.ac(ui.panel === 'oneri' ? null : 'oneri') : void a.go(s.project, s.id, p.id, true))}><b>{p.name}</b>{p.id === a.prop?.id && p.title && <span>{p.title}</span>}{p.status !== 'taslak' && <Ikon ad={p.status === 'onay' ? 'tamam' : 'x'} b={14} />}</button>)}<IB ikon="arti" b={18} ad={a.prop ? `Öneri ${a.prop.name} çizimini çoğalt` : 'Öneri ekle'} on={() => void (a.prop ? a.duplicate() : a.addProp(s.id))} /></div>;
 }
+const Gecmis = ({ ed }: { ed: Editor | null }) => { const a = useApp(); return <><IB ikon="gerial" b={20} ad="Geri al" off={!a.can('undo') && !ed?.poly} on={() => { if (!ed?.polyGeri()) a.undo(); }} /><IB ikon="yinele" b={20} ad="Yinele" off={!a.can('redo')} on={() => a.redo()} /></>; };
 function EsitDugme() {
   const a = useApp(), ui = useUi(), s = a.syncState, kapali = ui.bag.tur === 'yok', kotu = s.hal === 'hata' || s.hal === 'izin', ad = kapali ? 'Eşitleme kapalı' : `${ui.bag.ad}: ${durumYazi(a)}`;
-  return <button type="button" class={`ib kutu esit-d ${kapali ? 'kapali' : s.hal}`} title={ad} aria-label={ad} onClick={() => { if (kapali) ui.pen('ayar'); else if (kotu) { a.toast(durumYazi(a), 'hata'); void Promise.resolve(ui.bag.simdi()).catch((e) => a.hata(e)); } else { a.toast(ad); void ui.bag.simdi(); } }}><Ikon ad={kapali || kotu || s.hal === 'cevrimdisi' ? 'bulutyok' : 'bulut'} /><i /></button>;
+  return <button type="button" class={`ib esit-d ${kapali ? 'kapali' : s.hal}`} title={ad} aria-label={ad} onClick={() => { if (kapali) ui.pen('ayar'); else if (kotu) { a.toast(durumYazi(a), 'hata'); void Promise.resolve(ui.bag.simdi()).catch((e) => a.hata(e)); } else { a.toast(ad); void ui.bag.simdi(); } }}><Ikon ad={kapali || kotu || s.hal === 'cevrimdisi' ? 'bulutyok' : 'bulut'} /><i /></button>;
 }
 /* ---- ölçek çubuğu ve yakınlaştırma ---- */
 function Olcek({ ed }: { ed: Editor }) {
-  const [, s] = useState(0); useEffect(() => { let r = 0; ed.onCam = () => { r ||= requestAnimationFrame(() => { r = 0; s((n) => n + 1); }); }; return () => { ed.onCam = null; cancelAnimationFrame(r); }; }, [ed]);
+  const [, s] = useState(0), im = useRef<HTMLElement>(null); useEffect(() => { let r = 0; ed.onImlec = (w) => { if (im.current) im.current.textContent = `X ${(w[0] / 100).toFixed(2)}  Y ${(w[1] / 100).toFixed(2)}`.replaceAll('.', ','); }; ed.onCam = () => { r ||= requestAnimationFrame(() => { r = 0; s((n) => n + 1); }); }; return () => { ed.onCam = ed.onImlec = null; cancelAnimationFrame(r); }; }, [ed]);
   const z = ed.cam.z, adim = [1, 5, 10, 50, 100, 200, 500, 1000, 2000, 5000, 10000].find((x) => x * z >= 48) ?? 10000;
-  return <div class="olcek"><span class="cizgisel" style={{ width: adim * z + 'px' }}>{adim >= 100 ? adim / 100 + ' m' : adim + ' cm'}</span><IB ikon="eksi" ad="Uzaklaştır" on={() => ed.zoom(0.8)} /><IB ikon="arti" ad="Yakınlaştır" on={() => ed.zoom(1.25)} /><IB ikon="sigdir" ad="Paftayı sığdır" on={() => ed.fit()} /></div>;
+  return <div class="olcek yuzen"><IB ikon="sigdir" b={19} ad="Paftayı sığdır (0)" on={() => ed.fit()} /><span class="cizgisel" style={{ width: adim * z + 'px' }}>{adim >= 100 ? adim / 100 + ' m' : adim + ' cm'}</span><span class="imlec" ref={im} /></div>;
 }
 /** Ortadaki durum şeridi: revizyon, bindirme, yerleştirme */
 function Bilgi() {
   const a = useApp(), t = a.place ? item(a.place) : null;
-  if (a.viewRev) return <div class="bilgi rev"><b>{a.meta().revision}</b><span>Salt okunur</span><button onClick={() => void a.duplicate(a.meta().revision + ' üzerinden')}>Öneri olarak aç</button><button onClick={() => void a.openRev(null)}>Canlıya dön</button></div>;
-  if (t) return <div class="bilgi"><b>{t.ad}</b><span>Yerine dokun{t.duvar ? '; duvara kendi yaslanır' : t.bosluk ? '; duvarın içine oturur' : ''}</span><button onClick={() => a.tool('sec')}>Vazgeç</button></div>;
-  if (a.ghost) return <div class="bilgi"><b>{a.ghost.ad}</b><span>Mavi ve soluk</span><button onClick={() => void a.compare(null)}>Kaldır</button></div>;
-  if (a.baseState === 'yukleniyor' || a.baseState === 'bekliyor') return <div class="bilgi"><span>{a.baseState === 'bekliyor' ? 'Altlık öbür cihazdan bekleniyor…' : 'Altlık açılıyor…'}</span></div>; return null;
+  if (a.viewRev) return <div class="bilgi rev yuzen"><b>{a.meta().revision}</b><span>Salt okunur</span><button onClick={() => void a.duplicate(a.meta().revision + ' üzerinden')}>Öneri olarak aç</button><button onClick={() => void a.openRev(null)}>Canlıya dön</button></div>;
+  if (t) return <div class="bilgi yuzen"><b>{t.ad}</b><span>Yerine dokun{t.duvar ? '; duvara kendi yaslanır' : t.bosluk ? '; duvarın içine oturur' : ''}</span><button onClick={() => a.tool('sec')}>Vazgeç</button></div>;
+  if (a.ghost) return <div class="bilgi yuzen"><b>{a.ghost.ad}</b><span>Mavi ve soluk</span><button onClick={() => void a.compare(null)}>Kaldır</button></div>;
+  if (a.baseState === 'yukleniyor' || a.baseState === 'bekliyor') return <div class="bilgi yuzen"><span>{a.baseState === 'bekliyor' ? 'Altlık öbür cihazdan bekleniyor…' : 'Altlık açılıyor…'}</span></div>; return null;
 }
 
 /* ---- seçim ---- */
@@ -105,9 +112,9 @@ function dondur(d: number) {
 function cogalt() { const l = secili(); if (!l.length) return; const z = app.zTop(), ids: string[] = []; const n = l.map((e, i) => { const id = Math.random().toString(36).slice(2, 8) + Date.now().toString(36) + i; ids.push(id); const { ref: _r, c: _c, ...r } = e as El & { ref?: string }; const o = 20; return { ...(r as any), id, z: z + i, ...('at' in e ? { at: [e.at[0] + o, e.at[1] - o] } : e.k === 'stroke' ? { p: [e.p[0] + o * (e.u ?? 10), e.p[1] - o * (e.u ?? 10), ...e.p.slice(2)] } : e.k === 'dim' ? { a: [e.a[0] + o, e.a[1] - o], b: [e.b[0] + o, e.b[1] - o] } : { p: e.p.map((q) => [q[0] + o, q[1] - o]) }) }; }); app.commit(n); app.sel = new Set(ids); app.changed('ustte'); }
 function SecimCubugu({ ed }: { ed: Editor }) {
   const a = useApp(), r = useRef<HTMLDivElement>(null), l = a.readonly ? [] : a.els.filter((e) => a.sel.has(e.id)), e = l.length === 1 ? l[0] : null, donen = l.some((x) => x.k === 'furn' || x.k === 'img');
-  useLayoutEffect(() => { if (!l.length) return; let f = 0; const y = () => { f = requestAnimationFrame(y); const n = r.current, b = ed.selBox(); if (!n || !b) return; const g = ed.busy; n.classList.toggle('sakli', g); if (g || document.querySelector('.uyg.dar')) return; const w = n.offsetWidth, h = n.offsetHeight, W = innerWidth, H = innerHeight; let t = b[1] - h - 18; if (t < 76) t = b[3] + 48; if (t + h > H - 12) t = Math.max(76, H - h - 12); const s = `translate(${Math.round(Math.max(10, Math.min(W - w - 10, (b[0] + b[2]) / 2 - w / 2)))}px,${Math.round(t)}px)`; if (n.style.transform !== s) n.style.transform = s; }; y(); return () => cancelAnimationFrame(f); });
+  useLayoutEffect(() => { if (!l.length) return; let f = 0; const y = () => { f = requestAnimationFrame(y); const n = r.current, b = ed.selBox(); if (!n || !b) return; const g = ed.busy; n.classList.toggle('sakli', g); if (g || document.querySelector('.uyg.dar')) return; const w = n.offsetWidth, h = n.offsetHeight, W = innerWidth, H = innerHeight, bos = ed.pad(), sol = bos[3], sag = Math.max(sol + w, W - bos[1]); let t = b[1] - h - 18; if (t < 64) t = b[3] + 48; if (t + h > H - 62) t = Math.max(64, H - h - 62); const s = `translate(${Math.round(Math.max(sol, Math.min(sag - w, (b[0] + b[2]) / 2 - w / 2)))}px,${Math.round(t)}px)`; if (n.style.transform !== s) n.style.transform = s; }; y(); return () => cancelAnimationFrame(f); });
   if (!l.length || a.edit || a.prefs.tool !== 'sec') return null; const f = e?.k === 'furn' ? e : null, t = f && item(f.f);
-  return <div class="secim-cubuk" ref={r} role="toolbar" aria-label="Seçim">
+  return <div class="secim-cubuk yuzen" ref={r} role="toolbar" aria-label="Seçim">
     <span class="sc-ad"><b>{f ? t?.ad ?? f.lab ?? f.f : e ? { stroke: 'Kalem çizgisi', line: 'Çizgi', wall: 'Duvar', area: (e as Area).name || 'Alan', dim: 'Ölçü', note: 'Not', img: 'Görsel' }[e.k as 'line'] : `${l.length} nesne`}</b>{e?.k === 'wall' || e?.k === 'line' ? <small>{mt(pathLen(e.p, !!e.closed))}</small> : e?.k === 'area' ? <small>{m2(area(e.p))}</small> : null}</span>
     {f && <Olcu f={f} sabit={!!t?.sabit} />}{e?.k === 'wall' && <label class="sayi"><span>Kalınlık</span><Sayi v={e.t} on={(v) => a.commit([{ ...e, t: v }])} ad="Duvar kalınlığı" /></label>}{e?.k === 'note' && <label class="sayi"><span>Yazı</span><Sayi v={e.s} on={(v) => a.commit([{ ...e, s: v }])} ad="Yazı yüksekliği" /></label>}
     <div class="sc-d">{(e?.k === 'note' || e?.k === 'area') && <IB ikon="yazi" ad={e.k === 'note' ? 'Notu düzenle' : 'Alana ad ver'} on={() => ed.openText(e)} />}{e?.k === 'img' && <button class="d kucuk-d" onClick={() => { a.setPrefs({ tool: 'kalibre' }); }}>Ölçekle</button>}{donen && <IB ikon="dondur" ad="90° döndür (R)" on={() => dondur(90)} />}{l.some((x) => x.k === 'furn') && <IB ikon="ayna" ad="Aynala" on={() => a.commit(l.filter((x): x is Furn => x.k === 'furn').map((x) => { const { mx, ...o } = x; return mx ? o : { ...o, mx: 1 }; }))} />}<IB ikon="kopya" ad="Çoğalt (Ctrl D)" on={cogalt} /><IB ikon="one" ad="Öne getir" on={() => { const z = a.zTop(); a.commit(l.map((x, i) => ({ ...x, z: z + i }))); }} /><IB ikon="sil" cls="kir" ad="Sil" on={() => a.del(a.sel)} /></div></div>;
