@@ -3,6 +3,8 @@
  * Nesnenin ARKASI (duvara gelen yüzü) +d/2, önü -d/2. Açı saat yönünün tersine derece.
  * Semboller basit geometriden oluşur; aynı tanım ekranda, PDF'te ve DXF'te kullanılır.
  */
+import { merdivenKutuda, merdivenMi, merdivenSembol } from './merdiven';
+import type { Furn } from './types';
 export type Prim =
   | ['r', number, number, number, number, number?]
   | ['l', number, number, number, number]
@@ -210,7 +212,7 @@ export const TEFRIS: Item[] = [
   { id: 'kapi-surme', ad: 'Sürme kapı', kat: 'Yapı', w: 90, d: 20, bosluk: true, ciz: (w, d) => ({ o: [dik(w, d)], i: [R(-w / 2 + w * 0.45, -2, w / 2 + w * 0.35, 2), L(-w / 2, -d / 2, -w / 2, d / 2), L(w / 2, -d / 2, w / 2, d / 2)] }) },
   { id: 'pencere', ad: 'Pencere', kat: 'Yapı', w: 140, d: 20, bosluk: true, ciz: (w, d) => ({ o: [dik(w, d)], i: [L(-w / 2, -2, w / 2, -2), L(-w / 2, 2, w / 2, 2)] }) },
   { id: 'kolon', ad: 'Kolon', kat: 'Yapı', w: 30, d: 60, ciz: (w, d) => ({ o: [dik(w, d)], i: capraz(w, d) }) },
-  { id: 'merdiven', ad: 'Merdiven kolu', kat: 'Yapı', w: 120, d: 270, ciz: (w, d) => { const i: Prim[] = [], n = Math.max(2, Math.round(d / 28)); for (let q = 1; q < n; q++) i.push(L(-w / 2, -d / 2 + (d * q) / n, w / 2, -d / 2 + (d * q) / n)); i.push(L(0, -d / 2 + 10, 0, d / 2 - 10), P([-8, d / 2 - 24, 0, d / 2 - 10, 8, d / 2 - 24], 0)); return { o: [dik(w, d)], i }; } },
+  ...([['merdiven', 'Düz merdiven', 120, 476, 'kol'], ['merdiven-l', 'L merdiven', 334, 334, 'köşe sahanlık'], ['merdiven-u', 'U merdiven', 230, 334, 'iki kollu sahanlıklı'], ['merdiven-uc', 'Üç kollu merdiven', 304, 278, 'sahanlıklı'], ['merdiven-doner', 'Döner merdiven', 230, 230, 'spiral dairesel']] as const).map(([id, ad, w, d, ara]): Item => ({ id, ad, kat: 'Yapı', w, d, ara: ara + ' merdiven basamak rıht', ciz: (a, b) => merdivenKutuda(id, a, b) })),
   { id: 'asansor', ad: 'Asansör', kat: 'Yapı', w: 160, d: 175, ciz: (w, d) => ({ o: [dik(w, d)], i: [R(-w / 2 + 20, -d / 2 + 18, w / 2 - 20, d / 2 - 20), L(-w / 2 + 20, -d / 2 + 18, w / 2 - 20, d / 2 - 20), L(-w / 2 + 20, d / 2 - 20, w / 2 - 20, -d / 2 + 18), L(-w * 0.28, -d / 2 + 8, w * 0.28, -d / 2 + 8)] }) },
   { id: 'donus-150', ad: 'Dönüş çapı 150', kat: 'Yapı', w: 150, d: 150, sabit: true, ara: 'engelli tekerlekli sandalye', ciz: (w, d) => ({ o: [E(0, 0, w / 2, d / 2)], i: [L(-8, 0, 8, 0), L(0, -8, 0, 8)], acik: true }) },
 ];
@@ -219,6 +221,8 @@ export const KATEGORILER = [...new Set(TEFRIS.map((t) => t.kat))];
 const byId = new Map(TEFRIS.map((t) => [t.id, t]));
 export const item = (id: string): Item | undefined => byId.get(id);
 
+/** Nesnenin sembolü: ölçülü merdiven kendi planını çizer */
+export const sembol = (e: Pick<Furn, 'f' | 'w' | 'd' | 'mer'>): Sym => (e.mer && merdivenMi(e.f) ? merdivenSembol(e.f, e.mer) : symbol(e.f, e.w, e.d));
 /** Tanınmayan tür (ör. BIM'in kendi mobilyası) ölçüsünde çarpılı kutu olarak çizilir. */
 export function symbol(id: string, w: number, d: number): Sym {
   const t = byId.get(id);

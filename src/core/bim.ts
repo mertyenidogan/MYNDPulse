@@ -2,9 +2,11 @@
  * MYND BIM ⇄ MYND Eskiz değişim biçimi.
  * Biçimin tarifi: docs/BIM-AKTARIM.md, şema: docs/mynd-bim-exchange.schema.json
  */
-import type { BaseModel, BAxis, BColumn, BFurn, BOpening, BPoly, BRoom, BStair, BText, BWall, El, Furn, Note, Wall, Area, XY } from './types';
+import { merdivenOzet, merdivenPlan } from './merdiven';
+import { primPath } from './dxf';
+import type { BaseModel, BAxis, BColumn, BFurn, BOpening, BPoly, BRoom, BStair, BText, BWall, El, Furn, Merdiven, Note, Wall, Area, XY } from './types';
 import { emptyBase } from './types';
-import { area, dist, normDeg, r1 } from './geom';
+import { area, dist, normDeg, r1, rot } from './geom';
 import { eslestir } from './tefris';
 
 export const BIM_FORMAT = 'mynd-bim-exchange';
@@ -119,7 +121,7 @@ export interface DeltaMeta { project: string; code: string; sheet: string; propo
 /** Önerinin BIM'e göre farkı: eklenen, taşınan, silinen tefriş; eklenen duvar, alan ve notlar. */
 export function bimDelta(base: BaseModel | null, els: El[], meta: DeltaMeta) {
   const src = new Map((base?.furniture ?? []).map((f) => [f.guid, f]));
-  const furn = els.filter((e): e is Furn => e.k === 'furn');
+  const furn = els.filter((e): e is Furn => e.k === 'furn' && !e.mer), basamak = els.filter((e): e is Furn & { mer: Merdiven } => e.k === 'furn' && !!e.mer);
   const kalan = new Set(furn.map((f) => f.ref).filter(Boolean));
   const p = (q: XY): XY => [r1(q[0]), r1(q[1])];
   const geo = (f: Furn) => ({ type: f.f, name: f.lab, at: p(f.at), angle: r1(normDeg(f.r)), width: r1(f.w), depth: r1(f.d), mirrored: !!f.mx });
@@ -143,6 +145,8 @@ export function bimDelta(base: BaseModel | null, els: El[], meta: DeltaMeta) {
     basedOn: base ? { file: base.src.file, revision: base.src.rev, exportedAt: base.src.at } : undefined,
     proposal: { name: meta.proposal, revision: meta.revision, status: meta.status },
     furniture,
+    // Ölçülü merdivenler: parametreleri ve plan izi (dış çizgi, basamak çizgileri, çıkış yönü)
+    stairs: basamak.map((e) => { const q = merdivenPlan(e.f, { ...e.mer, kes: 0 }), W = ([x, y]: XY): XY => { const v = rot([e.mx ? -x : x, y], e.r); return p([e.at[0] + v[0], e.at[1] + v[1]]); }; return { op: 'add', id: e.id, ...merdivenOzet(e.f, e.mer), at: p(e.at), angle: r1(normDeg(e.r)), mirrored: !!e.mx, outline: primPath(q.o[0]).pts.map(W), lines: q.i.filter((l) => l[0] === 'l').map((l) => [W([l[1] as number, l[2] as number]), W([l[3] as number, l[4] as number])]), up: q.yol.map(W) }; }),
     walls: els.filter((e): e is Wall => e.k === 'wall').map((w) => ({ op: 'add', id: w.id, points: w.p.map(p), thickness: r1(w.t), closed: !!w.closed })),
     areas: els.filter((e): e is Area => e.k === 'area').map((a) => ({ id: a.id, name: a.name, points: a.p.map(p), area: Math.round(area(a.p) / 100) / 100 })),
     notes: els.filter((e): e is Note => e.k === 'note').map((n) => ({ id: n.id, at: p(n.at), text: n.t })),

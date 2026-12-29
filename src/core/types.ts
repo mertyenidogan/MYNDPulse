@@ -69,7 +69,13 @@ export interface Wall extends ElBase { k: 'wall'; p: XY[]; t: number; closed?: 1
 export interface Area extends ElBase { k: 'area'; p: XY[]; col: string; name: string }
 export interface Dim extends ElBase { k: 'dim'; a: XY; b: XY; off: number }
 export interface Note extends ElBase { k: 'note'; at: XY; t: string; col: string; pin?: 1; s: number }
-export interface Furn extends ElBase { k: 'furn'; f: string; at: XY; r: number; w: number; d: number; mx?: 1; lab?: string }
+/** Merdiven ölçüleri, cm. Biçimi nesnenin kodu söyler; rıht yüksekliği h / n'dir. */
+export interface Merdiven {
+  /** çıkılan yükseklik */ h: number; /** rıht sayısı */ n: number; /** basış */ b: number; /** kol genişliği */ g: number;
+  /** ilk kolun rıhtı */ k?: number; /** üç kolluda orta kolun rıhtı */ k2?: number; /** U'da kollar arası boşluk */ bo?: number; /** sahanlık derinliği; düz merdivende ara sahanlık */ sh?: number;
+  /** köşeler sahanlık değil dönel basamak */ don?: 1; /** döner merdivenin toplam açısı */ a?: number; /** döner merdivenin iç yarıçapı */ ic?: number; /** kesit çizgisi gizli */ kes?: 0;
+}
+export interface Furn extends ElBase { k: 'furn'; f: string; at: XY; r: number; w: number; d: number; mx?: 1; lab?: string; mer?: Merdiven }
 export interface Img extends ElBase { k: 'img'; hash: string; at: XY; w: number; h: number; r: number; op: number }
 /** Katman ayarı da eşitlenir */
 export interface LayerRec extends Rec { k: 'layer'; name: string; o: number; vis: 0 | 1; lock: 0 | 1; op: number }

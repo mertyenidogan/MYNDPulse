@@ -1,8 +1,9 @@
 /** DXF okuma (ASCII) ve yazma (R12). ZWCAD/AutoCAD planları altlık olarak alınır. */
+import { merdivenBilgi, merdivenPlan } from './merdiven';
 import type { BaseModel, BPoly, El, XY } from './types';
 import { emptyBase } from './types';
-import { offsetPath, r1, rot, simplify, unpackStroke } from './geom';
-import { item, symbol, type Prim } from './tefris';
+import { normDeg, offsetPath, r1, rot, simplify, unpackStroke } from './geom';
+import { item, sembol, type Prim } from './tefris';
 
 type G = [number, string];
 interface Ent { t: string; g: G[]; v?: Ent[] }
@@ -203,11 +204,11 @@ export function writeDxf(els: El[]): string {
     for (const q of p) { g(0, 'VERTEX'); g(8, l); g(10, q[0]); g(20, q[1]); g(30, 0); }
     g(0, 'SEQEND'); g(8, l);
   };
-  const text = (l: string, at: XY, h: number, t: string) => { g(0, 'TEXT'); g(8, l); g(10, at[0]); g(20, at[1]); g(30, 0); g(40, h); g(1, esc(t)); };
+  const text = (l: string, at: XY, h: number, t: string, r = 0) => { g(0, 'TEXT'); g(8, l); g(10, at[0]); g(20, at[1]); g(30, 0); g(40, h); if (r) g(50, r); g(1, esc(t)); };
   for (const e of els) {
     const l = LAY[e.k]?.[0]; if (!l) continue;
     if (e.k === 'furn') {
-      const s = symbol(e.f, e.w, e.d);
+      const s = sembol(e); if (e.mer) { const { yazi: y } = merdivenPlan(e.f, e.mer); if (y.en) { const q = rot([e.mx ? -y.at[0] : y.at[0], y.at[1] - y.en * 0.4], e.r); text(l, [e.at[0] + q[0], e.at[1] + q[1]], 9, merdivenBilgi(e.f, e.mer).yazi.replace('×', 'x'), normDeg(e.r + y.r)); } }
       for (const pr of [...s.o, ...(s.i ?? [])]) { const { pts, closed } = primPath(pr); poly(l, pts.map(([x, y]) => { const q = rot([e.mx ? -x : x, y], e.r); return [e.at[0] + q[0], e.at[1] + q[1]]; }), closed); }
     } else if (e.k === 'wall') {
       const a = offsetPath(e.p, e.t / 2, !!e.closed), b = offsetPath(e.p, -e.t / 2, !!e.closed);

@@ -1,8 +1,9 @@
 /** Tuval: çizim, kalem/parmak/fare girişi, seçim ve yakalama. */
 import type { App } from '../app';
 import type { Area, Box, Dim, El, Furn, Img, Line, Note, Stroke, Wall, XY } from '../core/types';
-import { area, boxGrow, boxHit, boxOf, boxOk, boxUnion, closestOnSeg, dist, inPoly, m2, mt, normDeg, ortho, packStroke, pathDist, pathLen, r1, rad, rot, segHit, snapGrid, thinStroke, type PP } from '../core/geom';
-import { boyaOturt, boyYazi } from '../core/aile';
+import { area, boxGrow, boxHit, boxOf, boxOk, boxUnion, closestOnSeg, dist, girme, inPoly, m2, mt, normDeg, ortho, packStroke, pathDist, pathLen, r1, rad, rot, segHit, snapGrid, thinStroke, type PP } from '../core/geom';
+import { boyaOturt, boyYazi, iz } from '../core/aile';
+import { merdivenBilgi, merdivenCek, merdivenPlan } from '../core/merdiven';
 import { item } from '../core/tefris';
 import { snapIntoWall, snapToWall, wallAxes } from '../core/base';
 import { Camera } from './camera';
@@ -42,20 +43,11 @@ export function hitEl(e: El, p: XY, tol: number): boolean {
     case 'area': return inPoly(p, e.p) || pathDist(p, e.p, true) < tol;
     case 'dim': { const [a, b] = dimPts(e); return closestOnSeg(p, a, b).d < tol * 1.4; }
     case 'note': return true;
-    case 'furn': return inPoly(p, furnCorners({ ...e, w: Math.max(e.w, tol), d: Math.max(e.d, tol) }));
+    // L, U ve merdivenin iç boşluğu nesne değildir: dokunuş altındakini bulur
+    case 'furn': { const q = iz(e); if (q.length > 1) return q.some((k) => inPoly(p, k)) || q.some((k) => pathDist(p, k, true) < tol / 3); } return inPoly(p, furnCorners({ ...e, w: Math.max(e.w, tol), d: Math.max(e.d, tol) }));
     case 'img': return inPoly(p, imgCorners(e));
   }
 }
-/** İki dönük kutu çakışıyor mu (ayırıcı eksen) */
-function obb(a: XY[], b: XY[], pay = 1.5): boolean {
-  for (const q of [a, b]) for (let i = 0; i < 2; i++) {
-    const nx = -(q[i + 1][1] - q[i][1]), ny = q[i + 1][0] - q[i][0], l = Math.hypot(nx, ny) || 1; let a0 = Infinity, a1 = -Infinity, b0 = Infinity, b1 = -Infinity;
-    for (const v of a) { const s = (v[0] * nx + v[1] * ny) / l; a0 = Math.min(a0, s); a1 = Math.max(a1, s); } for (const v of b) { const s = (v[0] * nx + v[1] * ny) / l; b0 = Math.min(b0, s); b1 = Math.max(b1, s); }
-    if (a1 - pay <= b0 || b1 - pay <= a0) return false;
-  }
-  return true;
-}
-
 export class Editor {
   cam = new Camera();
   /**
@@ -91,6 +83,11 @@ export class Editor {
   destroy() { this.clean.forEach((f) => f()); cancelAnimationFrame(this.raf); clearTimeout(this.bos); clearTimeout(this.cekT); document.body.classList.remove('ciziyor'); this.app.kalemde = false; this.app.setMesgul(false); this.s.remove(); this.ust.remove(); }
   private resize() { const r = this.host.getBoundingClientRect(); if (!r.width || !r.height) return; const first = this.cam.w === 1; this.yer = { x: r.left, y: r.top }; this.dpr = Math.min(3, window.devicePixelRatio || 1, Math.max(1, Math.sqrt(9e6 / (r.width * r.height)))); for (const c of [this.s, this.m, this.l]) { c.width = Math.round(r.width * this.dpr); c.height = Math.round(r.height * this.dpr); } this.u.width = this.u.height = Math.round(UC * this.dpr); this.u.style.cssText = `width:${UC}px;height:${UC}px;visibility:hidden`; this.cam.w = r.width; this.cam.h = r.height; if (first) this.fit(); this.dirtyS = this.dirtyL = true; this.yenidenMurekkep(); this.ask(); }
   fit() { this.cam.fit(this.app.home(), this.pad()); this.camChanged(); }
+  /** Kutu görünen alanda değilse kaydırır, sığmıyorsa uzaklaşır; pad: panellerin kapladığı kenarlar */
+  gorunsun(b: Box, pad: [number, number, number, number]) {
+    const c = this.cam, [t, r, bt, l] = pad, W = Math.max(60, c.w - l - r), H = Math.max(60, c.h - t - bt), p = c.toScreen([b[0], b[3]]), q = c.toScreen([b[2], b[1]]); if (p[0] >= l && p[1] >= t && q[0] <= c.w - r && q[1] <= c.h - bt) return;
+    c.z = Math.min(c.z, W / (b[2] - b[0] + 1), H / (b[3] - b[1] + 1)); c.x = (b[0] + b[2]) / 2 - (l - r) / 2 / c.z; c.y = (b[1] + b[3]) / 2 + (t - bt) / 2 / c.z; this.camChanged();
+  }
   zoom(k: number) { this.cam.zoomAt([this.cam.w / 2, this.cam.h / 2], k); this.camChanged(); }
   private camChanged() { this.dirtyL = true; this.isle(); this.yenidenMurekkep(); if (this.cost > 28) { clearTimeout(this.settle); this.settle = setTimeout(() => { this.dirtyS = true; this.ask(); }, 110); const c = this.cam, d = this.drawn, k = c.z / d.z; this.s.style.transform = `translate(${(d.x - c.x) * c.z + (c.w / 2) * (1 - k)}px,${(c.y - d.y) * c.z + (c.h / 2) * (1 - k)}px) scale(${k})`; this.ask(); } else { this.dirtyS = true; this.ask(); } this.onCam?.(); }
   onCam: (() => void) | null = null; /** farenin plandaki yeri */ onImlec: ((w: XY) => void) | null = null;
@@ -210,18 +207,18 @@ export class Editor {
       else if (e.k === 'line' || e.k === 'wall' || e.k === 'area') { c.beginPath(); e.p.forEach((p, i) => (i ? c.lineTo(...p) : c.moveTo(...p))); if (e.k === 'area' || e.closed) c.closePath(); c.stroke(); } else this.boxRect(c, elBox(e), z);
       if (this.drag?.t === 'tasi' && this.drag.moved) return;
       for (const h of this.handles(e)) { c.beginPath(); if (h.t === 'don') { const t = this.rotBase(e); c.moveTo(...t); c.lineTo(...h.p); c.stroke(); c.beginPath(); c.arc(...h.p, 7.5 / z, 0, 7); c.fillStyle = MAVI; } else { c.arc(...h.p, 6 / z, 0, 7); c.fillStyle = '#fff'; } c.fill(); c.stroke(); }
-      if (this.drag?.t === 'tutamac') { const n = this.drag.now; if (n.k === 'furn') this.label(d, this.drag.h.p, this.drag.h.t === 'don' ? `${Math.round(normDeg(n.r))}°` : `${/kişi$/.test(boyYazi(n, [])) ? boyYazi(n, []) + ' · ' : ''}${Math.round(n.w)} × ${Math.round(n.d)} cm`); else if (n.k === 'line' || n.k === 'wall') this.label(d, this.drag.h.p, mt(pathLen(n.p, !!n.closed))); else if (n.k === 'area') this.label(d, this.drag.h.p, m2(area(n.p))); else if (n.k === 'dim') this.label(d, this.drag.h.p, mt(dist(n.a, n.b))); }
+      if (this.drag?.t === 'tutamac') { const n = this.drag.now; if (n.k === 'furn') this.label(d, this.drag.h.p, this.drag.h.t === 'don' ? `${Math.round(normDeg(n.r))}°` : n.mer ? `${merdivenBilgi(n.f, n.mer).yazi} · kol ${Math.round(n.mer.g)}` : `${/kişi$/.test(boyYazi(n, [])) ? boyYazi(n, []) + ' · ' : ''}${Math.round(n.w)} × ${Math.round(n.d)} cm`); else if (n.k === 'line' || n.k === 'wall') this.label(d, this.drag.h.p, mt(pathLen(n.p, !!n.closed))); else if (n.k === 'area') this.label(d, this.drag.h.p, m2(area(n.p))); else if (n.k === 'dim') this.label(d, this.drag.h.p, mt(dist(n.a, n.b))); }
     } else { c.setLineDash([5 / z, 3 / z]); for (const e of sel) this.boxRect(c, elBox(e), z); c.setLineDash([]); }
   }
   private boxRect(c: CanvasRenderingContext2D, b: [number, number, number, number], z: number) { const p = 4 / z; c.strokeRect(b[0] - p, b[1] - p, b[2] - b[0] + 2 * p, b[3] - b[1] + 2 * p); }
   /** Kullanım payı ve çakışma uyarısı */
   private kontrol(d: Draw, e: Furn) {
-    const { c, z } = d, t = item(e.f), box = furnCorners(e); if (t?.pay) { const q = [[-e.w / 2, -e.d / 2], [e.w / 2, -e.d / 2], [e.w / 2, -e.d / 2 - t.pay], [-e.w / 2, -e.d / 2 - t.pay]].map(([x, y]) => { const v = rot([x, y], e.r); return [e.at[0] + v[0], e.at[1] + v[1]] as XY; }); c.save(); c.strokeStyle = MAVI; c.fillStyle = 'rgba(37,99,235,.06)'; c.lineWidth = 1 / z; c.setLineDash([5 / z, 4 / z]); c.beginPath(); q.forEach((p, i) => (i ? c.lineTo(...p) : c.moveTo(...p))); c.closePath(); c.fill(); c.stroke(); c.restore(); }
-    if (this.cakisma(e, box)) { c.save(); c.fillStyle = 'rgba(215,38,43,.14)'; c.strokeStyle = UYARI; c.lineWidth = 2.4 / z; c.beginPath(); box.forEach((p, i) => (i ? c.lineTo(...p) : c.moveTo(...p))); c.closePath(); c.fill(); c.stroke(); c.restore(); }
+    const { c, z } = d, t = item(e.f); if (t?.pay) { const q = [[-e.w / 2, -e.d / 2], [e.w / 2, -e.d / 2], [e.w / 2, -e.d / 2 - t.pay], [-e.w / 2, -e.d / 2 - t.pay]].map(([x, y]) => { const v = rot([x, y], e.r); return [e.at[0] + v[0], e.at[1] + v[1]] as XY; }); c.save(); c.strokeStyle = MAVI; c.fillStyle = 'rgba(37,99,235,.06)'; c.lineWidth = 1 / z; c.setLineDash([5 / z, 4 / z]); c.beginPath(); q.forEach((p, i) => (i ? c.lineTo(...p) : c.moveTo(...p))); c.closePath(); c.fill(); c.stroke(); c.restore(); }
+    if (this.cakisma(e)) { c.save(); c.fillStyle = 'rgba(215,38,43,.14)'; c.strokeStyle = UYARI; c.lineWidth = 2.4 / z; c.beginPath(); const q = iz(e); for (const k of q) { k.forEach((p, i) => (i ? c.lineTo(...p) : c.moveTo(...p))); c.closePath(); } c.fill(); if (q.length === 1) c.stroke(); c.restore(); }
   }
-  cakisma(e: Furn, box = furnCorners(e)): boolean {
-    const t = item(e.f); if (t?.bosluk || ['agac', 'donus-150', 'otopark'].includes(e.f)) return false; for (const w of this.app.geometry.axes) { const L = dist(w.a, w.b); if (L < 1) continue; if (obb(box, furnCorners({ at: [(w.a[0] + w.b[0]) / 2, (w.a[1] + w.b[1]) / 2], w: L, d: w.t, r: (Math.atan2(w.b[1] - w.a[1], w.b[0] - w.a[0]) * 180) / Math.PI }))) return true; }
-    for (const o of this.app.visible()) if (o.k === 'furn' && o.id !== e.id && !item(o.f)?.bosluk && !['agac', 'donus-150', 'otopark'].includes(o.f) && obb(box, furnCorners(o))) return !(altUst(e.f) && altUst(o.f) && altUst(e.f) !== altUst(o.f)); return false;
+  cakisma(e: Furn): boolean {
+    const t = item(e.f); if (t?.bosluk || ['agac', 'donus-150', 'otopark'].includes(e.f)) return false; const P = iz(e), carp = (k: XY[]) => P.some((q) => girme(q, k) > 1.5); for (const w of this.app.geometry.axes) { const L = dist(w.a, w.b); if (L < 1) continue; if (carp(furnCorners({ at: [(w.a[0] + w.b[0]) / 2, (w.a[1] + w.b[1]) / 2], w: L, d: w.t, r: (Math.atan2(w.b[1] - w.a[1], w.b[0] - w.a[0]) * 180) / Math.PI }))) return true; }
+    for (const o of this.app.visible()) if (o.k === 'furn' && o.id !== e.id && !item(o.f)?.bosluk && !['agac', 'donus-150', 'otopark'].includes(o.f) && iz(o).some(carp)) return !(altUst(e.f) && altUst(o.f) && altUst(e.f) !== altUst(o.f)); return false;
   }
 
   /* ================= seçim tutamaçları ================= */
@@ -249,7 +246,13 @@ export class Editor {
   private snapFurn(f: Furn, at: XY, keepR = false): Furn {
     const t = item(f.f), P = this.app.prefs, G = this.app.yakalama; if (P.snap && t?.bosluk) { const s = snapIntoWall(at, f.r, G.axes, 30 / this.cam.z + 10); if (s) return { ...f, at: [r1(s.at[0]), r1(s.at[1])], r: r1(s.r), d: s.d }; }
     if (P.snap && t?.duvar) { const s = snapToWall(at, f.d, G.faces, Math.min(35, 14 / this.cam.z + 8)); if (s && (!keepR || Math.abs(((s.r - f.r + 540) % 360) - 180) < 1)) { const k = this.komsu(f, s.at, s.r, s.uc); return { ...f, at: [r1(k[0]), r1(k[1])], r: r1(s.r) }; } }
-    const g = snapGrid(at, P.grid); return { ...f, at: [r1(g[0]), r1(g[1])] };
+    const g = snapGrid(at, P.grid); if (P.snap && t?.kat === 'Yapı' && !t.bosluk && !t.duvar) { const k = this.yanas(f, at, g); if (k) return { ...f, at: k }; } return { ...f, at: [r1(g[0]), r1(g[1])] };
+  }
+  /** Merdiven, kolon, asansör: her kenarı en yakın duvar yüzüne ayrı ayrı oturur; oturmayan yön adımda kalır */
+  private yanas(f: Furn, at: XY, g: XY): XY | null {
+    const u = rot([1, 0], f.r), v = rot([0, 1], f.r), tol = Math.min(35, 14 / this.cam.z + 6), en = [tol, tol], kay = [0, 0], iki: [XY, number, XY, number][] = [[u, f.w / 2, v, f.d / 2], [v, f.d / 2, u, f.w / 2]];
+    for (const F of this.app.yakalama.faces) { if (!F.n) continue; iki.forEach(([x, h, y, h2], i) => { const c = F.n![0] * x[0] + F.n![1] * x[1]; if (Math.abs(c) < 0.9998) return; const boy = [F.a, F.b].map((q) => (q[0] - at[0]) * y[0] + (q[1] - at[1]) * y[1]); if (Math.min(...boy) > h2 - 5 || Math.max(...boy) < 5 - h2) return; const m = (F.a[0] - at[0]) * x[0] + (F.a[1] - at[1]) * x[1] + Math.sign(c) * h; if (Math.abs(m) < en[i]) { en[i] = Math.abs(m); kay[i] = m; } }); }
+    if (en[0] === tol && en[1] === tol) return null; const s: XY = [g[0] - at[0], g[1] - at[1]], a = en[0] < tol ? kay[0] : s[0] * u[0] + s[1] * u[1], b = en[1] < tol ? kay[1] : s[0] * v[0] + s[1] * v[1]; return [r1(at[0] + u[0] * a + v[0] * b), r1(at[1] + u[1] * a + v[1] * b)];
   }
   /** Duvar boyunca kayarken komşu nesnenin ya da köşenin tam yanına oturur; yoksa duvar ucundan adımın katlarında durur */
   private komsu(f: Furn, at: XY, r: number, uc: XY): XY {
@@ -344,6 +347,7 @@ export class Editor {
     if (h.t === 'uc') { const p = this.snap(w, e.k === 'dim' ? (h.i ? e.a : e.b) : (e as Line).p[h.i ? h.i - 1 : 1], alt); if (e.k === 'dim') return h.i ? { ...e, b: p } : { ...e, a: p }; const P = (e as Line).p.slice(); P[h.i] = p; return { ...e, p: P } as El; }
     if (h.t === 'olcu') { const d = e as Dim, L = dist(d.a, d.b) || 1, n: XY = [-(d.b[1] - d.a[1]) / L, (d.b[0] - d.a[0]) / L]; let o = (w[0] - d.a[0]) * n[0] + (w[1] - d.a[1]) * n[1]; if (Math.abs(o) * this.cam.z < 8) o = 0; return { ...d, off: Math.round(o) }; }
     const f = e.k === 'furn', W = (e as Furn).w, H = f ? (e as Furn).d : (e as Img).h, at = (e as Furn).at, r = (e as Furn).r, sx = [-1, 1, 1, -1][h.i], sy = [-1, -1, 1, 1][h.i], o = rot([(-sx * W) / 2, (-sy * H) / 2], r), A: XY = [at[0] + o[0], at[1] + o[1]], q = rot([w[0] - A[0], w[1] - A[1]], -r);
+    if (e.k === 'furn' && e.mer) { const mer = merdivenCek(e.f, e.mer, Math.max(5, q[0] * sx), Math.max(5, q[1] * sy)), p = merdivenPlan(e.f, mer), c = rot([(sx * p.w) / 2, (sy * p.d) / 2], r); return { ...e, mer, w: p.w, d: p.d, at: [r1(A[0] + c[0]), r1(A[1] + c[1])] }; }
     let nw = Math.max(5, q[0] * sx), nh = Math.max(5, q[1] * sy); if (!f || shift) { const k = Math.max(nw / W, nh / H); nw = W * k; nh = H * k; } if (f) { const G = this.app.prefs.grid || 1; nw = Math.max(G, Math.round(nw / G) * G); nh = Math.max(G, Math.round(nh / G) * G); } const c = rot([(sx * nw) / 2, (sy * nh) / 2], r);
     return { ...e, at: [r1(A[0] + c[0]), r1(A[1] + c[1])], w: r1(nw), ...(f ? { d: r1(nh) } : { h: r1(nh) }) } as El;
   }
@@ -396,7 +400,7 @@ export class Editor {
   cancel() { this.girdi = ''; this.cancelDrag(); this.poly = null; this.ghostFurn = null; this.touches.clear(); this.pinch = null; this.snapAt = null; }
 
   /* ---- tefriş koyma ---- */
-  private preview(w: XY) { const t = item(this.app.place ?? ''); if (!t) return; if (this.ghostFurn?.f !== t.id && this.koyId !== t.id) { this.koyR = 0; this.koyId = t.id; } this.koyAt = w; this.ghostFurn = this.snapFurn({ id: '', k: 'furn', c: [0, ''], L: 'tefris', z: 0, f: t.id, at: w, r: this.koyR, w: t.w, d: t.d }, w); }
+  private preview(w: XY) { const t = item(this.app.place ?? ''); if (!t) return; if (this.ghostFurn?.f !== t.id && this.koyId !== t.id) { this.koyR = 0; this.koyId = t.id; } this.koyAt = w; this.ghostFurn = this.snapFurn(this.app.tefrisYeni(t, w, this.koyR), w); }
   private koyR = 0; private koyId = ''; private koyAt: XY | null = null;
   /** Yerleştirirken R: parçayı koymadan döndürür */
   koyDondur(d: number) { if (!this.app.place) return false; this.koyR = normDeg(this.koyR + d); if (this.koyAt) this.preview(this.koyAt); this.redrawLive(); return true; }

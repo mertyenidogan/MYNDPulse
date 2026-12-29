@@ -1,7 +1,8 @@
 /** Plan çizimi. Ekran, PNG ve PDF aynı işlevleri kullanır. */
+import { merdivenBilgi, merdivenPlan } from '../core/merdiven';
 import type { BaseModel, Box, Dim, El, Furn, Img, Stroke, Wall, XY } from '../core/types';
-import { area, boxGrow, boxHit, boxOf, boxUnion, centroid, dist, inPoly, m2, NOBOX, offsetPath, rad, rot, unpackStroke, type PP } from '../core/geom';
-import { item, symbol, type Prim } from '../core/tefris';
+import { area, boxGrow, boxHit, boxOf, boxUnion, centroid, dist, inPoly, m2, NOBOX, normDeg, offsetPath, rad, rot, unpackStroke, type PP } from '../core/geom';
+import { item, sembol, type Prim } from '../core/tefris';
 import { boxOk } from '../core/geom';
 import { cizgiBas, cizgiYolu, tasma, uc, type CizgiYolu } from './murekkep';
 
@@ -32,10 +33,10 @@ function primTo(p: Path2D, q: Prim) {
   }
 }
 const symCache = new Map<string, [Path2D[], Path2D, boolean]>();
-export function symPaths(f: string, w: number, d: number): [Path2D[], Path2D, boolean] {
-  const k = f + '|' + w + '|' + d; let c = symCache.get(k);
+export function symPaths(e: Pick<Furn, 'f' | 'w' | 'd' | 'mer'>): [Path2D[], Path2D, boolean] {
+  const k = e.f + '|' + e.w + '|' + e.d + (e.mer ? JSON.stringify(e.mer) : ''); let c = symCache.get(k);
   if (!c) {
-    const s = symbol(f, w, d), i = new Path2D(); (s.i ?? []).forEach((q) => primTo(i, q));
+    const s = sembol(e), i = new Path2D(); (s.i ?? []).forEach((q) => primTo(i, q));
     c = [s.o.map((q) => { const p = new Path2D(); primTo(p, q); return p; }), i, !!s.acik];
     if (symCache.size > 1500) symCache.clear(); symCache.set(k, c);
   }
@@ -112,13 +113,15 @@ export function drawEl(d: Draw, e: El, view?: Box): void {
     case 'img': { const im = d.img(e.hash); if (im) { c.save(); c.globalAlpha *= e.op; c.translate(e.at[0], e.at[1]); c.rotate(rad(e.r)); c.scale(1, -1); c.drawImage(im, -e.w / 2, -e.h / 2, e.w, e.h); c.restore(); } else { c.strokeStyle = t.faint; c.lineWidth = 1 / z; c.stroke(polyPath(imgCorners(e), true)); } break; }
   }
 }
-export function drawFurn(d: Draw, e: Pick<Furn, 'f' | 'at' | 'r' | 'w' | 'd' | 'mx' | 'lab'>, o: { col?: string } = {}) {
-  const { c, t, z } = d, [out, inn, acik] = symPaths(e.f, e.w, e.d); c.save(); c.translate(e.at[0], e.at[1]); c.rotate(rad(e.r)); if (e.mx) c.scale(-1, 1);
+export function drawFurn(d: Draw, e: Pick<Furn, 'f' | 'at' | 'r' | 'w' | 'd' | 'mx' | 'lab' | 'mer'>, o: { col?: string } = {}) {
+  const { c, t, z } = d, [out, inn, acik] = symPaths(e); c.save(); c.translate(e.at[0], e.at[1]); c.rotate(rad(e.r)); if (e.mx) c.scale(-1, 1);
   c.lineJoin = 'round'; c.lineCap = 'round'; c.strokeStyle = o.col ?? t.ink; const kalin = Math.max(1.15 / z, 0.9); c.lineWidth = kalin;
   const bosluk = item(e.f)?.bosluk;
   for (const p of out) { if (!acik) { c.fillStyle = bosluk ? t.bg : t.fill; c.fill(p); } c.stroke(p); }
   if (Math.min(e.w, e.d) * z > 7) { c.lineWidth = kalin * 0.6; c.strokeStyle = o.col ?? (t.koyu ? '#B9B9B4' : '#4E4E4B'); c.stroke(inn); }
   c.restore();
+  // 18 × 16,7 / 28: rıht sayısı, yüksekliği ve basış ilk kolun kenarında
+  if (e.mer) { const { yazi: y } = merdivenPlan(e.f, e.mer), s = merdivenBilgi(e.f, e.mer).yazi, h = Math.min(11, y.en / (s.length * 0.62)), q = rot([e.mx ? -y.at[0] : y.at[0], y.at[1]], e.r), a = normDeg(e.r + y.r); if (h * z > 5.5) text(d, s, [e.at[0] + q[0], e.at[1] + q[1]], h, { bg: t.fill, col: o.col, r: a > 90.1 && a < 270.1 ? a + 180 : a, font: "'IBM Plex Mono', monospace" }); }
   if (e.lab && !item(e.f) && e.w * z > 40) text(d, e.lab, e.at, Math.min(12, e.w / Math.max(6, e.lab.length) * 1.4), { bg: t.fill, r: ((e.r % 180) + 180) % 180 > 90.1 ? e.r + 180 : e.r });
 }
 export function drawDim(d: Draw, a: XY, b: XY, off: number, col?: string) {

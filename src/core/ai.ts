@@ -1,5 +1,6 @@
 /** Eskizi Claude ve ChatGPT'ye anlatan metin; dönen yanıtı yeni öneriye çeviren okuyucu. */
-import type { Area, BaseModel, Box, Dim, El, Furn, Line, Note, Stroke, Wall, XY } from './types';
+import { bicimle, donusu, merdivenDegis, merdivenMi, merdivenOzet, merdivenPlan, yeniMerdiven } from './merdiven';
+import type { Area, BaseModel, Box, Dim, El, Furn, Line, Merdiven, Note, Stroke, Wall, XY } from './types';
 import { area, boxGrow, boxOf, centroid, dist, normDeg, pathLen, r1, rot, simplify, unpackStroke } from './geom';
 import { item, TEFRIS, KATEGORILER } from './tefris';
 import type { NewEl } from './legacy';
@@ -46,7 +47,7 @@ export function aiText(meta: AiMeta, base: BaseModel | null, els: El[]): string 
   }
   const furn = els.filter((e): e is Furn => e.k === 'furn');
   L.push('', `Tefriş (${furn.length}):`);
-  for (const f of furn) L.push(`- [${id.get(f.id)}] ${one(f.lab ?? item(f.f)?.ad ?? f.f)} (${f.f}) · at ${J(P(f.at))} · açı ${Math.round(normDeg(f.r))} · ${Math.round(f.w)}x${Math.round(f.d)}${f.mx ? ' · aynalı' : ''}${in_(f.at)}`);
+  for (const f of furn) L.push(`- [${id.get(f.id)}] ${one(f.lab ?? item(f.f)?.ad ?? f.f)} (${f.f}) · at ${J(P(f.at))} · açı ${Math.round(normDeg(f.r))} · ${Math.round(f.w)}x${Math.round(f.d)}${f.mer ? ` · merdiven ${J(merdivenOzet(f.f, f.mer))}` : ''}${f.mx ? ' · aynalı' : ''}${in_(f.at)}`);
   const w = els.filter((e): e is Wall => e.k === 'wall');
   if (w.length) { L.push('', `Eskizde eklenen duvarlar (${w.length}):`); for (const e of w) L.push(`- [${id.get(e.id)}] kalınlık ${r1(e.t)} · ${n2(pathLen(e.p, !!e.closed) / 100)} m · plan_cm ${J(e.p.map(P))}`); }
   const mk = els.filter((e) => ['stroke', 'line', 'area', 'dim', 'note'].includes(e.k)) as (Stroke | Line | Area | Dim | Note)[];
@@ -69,15 +70,20 @@ export function aiText(meta: AiMeta, base: BaseModel | null, els: El[]): string 
   L.push('```json', J({ format: AI_FORMAT, version: 1, proposals: [{ title: 'kısa ad', why: 'bir iki cümle gerekçe', ops: [
     { op: 'add', item: 'koltuk-uclu', at: [0, 0], angle: 0, width: 220, depth: 90 }, { op: 'move', id: 'yukarıdaki [kimlik]', at: [0, 0], angle: 90 }, { op: 'move', id: 'yukarıdaki [kimlik]', item: 'koltuk-ikili' }, { op: 'delete', id: 'yukarıdaki [kimlik]' },
     { op: 'wall', points: [[0, 0], [100, 0]], thickness: 10 }, { op: 'line', points: [[0, 0], [100, 0]], color: '#D7262B' }, { op: 'area', name: 'ad', points: [[0, 0], [100, 0], [100, 100]] }, { op: 'note', at: [0, 0], text: 'kısa not' }] }] }), '```');
-  L.push('Kurallar: ölçüler cm. Yalnızca değişeni yaz; yazmadığın nesne yerinde kalır. “move” ile width, depth ve angle da değiştirebilirsin; “item” verirsen nesne yerinde o tefrişe döner (ör. masa-4 yerine masa-6). Duvardan geçme, kapı açılışını ve dolaşımı kapatma. BIM duvarlarını taşıyamazsın; kaldırılmasını istiyorsan “note” ile belirt.');
+  L.push('Kurallar: ölçüler cm. Yalnızca değişeni yaz; yazmadığın nesne yerinde kalır. “move” ile width, depth ve angle da değiştirebilirsin; “item” verirsen nesne yerinde o tefrişe döner (ör. masa-4 yerine masa-6). Merdiven (merdiven düz, merdiven-l, merdiven-u, merdiven-uc üç kollu, merdiven-doner) ölçüsünü “stair” ile alır: {"height":300,"risers":18,"tread":28,"width":110,"first":9}; width/depth yazma. Alanlar: height çıkılan yükseklik, risers rıht sayısı, tread basış, width kol genişliği, first ilk kolun rıhtı, middle üç kolluda orta kol, gap U’da kollar arası, landing sahanlık, winders dönel köşe, dönerde turn toplam dönüş açısı ve inner iç yarıçap. Açı 0 iken çıkış yukarı (+Y) başlar ve sağa döner; sola dönmesi için mirrored: true. Duvardan geçme, kapı açılışını ve dolaşımı kapatma. BIM duvarlarını taşıyamazsın; kaldırılmasını istiyorsan “note” ile belirt.');
   L.push('Tefriş kodları (genişlik x derinlik cm): ' + KATEGORILER.map((k) => TEFRIS.filter((t) => t.kat === k).map((t) => `${t.id} ${t.w}x${t.d}`).join(', ')).join('; '));
   L.push('### SON');
   return L.join('\n');
 }
 
+/** Merdiven ölçüleri; yazılmayan alan olduğu gibi kalır */
+export interface StairOp { height?: number; risers?: number; tread?: number; width?: number; first?: number; middle?: number; gap?: number; landing?: number; winders?: boolean; turn?: number; inner?: number }
+const STAIR: [keyof StairOp, keyof Merdiven][] = [['height', 'h'], ['risers', 'n'], ['tread', 'b'], ['width', 'g'], ['first', 'k'], ['middle', 'k2'], ['gap', 'bo'], ['landing', 'sh'], ['turn', 'a'], ['inner', 'ic']];
+const stairOku = (v: any): StairOp | undefined => { if (!v || typeof v !== 'object') return; const o: any = {}; for (const [a] of STAIR) if (num(v[a]) && v[a] >= 0 && v[a] < 5000) o[a] = v[a]; if (typeof v.winders === 'boolean') o.winders = v.winders; return Object.keys(o).length ? o : undefined; };
+const stairKat = (f: string, m: Merdiven, s: StairOp | undefined): Merdiven => { if (!s) return m; const o: any = { ...m }; for (const [a, b] of STAIR) if (s[a] !== undefined) o[b] = s[a]; if (s.height !== undefined && s.risers === undefined) o.n = Math.ceil(s.height / 17.5 - 1e-6); if (s.winders !== undefined) { if (s.winders) o.don = 1; else delete o.don; } if (f === 'merdiven-doner' && s.tread !== undefined && s.turn === undefined) o.a = donusu(o, s.tread); return o; };
 export type Op =
-  | { op: 'add'; item: string; at: XY; angle?: number; width?: number; depth?: number; mirrored?: boolean; label?: string }
-  | { op: 'move'; id: string; item?: string; at?: XY; angle?: number; width?: number; depth?: number; mirrored?: boolean }
+  | { op: 'add'; item: string; at: XY; angle?: number; width?: number; depth?: number; mirrored?: boolean; label?: string; stair?: StairOp }
+  | { op: 'move'; id: string; item?: string; at?: XY; angle?: number; width?: number; depth?: number; mirrored?: boolean; stair?: StairOp }
   | { op: 'delete'; id: string }
   | { op: 'wall'; points: XY[]; thickness?: number }
   | { op: 'line'; points: XY[]; color?: string }
@@ -112,7 +118,7 @@ export function parseAi(text: string): AiProposal[] {
   return j.proposals.slice(0, 12).map((p: any, i: number): AiProposal => {
     const ops: Op[] = [], bad: string[] = [];
     for (const o of Array.isArray(p?.ops) ? p.ops.slice(0, 2000) : []) {
-      const w = o?.width, d = o?.depth, opt = { ...(num(o?.angle) ? { angle: o.angle } : {}), ...(num(w) && w > 0 && w < 5000 ? { width: w } : {}), ...(num(d) && d > 0 && d < 5000 ? { depth: d } : {}), ...(typeof o?.mirrored === 'boolean' ? { mirrored: o.mirrored } : {}) };
+      const w = o?.width, d = o?.depth, opt = { ...(num(o?.angle) ? { angle: o.angle } : {}), ...(num(w) && w > 0 && w < 5000 ? { width: w } : {}), ...(num(d) && d > 0 && d < 5000 ? { depth: d } : {}), ...(typeof o?.mirrored === 'boolean' ? { mirrored: o.mirrored } : {}), ...(stairOku(o?.stair) ? { stair: stairOku(o.stair) } : {}) };
       if (o?.op === 'add' && typeof o.item === 'string' && xy(o.at)) ops.push({ op: 'add', item: o.item.slice(0, 60), at: [o.at[0], o.at[1]], ...opt, ...(o.label ? { label: String(o.label).slice(0, 80) } : {}) });
       else if (o?.op === 'move' && typeof o.id === 'string') ops.push({ op: 'move', id: o.id, ...(typeof o.item === 'string' ? { item: o.item.slice(0, 60) } : {}), ...(xy(o.at) ? { at: [o.at[0], o.at[1]] as XY } : {}), ...opt });
       else if (o?.op === 'delete' && typeof o.id === 'string') ops.push({ op: 'delete', id: o.id });
@@ -127,7 +133,7 @@ export function parseAi(text: string): AiProposal[] {
 }
 
 /** Öneriyi bir kopya üzerinde uygular: özgün öneri değişmez. */
-export function applyAi(els: El[], p: AiProposal, box: Box | null): { els: NewEl[]; warnings: string[] } {
+export function applyAi(els: El[], p: AiProposal, box: Box | null, kat = 300): { els: NewEl[]; warnings: string[] } {
   const warnings = [...p.bad], by = new Map(els.map((e) => [e.id, { ...e } as any]));
   const find = (q: string) => { const k = q.replace(/[[\]\s]/g, ''); if (by.has(k)) return k; const h = [...by.keys()].filter((i) => k.length >= 4 && i.startsWith(k)); return h.length === 1 ? h[0] : null; };
   const lim = box ? boxGrow(box, 1500) : null, uzak = (q: XY) => !!lim && (q[0] < lim[0] || q[1] < lim[1] || q[0] > lim[2] || q[1] > lim[3]);
@@ -137,12 +143,14 @@ export function applyAi(els: El[], p: AiProposal, box: Box | null): { els: NewEl
     if (nk) { warnings.push(`plan dışında kalan ${o.op} atlandı (${nk.map(Math.round).join(', ')})`); continue; }
     if (o.op === 'add') {
       const t = item(o.item); if (!t) warnings.push(`“${o.item}” kütüphanede yok, ölçülü kutu olarak eklendi`);
+      if (merdivenMi(o.item)) { const mer = stairKat(o.item, yeniMerdiven(o.item, o.stair?.height ?? kat), o.stair), q = merdivenPlan(o.item, mer); yeni.push({ k: 'furn', L: 'tefris', z: ++z, f: o.item, mer, at: o.at, r: normDeg(o.angle ?? 0), w: q.w, d: q.d, ...(o.mirrored ? { mx: 1 } : {}) }); continue; }
       yeni.push({ k: 'furn', L: 'tefris', z: ++z, f: o.item, at: o.at, r: normDeg(o.angle ?? 0), w: o.width ?? t?.w ?? 60, d: o.depth ?? t?.d ?? 60, ...(o.mirrored ? { mx: 1 } : {}), ...(o.label ? { lab: o.label } : {}) });
     } else if (o.op === 'move' || o.op === 'delete') {
       const k = find(o.id); if (!k) { warnings.push(`“${o.id}” kimlikli nesne bu öneride yok`); continue; }
       if (o.op === 'delete') { by.delete(k); continue; }
       const e = by.get(k);
-      if (e.k === 'furn') { if (o.item && o.item !== e.f) { const t = item(o.item); if (!t) warnings.push(`“${o.item}” kütüphanede yok, nesne olduğu gibi kaldı`); else { e.f = o.item; delete e.lab; if (!o.width || !o.depth) { const h = (e.d - t.d) / 2, q = !o.at && t.duvar ? rot([0, h], e.r) : [0, 0]; e.at = [e.at[0] + q[0], e.at[1] + q[1]]; e.w = t.w; e.d = t.d; } } } if (o.at) e.at = o.at; if (o.angle !== undefined) e.r = normDeg(o.angle); if (o.width) e.w = o.width; if (o.depth) e.d = o.depth; if (o.mirrored !== undefined) { if (o.mirrored) e.mx = 1; else delete e.mx; } }
+      if (e.k === 'furn' && (merdivenMi(o.item ?? e.f) && (e.mer || o.item || o.stair))) { const f = o.item ?? e.f, m0 = e.mer ? (f === e.f ? e.mer : bicimle(f, e.mer)) : yeniMerdiven(f, kat); if (o.mirrored !== undefined) { if (o.mirrored) e.mx = 1; else delete e.mx; } const y = f !== e.f || o.stair || !e.mer ? merdivenDegis(e, f, stairKat(f, m0, o.stair)) : e; Object.assign(e, y); if (o.at) e.at = o.at; if (o.angle !== undefined) e.r = normDeg(o.angle); }
+      else if (e.k === 'furn') { delete e.mer; if (o.item && o.item !== e.f) { const t = item(o.item); if (!t) warnings.push(`“${o.item}” kütüphanede yok, nesne olduğu gibi kaldı`); else { e.f = o.item; delete e.lab; if (!o.width || !o.depth) { const h = (e.d - t.d) / 2, q = !o.at && t.duvar ? rot([0, h], e.r) : [0, 0]; e.at = [e.at[0] + q[0], e.at[1] + q[1]]; e.w = t.w; e.d = t.d; } } } if (o.at) e.at = o.at; if (o.angle !== undefined) e.r = normDeg(o.angle); if (o.width) e.w = o.width; if (o.depth) e.d = o.depth; if (o.mirrored !== undefined) { if (o.mirrored) e.mx = 1; else delete e.mx; } }
       else if (e.k === 'note') { if (o.at) e.at = o.at; }
       else warnings.push(`“${o.id}” taşınamadı: yalnızca tefriş ve not taşınır`);
     } else if (o.op === 'wall') yeni.push({ k: 'wall', L: 'yapi', z: ++z, p: o.points, t: o.thickness });

@@ -4,24 +4,26 @@ import { openLocal, type BlobRow } from './core/local';
 import { nextLetter, revLabels, rid, cmpClock } from './core/merge';
 import type { BaseModel, BaseRec, Box, El, Folder, Furn, LayerRec, Project, Prop, PropRec, PropStatus, Rec, Rev, Sheet, XY } from './core/types';
 import { isEl, LAYERS } from './core/types';
-import { cevir, type Uye } from './core/aile';
+import { cevir, merdivenYeni, type Uye } from './core/aile';
+import { merdivenMi } from './core/merdiven';
+import type { Item } from './core/tefris';
 import { bimDelta, furnFromBase, isBimExchange, parseBim } from './core/bim';
 import { decodeDxf, looksDxf, parseDxf, writeDxf } from './core/dxf';
 import { isLegacy, legacyFromHtml, parseLegacy, type NewEl } from './core/legacy';
 import { applyAi, type AiProposal } from './core/ai';
 import { baseBox, snapPoints, SnapIndex, wallAxes, wallFaces, type Seg } from './core/base';
-import { boxOk, boxUnion, boxGrow } from './core/geom';
+import { boxOk, boxUnion, boxGrow, r1 } from './core/geom';
 import { elsBox, type Kagit } from './canvas/render';
 import type { Sync, SyncState } from './sync/engine';
 
 export type ToolId = 'sec' | 'el' | 'kalem' | 'kursun' | 'kara' | 'komur' | 'firca' | 'kece' | 'sulu' | 'fosfor' | 'cizgi' | 'duvar' | 'alan' | 'dikdortgen' | 'olcu' | 'not' | 'silgi' | 'tefris' | 'kalibre';
 export interface Layer { id: string; name: string; o: number; vis: 0 | 1; lock: 0 | 1; op: number }
 export interface Prefs {
-  tool: ToolId; col: string; w: Record<string, number>; wallT: number; paper: Kagit; /** adım, cm; 0: serbest */ grid: number; /** çizilenlere yapış */ snap: boolean; /** altlık planına da yapış */ snapBase: boolean; /** yalnız yatay ve düşey */ dik: boolean; showGrid: boolean; gridTip: 'nokta' | 'cizgi'; /** simgelerin altında ad */ yazili: boolean; /** kadran ve düğmelerde hafif titreşim */ titre: boolean; /** silgi çizgiyi bölmez, dokunduğu nesneyi bütün siler */ silNesne: boolean; /** kalemin yazdığı katman */ kat: string; /** altlığın saydamlığı */ baseOp: number; /** altlık planı görünür */ baseGor: boolean; /** başlık başına son araç */ son: Record<string, ToolId>; /** her kalem kendi rengini hatırlar */ renk: Partial<Record<ToolId, string>>; /** açık renk takımı ve kullanıcının kendi renkleri */ takim: string; ozel: string[]; pen: 'auto' | 'on' | 'off';
+  tool: ToolId; col: string; w: Record<string, number>; wallT: number; paper: Kagit; /** adım, cm; 0: serbest */ grid: number; /** son girilen merdiven yüksekliği */ merH: number; /** çizilenlere yapış */ snap: boolean; /** altlık planına da yapış */ snapBase: boolean; /** yalnız yatay ve düşey */ dik: boolean; showGrid: boolean; gridTip: 'nokta' | 'cizgi'; /** simgelerin altında ad */ yazili: boolean; /** kadran ve düğmelerde hafif titreşim */ titre: boolean; /** silgi çizgiyi bölmez, dokunduğu nesneyi bütün siler */ silNesne: boolean; /** kalemin yazdığı katman */ kat: string; /** altlığın saydamlığı */ baseOp: number; /** altlık planı görünür */ baseGor: boolean; /** başlık başına son araç */ son: Record<string, ToolId>; /** her kalem kendi rengini hatırlar */ renk: Partial<Record<ToolId, string>>; /** açık renk takımı ve kullanıcının kendi renkleri */ takim: string; ozel: string[]; pen: 'auto' | 'on' | 'off';
   route: { project?: string; sheet?: string; prop?: string }; fav: string[]; ad: string; sag: boolean; dash: boolean; baseVis: { tefris: boolean; mekan: boolean; cizgi: boolean; aks: boolean; yazi: boolean; duvar: boolean };
 }
 const PREFS: Prefs = {
-  tool: 'kalem', col: '#D7262B', w: { kalem: 3, kursun: 2.6, kara: 6, komur: 16, firca: 7, kece: 18, sulu: 34, fosfor: 16, cizgi: 2.4, silgi: 22 }, wallT: 10, paper: 'beyaz', grid: 5, snap: true, snapBase: true, dik: false, showGrid: true, gridTip: 'nokta', yazili: false, titre: true, silNesne: false, kat: 'eskiz', baseOp: 1, baseGor: true, son: {}, renk: { kalem: '#D7262B', kursun: '#1E1E1E', kara: '#1E1E1E', komur: '#1E1E1E', firca: '#1E1E1E', kece: '#AEB8C1', sulu: '#7FB4CC', fosfor: '#F2C230' }, takim: 'eskiz', ozel: [], pen: 'auto', route: {}, fav: ['koltuk-uclu', 'masa-6', 'yatak-cift', 'gardirop', 'klozet', 'lavabo'], ad: '', sag: false, dash: false,
+  tool: 'kalem', col: '#D7262B', w: { kalem: 3, kursun: 2.6, kara: 6, komur: 16, firca: 7, kece: 18, sulu: 34, fosfor: 16, cizgi: 2.4, silgi: 22 }, wallT: 10, paper: 'beyaz', grid: 5, merH: 300, snap: true, snapBase: true, dik: false, showGrid: true, gridTip: 'nokta', yazili: false, titre: true, silNesne: false, kat: 'eskiz', baseOp: 1, baseGor: true, son: {}, renk: { kalem: '#D7262B', kursun: '#1E1E1E', kara: '#1E1E1E', komur: '#1E1E1E', firca: '#1E1E1E', kece: '#AEB8C1', sulu: '#7FB4CC', fosfor: '#F2C230' }, takim: 'eskiz', ozel: [], pen: 'auto', route: {}, fav: ['koltuk-uclu', 'masa-6', 'yatak-cift', 'gardirop', 'klozet', 'lavabo'], ad: '', sag: false, dash: false,
   baseVis: { tefris: false, mekan: true, cizgi: true, aks: true, yazi: true, duvar: true },
 };
 const loadPrefs = (): Prefs => { try { const p = JSON.parse(localStorage.getItem('mynd-eskiz-tercih') ?? '{}'); return { ...PREFS, ...p, w: { ...PREFS.w, ...p.w }, renk: { ...PREFS.renk, ...p.renk }, baseVis: { ...PREFS.baseVis, ...p.baseVis } }; } catch { return structuredClone(PREFS); } };
@@ -211,9 +213,13 @@ export class App {
     if (undoable) { const h = this.hist.get(d) ?? { undo: [], redo: [] }; this.hist.set(d, h); h.undo.push([before, out]); if (h.undo.length > 200) h.undo.shift(); h.redo = []; }
   }
   add(e: NewEl): string { const id = rid(); this.commit([{ z: this.zTop(), ...(e as object), id } as any]); return id; }
+  /** Merdivenin çıkacağı yükseklik: BIM'den gelen kat yüksekliği, yoksa son kullanılan */
+  get katH() { const h = this.base?.level.height; return h && h > 150 && h < 1500 ? r1(h) : this.prefs.merH; }
+  /** Kütüphaneden plana gelecek nesne */
+  tefrisYeni(t: Item, at: XY, r: number): Furn { const f: Furn = { id: '', k: 'furn', c: [0, ''], L: 'tefris', z: 0, f: t.id, at, r, w: t.w, d: t.d }; return merdivenMi(t.id) ? merdivenYeni(f, t.id, this.katH) : f; }
   /** Tefrişi yerinde başka boya ya da türe çevirir; tek geri alma adımı */
   degistir(ids: Iterable<string>, u: Uye | ((f: Furn) => Uye | null)) {
-    const l = new Set(ids), out: any[] = []; let els = this.els, sik = 0, san = 0; for (const e of this.els) { if (!l.has(e.id) || e.k !== 'furn' || !this.editable(e)) continue; const h = typeof u === 'function' ? u(e) : u; if (!h) continue; const c = cevir(e, h, els, this.base), y = c.yeni; sik = Math.max(sik, c.sikisik); san += c.silinen.length; const at = new Set(c.silinen.map((s) => s.id)); els = els.filter((x) => !at.has(x.id)).map((x) => (x.id === e.id ? y : x)); out.push(y, ...c.silinen.map((s) => ({ id: s.id, k: s.k, x: 1 }))); }
+    const l = new Set(ids), out: any[] = []; let els = this.els, sik = 0, san = 0; for (const e of this.els) { if (!l.has(e.id) || e.k !== 'furn' || !this.editable(e)) continue; const h = typeof u === 'function' ? u(e) : u; if (!h) continue; const c = cevir(e, h, els, this.base, this.katH), y = c.yeni; sik = Math.max(sik, c.sikisik); san += c.silinen.length; const at = new Set(c.silinen.map((s) => s.id)); els = els.filter((x) => !at.has(x.id)).map((x) => (x.id === e.id ? y : x)); out.push(y, ...c.silinen.map((s) => ({ id: s.id, k: s.k, x: 1 }))); }
     if (!out.length) return; this.commit(out); if (sik > 3) this.toast(`Yer dar: ${sik} cm çakışıyor.`); else if (san) this.toast(`Çevredeki ${san} sandalye masaya katıldı.`);
   }
   del(ids: Iterable<string>) { const m = new Map(this.els.map((e) => [e.id, e])); const r = [...ids].map((i) => m.get(i)).filter((e): e is El => !!e && this.editable(e)); this.commit(r.map((e) => ({ id: e.id, k: e.k, x: 1 }) as any)); this.sel = new Set(); this.changed('ustte'); }
@@ -225,7 +231,8 @@ export class App {
       // Geri yazılan kayıt yeni saat alır; aynı nesnenin öteki adımları bu saati tanımalı, yoksa zincir kopar
       const eski = new Map(ok.flatMap(([, b], i) => (b.c ? [[b.id, [b.c, out[i]]] as const] : []))); for (const l of [h.undo, h.redo]) for (const adim of l) adim[1] = adim[1].map((a) => { const y = eski.get(a.id); return y && a.c && cmpClock(a.c, y[0]) === 0 ? y[1] : a; }); }
     if (ok.length < after.length) this.toast('Başka cihazda değişen nesneler geri alınmadı.');
-    this.sel = new Set();
+    // Duran nesne seçili kalır: ölçü ayarlarken geri alınca panel kapanmaz
+    if (this.sel.size) { const duran = new Set(this.els.map((e) => e.id)); this.sel = new Set([...this.sel].filter((i) => duran.has(i))); this.changed('ustte'); }
   }
   undo() { this.step('undo', 'redo'); } redo() { this.step('redo', 'undo'); }
   can(w: 'undo' | 'redo') { return !this.viewRev && !!this.prop && !!this.hist.get(docOf(this.prop.id))?.[w].length; }
@@ -307,7 +314,7 @@ export class App {
   async addAi(list: AiProposal[], origin: Prop['origin']) {
     const s = this.sheet, p = this.prop; if (!s || !p) return; const src = this.shown.slice(), warn: string[] = []; let first = '';
     const ls = [...(this.repo.get(docOf(p.id))?.values() ?? [])].filter((r) => r.k === 'layer' && !r.x) as LayerRec[];
-    for (const q of list) { const r = applyAi(src, q, this.home()); warn.push(...r.warnings); const id = await this.addProp(s.id, { title: q.title, why: q.why, els: r.els, layers: ls, origin, src: p.id, ac: false }); first ||= id; }
+    for (const q of list) { const r = applyAi(src, q, this.home(), this.katH); warn.push(...r.warnings); const id = await this.addProp(s.id, { title: q.title, why: q.why, els: r.els, layers: ls, origin, src: p.id, ac: false }); first ||= id; }
     await this.go(s.project, s.id, first, true); await this.compare({ prop: p.id }); this.toast(`${list.length} öneri eklendi. Soluk çizgiler Öneri ${p.name}.${warn.length ? ` ${warn.length} uyarı: ${warn.slice(0, 2).join('; ')}` : ''}`, warn.length ? undefined : 'tamam'); return warn;
   }
 

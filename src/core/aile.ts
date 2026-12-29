@@ -4,6 +4,7 @@
  */
 import { girme, normDeg, r1, rot } from './geom';
 import { item } from './tefris';
+import { merdivenDegis, merdivenMi, merdivenPlan, bicimle, yeniMerdiven } from './merdiven';
 import type { BaseModel, El, Furn, XY } from './types';
 
 export interface Uye { f: string; w: number; d: number; /** çubukta ve listede yazan boy */ et: string; /** kişi ya da kapak sayısı; yoksa boy yalnız ölçüdür */ n?: number }
@@ -63,8 +64,9 @@ export function komsu(f: Furn, yon: 1 | -1, els: El[]): Uye | null {
 
 export const kose = (f: Pick<Furn, 'at' | 'r' | 'w' | 'd'>): XY[] => ([[-1, -1], [1, -1], [1, 1], [-1, 1]] as const).map(([x, y]) => { const q = rot([(x * f.w) / 2, (y * f.d) / 2], f.r); return [f.at[0] + q[0], f.at[1] + q[1]]; });
 /** Nesnenin plandaki izi, dışbükey parçalar hâlinde: L ve U koltuğun içindeki boşluk dolu sayılmaz */
-export function iz(f: Pick<Furn, 'f' | 'at' | 'r' | 'w' | 'd' | 'mx'>): XY[][] {
+export function iz(f: Pick<Furn, 'f' | 'at' | 'r' | 'w' | 'd' | 'mx' | 'mer'>): XY[][] {
   const x = f.w / 2, y = f.d / 2, D = (l: XY[]) => l.map(([a, b]): XY => { const q = rot([f.mx ? -a : a, b], f.r); return [f.at[0] + q[0], f.at[1] + q[1]]; }), R = (a: number, b: number, c: number, d: number) => D([[a, b], [c, b], [c, d], [a, d]]);
+  if (f.mer) return merdivenPlan(f.f, f.mer).parca.map(D);
   if (f.f === 'koltuk-kose' || f.f === 'koltuk-u') { const g = Math.min(92, f.d * 0.6), l = [R(-x, y - g, x, y), R(-x, -y, -x + g, y - g)]; if (f.f === 'koltuk-u') l.push(R(x - g, -y, x, y - g)); return l; }
   if (/yuvarlak/.test(f.f)) return [D(Array.from({ length: 16 }, (_, i): XY => [x * Math.cos((i * Math.PI) / 8), y * Math.sin((i * Math.PI) / 8)]))];
   return [kose(f)];
@@ -85,7 +87,8 @@ export function gevsekSandalye(f: Furn, els: El[]): Furn[] {
  * Nesneyi ailenin başka boyuna çevirir. Duvara yaslanan nesnenin arkası yerinde kalır; genişlerken yandaki duvara ya da
  * dolaba girmeyen taraf seçilir. sikisik: en iyi yerde bile kaç cm çakıştığı.
  */
-export function cevir(f: Furn, u: Uye, els: El[], base: BaseModel | null): { yeni: Furn; silinen: Furn[]; sikisik: number } {
+export function cevir(f: Furn, u: Uye, els: El[], base: BaseModel | null, kat = 300): { yeni: Furn; silinen: Furn[]; sikisik: number } {
+  if (merdivenMi(u.f)) { const { lab: _l, ...o } = f; return { yeni: f.mer ? merdivenDegis(o, u.f, bicimle(u.f, f.mer)) : merdivenYeni(o, u.f, kat), silinen: [], sikisik: 0 }; }
   const y = aileBul(f), silinen = gevsekSandalye(f, els), ayniBicim = !!y && y.a.b[y.b].u.includes(u) && !tabla(f); let w = u.w, d = u.d;
   // Elle ya da BIM'de verilmiş ölçü farkı yeni boya taşınır: 95 derinliğindeki koltuk 95 kalır
   if (y && ayniBicim && u.f !== f.f) { const k = f.w / y.u.w; if (Math.abs(k - 1) > 0.01 && k > 0.8 && k < 1.25) w = Math.round((u.w * k) / 5) * 5; if (Math.abs(f.d - y.u.d) < 30) d = r1(u.d + f.d - y.u.d); } else if (y && ayniBicim && Math.abs(f.d - y.u.d) < 30) d = r1(u.d + f.d - y.u.d);
@@ -93,8 +96,10 @@ export function cevir(f: Furn, u: Uye, els: El[], base: BaseModel | null): { yen
   const yan = (s: number) => { const q = rot([s * 8, 0], f.r), k = eski.map((p) => p.map(([X, Y]): XY => [X + q[0], Y + q[1]])); return eng.some((e, i) => gir(k, e) > once[i] + 1); }, sol = yan(-1), sag = yan(1);
   const xs = t?.bosluk ? [0] : sol && !sag ? [dw, 0, -dw] : sag && !sol ? [-dw, 0, dw] : [0, dw, -dw], ys = sabitArka ? [-dd] : [0, dd, -dd];
   let en = { at: f.at, s: Infinity, m: 0 }; for (const oy of ys) for (const ox of xs) { const q = rot([ox, oy], f.r), at: XY = [r1(f.at[0] + q[0]), r1(f.at[1] + q[1])]; let s = 0, m = 0; if (!t?.bosluk) { const k = iz({ f: u.f, at, r: f.r, w, d, mx: f.mx }); eng.forEach((e, i) => { const v = Math.max(0, gir(k, e) - once[i] - 1); s += v; m = Math.max(m, v); }); } if (s < en.s - 0.5) en = { at, s, m }; }
-  const { lab, ...o } = f; return { yeni: { ...o, ...(lab && u.f === f.f ? { lab } : {}), f: u.f, w, d, at: en.at, r: normDeg(f.r) }, silinen, sikisik: Math.round(en.m) };
+  const { lab, mer: _m, ...o } = f; return { yeni: { ...o, ...(lab && u.f === f.f ? { lab } : {}), f: u.f, w, d, at: en.at, r: normDeg(f.r) }, silinen, sikisik: Math.round(en.m) };
 }
+/** Ölçülü merdivene döner; yeri ortasından korunur */
+export function merdivenYeni<T extends Pick<Furn, 'f' | 'w' | 'd'>>(e: T, f: string, h = 300): T & { mer: NonNullable<Furn['mer']> } { const mer = yeniMerdiven(f, h > 100 && h < 1500 ? h : 300), p = merdivenPlan(f, mer); return { ...e, f, mer, w: p.w, d: p.d }; }
 /** Tutamaçla genişletilen koltuk ya da masa en yakın kişi sayısına oturur */
 export function boyaOturt(once: Furn, simdi: Furn): Furn {
   const y = aileBul(once); if (!y || tabla(once) || Math.abs(simdi.w - once.w) < 1) return simdi; const l = y.a.b[y.b].u; if (l.every((u) => u.f === l[0].f)) return simdi;

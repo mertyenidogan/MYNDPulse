@@ -8,7 +8,7 @@ import { Ikon } from './ikon';
 import { IB, Menu, MI, OneriKucuk, Sembol, Sor, tarih, useApp, useUi } from './parca';
 import { useTefSur } from './Yay';
 
-const Baslik = ({ ad, not }: { ad: string; not?: string }) => { const ui = useUi(); return <header class="panel-bas"><h2>{ad}{not && <small>{not}</small>}</h2><IB ikon="x" ad="Paneli kapat" on={() => ui.ac(null)} /></header>; };
+export const Baslik = ({ ad, not }: { ad: string; not?: string }) => { const ui = useUi(); return <header class="panel-bas"><h2>{ad}{not && <small>{not}</small>}</h2><IB ikon="x" ad="Paneli kapat" on={() => ui.ac(null)} /></header>; };
 
 /* ================= tefriş ================= */
 export function TefrisPanel() {

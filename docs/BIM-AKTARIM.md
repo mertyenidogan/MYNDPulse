@@ -67,10 +67,13 @@ Ne olur:
     { "op": "add", "id": "…", "type": "lavabo", "at": [700, 412.5], "angle": 0, "width": 60, "depth": 45, "mirrored": false },
     { "op": "delete", "guid": "…", "type": "puf", "name": "Puf" }
   ],
+  "stairs": [{ "op": "add", "id": "…", "shape": "U", "height": 300, "risers": 18, "riser": 16.67, "tread": 28, "width": 110, "flights": [9, 9], "winders": false, "gap": 10, "landing": 110, "at": [420, 260], "angle": 0, "mirrored": false, "outline": [[305, 93], [305, 427], …], "lines": [[[305, 121], [415, 121]], …], "up": [[360, 107], [360, 372], [480, 372], [480, 93]] }],
   "walls": [{ "op": "add", "id": "…", "points": [[250, 200], [250, 60]], "thickness": 10, "closed": false }],
   "areas": [], "notes": []
 }
 ```
+
+`stairs`, eskizde ölçüsüyle kurulan merdivenlerdir; `furniture` içinde ayrıca geçmez. `shape`: `straight`, `L`, `U`, `three-flight`, `spiral`. `height` çıkılan yükseklik, `risers` rıht sayısı, `riser` rıht yüksekliği, `tread` basış, `width` kol genişliği, `flights` kollardaki rıht sayısıdır. `winders` köşelerin sahanlık yerine dönel basamakla dönüldüğünü, `gap` kollar arası boşluğu, `landing` sahanlık derinliğini söyler. Döner merdivende `angle` yine nesnenin plandaki açısıdır; toplam dönüş `turn`, göbek yarıçapı `inner` alanındadır. BIM merdiveni bu değerlerden kendi nesnesi olarak kurabilir; kuramazsa plan koordinatındaki `outline` (dış çizgi), `lines` (basamak çizgileri) ve `up` (çıkış hattı, alttan üste) olduğu gibi çizilir.
 
 BIM tarafında uygulamadan önce `basedOn.revision` modelin güncel revizyonuyla karşılaştırılmalı ve `proposal.status` değeri `onay` olmayan dosya için kullanıcıya sorulmalı. Eskiz, BIM duvarlarını değiştirmez; yalnızca yeni duvar önerir.
 
