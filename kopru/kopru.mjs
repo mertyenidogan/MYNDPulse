@@ -6,8 +6,9 @@
  * Köprü şifre, oturum ya da anahtar okumaz ve saklamaz; yalnızca resmî aracı çalıştırıp yazdığını geri verir.
  * Yalnızca bu bilgisayardan (127.0.0.1) ve aşağıda yazan kodla ulaşılır.
  *
- * MYND BIM ile dosya alışverişi de buradan geçer: eskiz `gelen` klasörünü okur, `donen` klasörüne yazar.
- * Klasör Windows'ta F:\outputs\eskiz'dir; başka yer için MYND_KOPRU_KLASOR tanımla. Köprü bu iki klasörün dışına dokunmaz, dosya silmez.
+ * Çıktı klasörü de buradadır: dışa aktarılanlar `cikti` klasörüne iner; MYND BIM ile alışverişte eskiz `gelen` klasörünü okur, `donen` klasörüne yazar.
+ * Yer her bilgisayarda aynı kuralla bulunur: Ayarlar'da seçilen klasör, yoksa F:\outputs varsa F:\outputs\eskiz, o da yoksa kullanıcı klasöründe “MYND Eskiz”.
+ * Seçilen yer kullanıcı klasöründeki .mynd-eskiz.json dosyasına yazılır; MYND BIM oradan okur. Köprü bu üç klasörün dışına yazmaz, dosya silmez.
  *
  *   node kopru.mjs            başlat
  *   node kopru.mjs --yeni     yeni kod üret
@@ -15,16 +16,20 @@
 import { createServer } from 'node:http';
 import { spawn, spawnSync } from 'node:child_process';
 import { randomBytes, timingSafeEqual } from 'node:crypto';
-import { createReadStream, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { createReadStream, createWriteStream, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { pipeline } from 'node:stream/promises';
 import { homedir, tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, isAbsolute, join, normalize } from 'node:path';
 
-const SURUM = 1, KAPI = Number(process.env.MYND_KOPRU_KAPI ?? 47826), WIN = process.platform === 'win32', AYAR = process.env.MYND_KOPRU_AYAR ?? join(homedir(), '.mynd-kopru.json'), EN_COK = 30e6, SURE = 15 * 60_000;
+const SURUM = 2, KAPI = Number(process.env.MYND_KOPRU_KAPI ?? 47826), WIN = process.platform === 'win32', AYAR = process.env.MYND_KOPRU_AYAR ?? join(homedir(), '.mynd-kopru.json'), EN_COK = 30e6, SURE = 15 * 60_000;
+
+const ayarOku = () => { try { const j = JSON.parse(readFileSync(AYAR, 'utf8')); return j && typeof j === 'object' ? j : {}; } catch { return {}; /* ilk çalıştırma */ } };
+const ayarYaz = (o) => writeFileSync(AYAR, JSON.stringify({ ...ayarOku(), ...o }), { mode: 0o600 });
 
 /* ---- bağlantı kodu ---- */
 function kodOku() {
-  if (!process.argv.includes('--yeni')) try { const k = JSON.parse(readFileSync(AYAR, 'utf8')).kod; if (/^[a-z2-7]{5}(-[a-z2-7]{5}){3}$/.test(k)) return k; } catch { /* ilk çalıştırma */ }
-  const H = 'abcdefghijklmnopqrstuvwxyz234567', k = [...randomBytes(20)].map((b) => H[b & 31]).join('').replace(/(.{5})(?=.)/g, '$1-'); writeFileSync(AYAR, JSON.stringify({ kod: k }), { mode: 0o600 }); return k;
+  if (!process.argv.includes('--yeni')) { const k = ayarOku().kod; if (/^[a-z2-7]{5}(-[a-z2-7]{5}){3}$/.test(k)) return k; }
+  const H = 'abcdefghijklmnopqrstuvwxyz234567', k = [...randomBytes(20)].map((b) => H[b & 31]).join('').replace(/(.{5})(?=.)/g, '$1-'); ayarYaz({ kod: k }); return k;
 }
 const KOD = kodOku(), esit = (v) => { const a = Buffer.from(String(v ?? '')), b = Buffer.from(KOD); return a.length === b.length && timingSafeEqual(a, b); };
 
@@ -85,9 +90,34 @@ function sor(servis, metin, gorsel, yaz, sinyal) {
   });
 }
 
-/* ---- MYND BIM klasörü ---- */
-const KLASOR = process.env.MYND_KOPRU_KLASOR ?? (WIN ? 'F:\\outputs\\eskiz' : ''), GELEN = join(KLASOR, 'gelen'), DONEN = join(KLASOR, 'donen'), GELEN_EN_COK = 300e6;
-let bimVar = false; if (KLASOR) try { mkdirSync(GELEN, { recursive: true }); mkdirSync(DONEN, { recursive: true }); bimVar = true; } catch (e) { console.log(`MYND BIM klasörü açılamadı: ${KLASOR} (${e.code})`); }
+/* ---- çıktı klasörü ---- */
+const BOLUM = ['gelen', 'donen', 'cikti'], GELEN_EN_COK = 300e6, OFIS = 'F:\\outputs', IZ = join(dirname(AYAR), '.mynd-eskiz.json');
+const varsayilan = () => process.env.MYND_KOPRU_KLASOR || (WIN && existsSync(OFIS) ? join(OFIS, 'eskiz') : join(homedir(), 'MYND Eskiz'));
+let KLASOR = '', GELEN = '', DONEN = '', CIKTI = '', klasorHata = 'Klasör açılmadı.';
+/** Klasörü açar ve gerçekten yazılabildiğine bakar; yeri MYND BIM'in okuduğu dosyaya yazar */
+function klasorAc(yol) {
+  for (const b of BOLUM) mkdirSync(join(yol, b), { recursive: true }); const d = join(yol, 'cikti', `.deneme.${process.pid}`); writeFileSync(d, ''); rmSync(d);
+  KLASOR = yol; [GELEN, DONEN, CIKTI] = BOLUM.map((b) => join(yol, b)); klasorHata = ''; writeFileSync(IZ, JSON.stringify({ klasor: KLASOR, gelen: GELEN, donen: DONEN, cikti: CIKTI }, null, 2));
+}
+const HATA = { EACCES: 'yazma izni yok', EPERM: 'yazma izni yok', EROFS: 'yazma izni yok', ENOENT: 'sürücü ya da klasör yok', ENOTDIR: 'bu ad bir dosya', EEXIST: 'bu ad bir dosya', ENOSPC: 'disk dolu' }, neden = (e) => HATA[e.code] ?? e.code ?? e.message;
+/** Ayardaki klasör o an yoksa (çıkarılmış disk) başka yere yazılmaz: söylenir, takılınca yeniden denenir */
+function klasorBul() { const s = ayarOku().klasor, y = typeof s === 'string' && s ? s : varsayilan(); try { klasorAc(y); } catch (e) { KLASOR = y; klasorHata = `${y} açılamadı: ${neden(e)}.`; } return !klasorHata; }
+const klasorHazir = () => (!klasorHata && existsSync(CIKTI) ? true : klasorBul());
+/** Elle yazılan yol: tırnak ve boşluk ayıklanır, tam yol istenir */
+const yolOku = (v) => { const y = String(v).trim().replace(/^"(.*)"$/, '$1').trim(); return y && y.length < 230 && !/[\0-\x1f]/.test(y) && isAbsolute(y) && (!WIN || /^([a-z]:[\\/]|\\\\)/i.test(y)) ? normalize(y) : null; };
+/** İşletim sisteminin klasör penceresi; seçilmezse boş döner */
+const SECICI = process.env.MYND_KOPRU_SECICI ? [process.env.MYND_KOPRU_SECICI, []] : WIN ? ['powershell.exe', ['-NoProfile', '-STA', '-Command', "[Console]::OutputEncoding=[Text.Encoding]::UTF8; Add-Type -AssemblyName System.Windows.Forms; $f=New-Object System.Windows.Forms.FolderBrowserDialog; $f.Description='MYND Eskiz çıktı klasörü'; $f.SelectedPath=$env:MYND_ILK; $p=New-Object System.Windows.Forms.Form; $p.TopMost=$true; if($f.ShowDialog($p) -eq 'OK'){[Console]::Write($f.SelectedPath)}"]] : process.platform === 'darwin' ? ['osascript', ['-e', 'POSIX path of (choose folder with prompt "MYND Eskiz çıktı klasörü")']] : null;
+let seciyor = false; const klasorSor = () => new Promise((ok, no) => { seciyor = true; const c = spawn(SECICI[0], SECICI[1], { env: { ...ORTAM, MYND_ILK: KLASOR }, /* gizli açılan sürecin penceresi de gizli kalır */ windowsHide: false, stdio: ['ignore', 'pipe', 'ignore'] }), t = setTimeout(() => oldur(c), 10 * 60_000), bit = () => { clearTimeout(t); seciyor = false; }; let y = ''; c.stdout.setEncoding('utf8').on('data', (d) => { y += d; }); c.on('error', (e) => { bit(); no(e); }); c.on('close', () => { bit(); ok(y.trim()); }); });
+const klasorGoster = () => { const c = spawn(WIN ? 'explorer.exe' : process.platform === 'darwin' ? 'open' : 'xdg-open', [KLASOR], { detached: true, stdio: 'ignore' }); c.on('error', () => {}); c.unref(); };
+const klasorHali = () => { const acik = klasorHazir(); return { yol: KLASOR, secilmis: !!ayarOku().klasor, acik, secici: !!SECICI, ...(acik ? {} : { hata: klasorHata }) }; };
+/** Dışa aktarılan dosya: yalnız bilinen türler, var olanın üstüne yazılmaz */
+const ciktiAdi = (a) => adUygun(a) && /\.(png|jpe?g|svg|pdf|dxf|json|md)$/i.test(a);
+async function ciktiYaz(ad, akis) {
+  const g = join(CIKTI, `.${randomBytes(6).toString('hex')}.yaz`); try { let n = 0; await pipeline(akis, async function* (k) { for await (const p of k) { n += p.length; if (n > GELEN_EN_COK) throw Object.assign(new Error('Dosya çok büyük.'), { code: 'EFBIG' }); yield p; } }, createWriteStream(g, { flags: 'wx' })); } catch (e) { rmSync(g, { force: true }); throw e; }
+  const [, b, u] = /^(.*?)((?:\.bim)?\.[^.]+)$/i.exec(ad); let y = join(CIKTI, ad); for (let i = 2; existsSync(y); i++) y = join(CIKTI, `${b} (${i})${u}`); renameSync(g, y); return y;
+}
+
+/* ---- MYND BIM alışverişi ---- */
 /** Tek parça ad: yol ayırıcı, sürücü harfi, gizli dosya ve Windows'un ayrılmış adları geçmez */
 const adUygun = (a) => typeof a === 'string' && /^[\p{L}\p{N}][\p{L}\p{N} ._()+&-]{0,140}$/u.test(a) && !/[. ]$/.test(a) && !/\.\./.test(a) && !/^(con|prn|aux|nul|com\d|lpt\d)(\.|$)/i.test(a);
 const bimAdi = (a) => adUygun(a) && /\.mynd-bim\.json$/i.test(a);
@@ -111,12 +141,21 @@ const sunucu = createServer(async (q, r) => {
   const js = (kod, j) => r.writeHead(kod, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }).end(JSON.stringify(j));
   if (!esit(q.headers['x-mynd-kopru'])) { await new Promise((x) => setTimeout(x, 400)); return js(401, { hata: 'Bağlantı kodu yanlış.' }); }
   const u = new URL(q.url, 'http://x');
-  if (q.method === 'GET' && u.pathname === '/durum') return js(200, { kopru: SURUM, bim: bimVar, servis: await durum(u.searchParams.has('taze')) });
-  const [, bol, ham] = /^\/(gelen|donen)(?:\/([^/]*))?$/.exec(u.pathname) ?? []; let ad; if (bol) { if (!bimVar) return js(404, { hata: 'Bu bilgisayarda MYND BIM klasörü yok.' }); try { ad = ham && decodeURIComponent(ham).normalize('NFC'); } catch { ad = null; } if (ham && !adUygun(ad)) return js(400, { hata: 'Dosya adı uygun değil.' }); }
+  if (q.method === 'GET' && u.pathname === '/durum') return js(200, { kopru: SURUM, ...((k) => ({ bim: k.acik, klasor: k }))(klasorHali()), servis: await durum(u.searchParams.has('taze')) });
+  if (q.method === 'POST' && u.pathname.startsWith('/klasor')) {
+    try {
+      if (u.pathname === '/klasor/ac') { if (!klasorHazir()) return js(409, { hata: klasorHata }); klasorGoster(); return js(200, klasorHali()); } let yol;
+      if (u.pathname === '/klasor/sec') { if (!SECICI) return js(400, { hata: 'Bu bilgisayarda klasör penceresi yok; yolu yaz.' }); if (seciyor) return js(409, { hata: 'Klasör penceresi zaten açık; tarayıcının arkasında kalmış olabilir.' }); yol = await klasorSor(); if (!yol) return js(200, { ...klasorHali(), vazgecti: true }); }
+      else if (u.pathname === '/klasor') { let g = ''; for await (const p of q) { g += p; if (g.length > 4000) return js(413, { hata: 'Yol çok uzun.' }); } yol = JSON.parse(g).yol; if (yol === '') { ayarYaz({ klasor: '' }); klasorBul(); console.log(`${saat()}  Çıktı klasörü: ${KLASOR}`); return js(200, klasorHali()); } } else return js(404, { hata: 'Böyle bir adres yok.' });
+      const t = yolOku(yol ?? ''); if (!t) return js(400, { hata: WIN ? 'Tam yol yaz: örneğin F:\\outputs\\eskiz' : 'Tam yol yaz: örneğin /Users/ad/MYND Eskiz' }); try { klasorAc(t); } catch (e) { return js(400, { hata: `${t} açılamadı: ${neden(e)}.` }); } ayarYaz({ klasor: t }); console.log(`${saat()}  Çıktı klasörü: ${KLASOR}`); return js(200, klasorHali());
+    } catch (e) { return js(400, { hata: `Klasör değişmedi: ${neden(e)}` }); }
+  }
+  const [, bol, ham] = /^\/(gelen|donen|cikti)(?:\/([^/]*))?$/.exec(u.pathname) ?? []; let ad; if (bol) { if (!klasorHazir()) return js(404, { hata: klasorHata }); try { ad = ham && decodeURIComponent(ham).normalize('NFC'); } catch { ad = null; } if (ham && !adUygun(ad)) return js(400, { hata: 'Dosya adı uygun değil.' }); }
   if (q.method === 'GET' && bol === 'gelen') {
     if (!ad) return js(200, { dosyalar: gelenler() }); const y = gelenler().find((x) => x.ad.normalize('NFC') === ad); if (!y) return js(404, { hata: 'Dosya artık klasörde yok.' }); if (y.boy > GELEN_EN_COK) return js(413, { hata: 'BIM dosyası çok büyük. Katları ayrı aktar.' });
     r.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Content-Length': y.boy, 'Cache-Control': 'no-store' }); console.log(`${saat()}  BIM’den alındı: ${y.ad}`); return createReadStream(join(GELEN, y.ad), { end: y.boy - 1 }).on('error', () => r.destroy()).pipe(r);
   }
+  if (q.method === 'POST' && bol === 'cikti') { if (!ciktiAdi(ad)) return js(400, { hata: 'Dosya adı uygun değil.' }); try { const yol = await ciktiYaz(ad, q); console.log(`${saat()}  Kaydedildi: ${yol}`); return js(200, { yol }); } catch (e) { return q.destroyed ? undefined : js(500, { hata: `Dosya yazılamadı: ${neden(e)}` }); } }
   if (q.method !== 'POST' || (u.pathname !== '/sor' && !(bol === 'donen' && ad))) return js(404, { hata: 'Böyle bir adres yok.' });
   let n = 0; const l = []; try { for await (const p of q) { n += p.length; if (n > EN_COK) return js(413, { hata: 'Eskiz çok büyük.' }); l.push(p); } } catch { return; }
   let j; try { j = JSON.parse(Buffer.concat(l).toString('utf8')); } catch { return js(400, { hata: 'İstek okunamadı.' }); }
@@ -132,6 +171,6 @@ const saat = () => new Date().toLocaleTimeString('tr-TR', { hour: '2-digit', min
 sunucu.on('error', (e) => { console.error(e.code === 'EADDRINUSE' ? 'MYND Köprü zaten açık (ya da kapıyı başka program kullanıyor: ' + KAPI + ').' : e.message); process.exit(1); });
 sunucu.listen(KAPI, '127.0.0.1', async () => {
   console.log(`\nMYND Köprü açık. Bu pencere açık kaldıkça çalışır.\n\n  Bağlantı kodu:  ${KOD}\n\nMYND Eskiz → Ayarlar → AI hesapları alanına yapıştır.\n`); if (WIN) try { spawnSync('clip', { input: KOD, windowsHide: true }); console.log('Kod panoya kopyalandı.\n'); } catch { /* elle kopyalanır */ }
-  const d = await durum(); for (const s of Object.keys(ARAC)) console.log(`  ${d[s].giris ? '✓' : '✗'} ${ARAC[s].ad}${d[s].giris ? ' hazır' : d[s].kurulu ? `: giriş yok, “${GIRIS[s]}” yaz` : ': kurulu değil'}`); if (bimVar) console.log(`  ✓ MYND BIM klasörü: ${KLASOR}`); console.log('');
+  const d = await durum(); for (const s of Object.keys(ARAC)) console.log(`  ${d[s].giris ? '✓' : '✗'} ${ARAC[s].ad}${d[s].giris ? ' hazır' : d[s].kurulu ? `: giriş yok, “${GIRIS[s]}” yaz` : ': kurulu değil'}`); console.log(klasorHazir() ? `  ✓ Çıktı klasörü: ${KLASOR}` : `  ✗ Çıktı klasörü: ${klasorHata}`); console.log('');
 });
 for (const s of ['SIGINT', 'SIGTERM']) process.on(s, () => { for (const a of calisan) a.abort(); sunucu.close(); setTimeout(() => process.exit(0), 200); });

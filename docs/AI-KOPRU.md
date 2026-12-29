@@ -22,10 +22,28 @@ Köprü bu yüzden iki firmanın resmî aracını kullanır: girişi sen o araç
 1. [Node.js](https://nodejs.org) kur.
 2. Claude için PowerShell’de `irm https://claude.ai/install.ps1 | iex`, ardından `claude auth login`. Açılan sayfada Google ile gir.
 3. ChatGPT için `npm install -g @openai/codex`, ardından `codex login`. **Sign in with ChatGPT** seç.
-4. `kopru` klasörünü `F:\01_MYND\MYND_Eskiz\kopru` altına koy, `MYND-Kopru.cmd` dosyasına çift tıkla. Pencere açık kaldıkça köprü çalışır; bağlantı kodunu yazar ve panoya kopyalar.
+4. `kopru` klasörünü kalıcı bir yere koy (MYND ofis bilgisayarında `F:\01_MYND\MYND_Eskiz\kopru`), `MYND-Kopru.cmd` dosyasına çift tıkla. Pencere açık kaldıkça köprü çalışır; bağlantı kodunu yazar ve panoya kopyalar.
 5. MYND Eskiz’de **Ayarlar → AI hesapları** alanına kodu yapıştır. Tarayıcı yerel ağ izni sorarsa izin ver.
 
 Yalnızca biri kuruluysa o çalışır; öteki için “Uygulamada sor” yolu kalır.
+
+## Çıktı klasörü
+
+Dışa aktarılan PDF, PNG, DXF ve metin dosyaları ile MYND BIM alışverişi tek klasörden geçer. Köprü açıkken yer her bilgisayarda aynı sırayla bulunur:
+
+1. **Ayarlar → Çıktı klasörü**’nde seçilen klasör
+2. Bilgisayarda `F:\outputs` varsa `F:\outputs\eskiz`
+3. Kullanıcı klasöründe `MYND Eskiz`; Windows’ta `C:\Users\<ad>\MYND Eskiz`
+
+```
+MYND Eskiz\cikti     dışa aktarılan dosyalar
+MYND Eskiz\gelen     MYND BIM’den gelen modeller
+MYND Eskiz\donen     MYND BIM’e giden paketler
+```
+
+**Değiştir** bilgisayarın klasör penceresini açar, **Yolu yazarak değiştir** elle yazdırır, **Kendiliğinden bulunana dön** seçimi kaldırır. Seçim yalnız o bilgisayar içindir ve eşitlenmez. Eski klasördeki dosyalar taşınmaz. Seçilen klasör o an yoksa (çıkarılmış disk gibi) başka yere yazılmaz; ayarlarda söylenir, dosya İndirilenler’e iner.
+
+Köprü yoksa dosyalar tarayıcının İndirilenler klasörüne iner. Chrome ve Edge’de aynı ayardan bir klasör seçilebilir; tarayıcı bu iznin yenilenmesini zaman zaman ister.
 
 ## Tablet ve telefon
 
@@ -42,7 +60,7 @@ Android’de MYND Eskiz ana ekrana kuruluysa yanıtı seçip **Paylaş → Eskiz
 
 - Köprü yalnızca kendi bilgisayarından (`127.0.0.1`) ve bağlantı koduyla ulaşılır. Kodu değiştirmek için: `node kopru.mjs --yeni`
 - Köprü şifre, oturum dosyası ya da anahtar okumaz. Bilgisayarda API anahtarı tanımlıysa aboneliğin yerine o harcanmasın diye araçlara geçirmez.
-- Köprü ayrıca MYND BIM ile alışveriş için `F:\outputs\eskiz` altındaki `gelen` klasörünü okur, `donen` klasörüne yazar. Bu ikisinin dışına çıkmaz, dosya silmez, gelen dosyayı çalıştırmaz. [Ayrıntı](BIM-AKTARIM.md#mynd-bimdeki-iki-komut)
+- Köprü ayrıca çıktı klasörüne ulaşır: `gelen` bölümünü okur, `donen` ve `cikti` bölümlerine yazar. Bu üçünün dışına yazmaz, var olan çıktının üstüne yazmaz, dosya silmez, gelen dosyayı çalıştırmaz. Klasörü yalnız bağlantı kodunu bilen uygulama değiştirebilir. [Ayrıntı](BIM-AKTARIM.md#mynd-bimdeki-iki-komut)
 - Araçlar geçici bir klasörde açılır. Claude Code’a yalnızca dosya okuma açıktır; Codex salt okunur çalışır.
 - Eskizin görseli ve metni, sorduğun servise gider. Tabletten sorulduğunda ayrıca kendi Drive klasöründen geçer.
 

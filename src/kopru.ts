@@ -14,7 +14,9 @@ import { yayinda } from './platform';
 
 const K = 'mynd-eskiz-kopru', ADRES = 'http://127.0.0.1:47826', BAYAT = 3 * 86_400_000;
 export interface ServisHali { kurulu: boolean; giris: boolean; komut: string }
-export interface KopruHali { acik: boolean; /** MYND BIM klasörü bu bilgisayarda */ bim?: boolean; servis: Partial<Record<Servis, ServisHali>>; hata?: string }
+/** Bu bilgisayarın çıktı klasörü; gelen, donen ve cikti bölümleri onun içindedir */
+export interface KlasorHali { yol: string; /** ayarlardan seçildi; değilse kendiliğinden bulundu */ secilmis: boolean; acik: boolean; /** işletim sisteminin klasör penceresi açılabilir */ secici: boolean; hata?: string; vazgecti?: boolean }
+export interface KopruHali { acik: boolean; /** MYND BIM klasörü bu bilgisayarda */ bim?: boolean; klasor?: KlasorHali; servis: Partial<Record<Servis, ServisHali>>; hata?: string }
 export const kopruKodu = () => { try { return localStorage.getItem(K) ?? ''; } catch { return ''; } };
 export const kopruKoduYaz = (v: string) => { const t = v.toLowerCase().replace(/[^a-z2-7]/g, '').replace(/(.{5})(?=.)/g, '$1-'); try { if (t) localStorage.setItem(K, t); else localStorage.removeItem(K); } catch { /* özel sekme */ } hal = null; return t; };
 const bas = () => ({ 'x-mynd-kopru': kopruKodu() }), YOK = 'Köprüye ulaşılamadı. Bu bilgisayarda “MYND Köprü” penceresi açık mı? Tarayıcı yerel ağ izni sorarsa izin ver.';
@@ -22,10 +24,17 @@ const bas = () => ({ 'x-mynd-kopru': kopruKodu() }), YOK = 'Köprüye ulaşılam
 let hal: { h: KopruHali; t: number } | null = null;
 export async function kopruDurum(taze = false): Promise<KopruHali> {
   if (yayinda() || !kopruKodu()) return { acik: false, servis: {} }; if (!taze && hal && Date.now() - hal.t < 60_000) return hal.h;
-  let h: KopruHali; try { const r = await fetch(ADRES + '/durum' + (taze ? '?taze' : ''), { headers: bas(), signal: AbortSignal.timeout(25_000) }), j = await r.json().catch(() => null); h = r.ok ? { acik: true, bim: !!j?.bim, servis: j?.servis ?? {} } : { acik: false, servis: {}, hata: j?.hata ?? `Köprü ${r.status} hatası verdi.` }; }
+  let h: KopruHali; try { const r = await fetch(ADRES + '/durum' + (taze ? '?taze' : ''), { headers: bas(), signal: AbortSignal.timeout(25_000) }), j = await r.json().catch(() => null); h = r.ok ? { acik: true, bim: !!j?.bim, ...(j?.klasor ? { klasor: j.klasor } : {}), servis: j?.servis ?? {} } : { acik: false, servis: {}, hata: j?.hata ?? `Köprü ${r.status} hatası verdi.` }; }
   catch { h = { acik: false, servis: {}, hata: YOK }; }
   hal = { h, t: Date.now() }; return h;
 }
+/** Çıktı klasörü: yol verilirse o olur, '' varsayılana döner; 'sec' bilgisayarda klasör penceresini, 'ac' klasörün kendisini açar */
+export async function kopruKlasor(is: { yol: string } | 'sec' | 'ac'): Promise<KlasorHali> {
+  let r: Response; try { r = await fetch(ADRES + '/klasor' + (typeof is === 'string' ? '/' + is : ''), { method: 'POST', headers: { ...bas(), 'Content-Type': 'application/json' }, body: typeof is === 'string' ? '' : JSON.stringify(is) }); } catch { throw new Error(YOK); }
+  const j = await r.json().catch(() => null); if (!r.ok) throw new Error(j?.hata ?? `Köprü ${r.status} hatası verdi.`); hal = null; return j;
+}
+/** Dosyayı çıktı klasörüne yazar, yerini döner */
+export async function kopruYaz(ad: string, veri: Blob): Promise<string> { const r = await fetch(ADRES + '/cikti/' + encodeURIComponent(ad), { method: 'POST', headers: { ...bas(), 'Content-Type': 'application/octet-stream' }, body: veri }), j = await r.json().catch(() => null); if (!r.ok) throw new Error(j?.hata ?? `Köprü ${r.status} hatası verdi.`); return String(j.yol); }
 const b64 = (b: Blob) => new Promise<string>((ok, no) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(',')[1] ?? ''); r.onerror = () => no(r.error); r.readAsDataURL(b); });
 
 export async function kopruSor(s: Servis, q: Istek): Promise<string> {

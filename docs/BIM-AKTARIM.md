@@ -3,7 +3,7 @@
 BIM kat planını tek bir JSON dosyasıyla verir. Eskiz bunu altlık olarak açar, tefrişi düzenlenebilir nesneye çevirir. Onaylanan öneri BIM’e fark dosyası olarak döner.
 
 ```
-MYND BIM ──  F:\outputs\<KOD>_<REV>.mynd-bim.json  ──▶ Eskiz: her kat bir pafta
+MYND BIM ──  gelen\<KOD>.mynd-bim.json  ──▶ Eskiz: her kat bir pafta
 MYND BIM ◀──  <KOD>_<PAFTA>_<ÖNERİ>.bim.json       ── Eskiz: onaylanan öneri
 ```
 
@@ -155,8 +155,8 @@ BIM tarafında uygulamadan önce `basedOn.revision` modelin güncel revizyonuyla
 Dosyalar tek klasörden geçer. MYND Köprü açıksa eskiz klasörü birkaç saniyede bir kendisi okur; değilse dosya **Dosya aç** ile elle açılır.
 
 ```
-F:\outputs\eskiz\gelen\<KOD>.mynd-bim.json         BIM yazar, eskiz okur
-F:\outputs\eskiz\donen\<KOD>_<PAFTA>_<ÖNERİ>\      eskiz yazar, BIM okur
+<çıktı klasörü>\gelen\<KOD>.mynd-bim.json         BIM yazar, eskiz okur
+<çıktı klasörü>\donen\<KOD>_<PAFTA>_<ÖNERİ>\      eskiz yazar, BIM okur
     fark.bim.json   uygulanacak fark ve yüzey çizimleri
     eskiz.png       plan, 3B görünüm ve yüzey görünüşleri
     istek.md        yapay zekâya verilecek metin
@@ -169,7 +169,13 @@ Eskiz tarafında:
 - Tablette ve telefonda aynı düğme çalışır: paket eşitleme üzerinden köprülü bilgisayara iner, klasöre o yazar. Tabletteki proje listesi gelen dosyaları göstermez; BIM’den gelen proje bilgisayarda açılınca eşitlemeyle tablete de düşer.
 - Köprü yoksa **Dosya indir** aynı üç dosyayı verir.
 
-Klasörün yeri köprü başlatılmadan önce `MYND_KOPRU_KLASOR` ortam değişkeniyle değiştirilebilir.
+Klasörün yeri bilgisayardan bilgisayara değişir ve [eskizin ayarlarından seçilir](AI-KOPRU.md#çıktı-klasörü). MYND BIM yolu sabit yazmaz, her aktarımda kullanıcı klasöründeki `.mynd-eskiz.json` dosyasından okur (Windows’ta `%USERPROFILE%\.mynd-eskiz.json`):
+
+```json
+{ "klasor": "F:\\outputs\\eskiz", "gelen": "F:\\outputs\\eskiz\\gelen", "donen": "F:\\outputs\\eskiz\\donen", "cikti": "F:\\outputs\\eskiz\\cikti" }
+```
+
+Dosyayı köprü her başladığında ve klasör her değiştiğinde yazar. Dosya yoksa köprü o bilgisayarda hiç açılmamıştır; BIM kullanıcıya MYND Köprü’yü başlatmasını söyler.
 
 **Eskize At**
 

@@ -15,9 +15,12 @@ export function yetenek(ad: string): Promise<any> {
 let indirme: any = null;
 if (typeof window !== 'undefined') void yetenek('downloads').then((d) => (indirme = d));
 
-export async function dosyaKaydet(ad: string, veri: Blob): Promise<void> {
-  if (yayinda()) { const d = indirme ?? (await yetenek('downloads')); if (!d) throw new Error('Bu görünümde dosya kaydedilemiyor. Sayfayı claude.ai içinde aç.'); await d.save({ filename: ad, data: veri }); return; }
-  const u = URL.createObjectURL(veri), a = document.createElement('a'); a.href = u; a.download = ad; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 60_000);
+/** Çıktı klasörü ayarlıysa dosyayı oraya yazan ve yerini dönen; yoksa '' (bkz. src/cikti-yeri.ts) */
+let klasore: ((ad: string, veri: Blob) => Promise<string>) | null = null; export const klasoreYaz = (f: typeof klasore) => { klasore = f; };
+/** Dosyayı kaydeder; çıktı klasörüne yazıldıysa yerini, tarayıcı indirdiyse '' döner */
+export async function dosyaKaydet(ad: string, veri: Blob): Promise<string> {
+  if (yayinda()) { const d = indirme ?? (await yetenek('downloads')); if (!d) throw new Error('Bu görünümde dosya kaydedilemiyor. Sayfayı claude.ai içinde aç.'); await d.save({ filename: ad, data: veri }); return ''; } const yer = await klasore?.(ad, veri); if (yer) return yer;
+  const u = URL.createObjectURL(veri), a = document.createElement('a'); a.href = u; a.download = ad; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 60_000); return '';
 }
 export async function kopyala(t: string): Promise<boolean> {
   try { await navigator.clipboard.writeText(t); return true; } catch { /* eski yol */ }
