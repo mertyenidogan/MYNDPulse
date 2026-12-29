@@ -12,13 +12,14 @@ Tuval bütün pencereyi kaplar; araçlar kenarda ince şeritlerde durur.
 - **Sağda katmanlar:** dokununca gizlenir ya da görünür; basılı tutunca (farede sağ tık) saydamlık, kilit ve “bu katmana çiz” açılır.
 - **Altta anahtarlar:** IZGARA (F7), YAKALA (F3), ALTLIK (F4: altlık planına yapışma), DİK (F8) ve çizim adımı (F9). Adım 5 cm’dir: duvar, çizgi ve tefriş 5 cm’nin katlarında ilerler; 1, 10, 25, 50, 100 ya da serbest seçilebilir.
 - **Boy yazma:** duvar ya da çizgi çekerken `345` yazıp Enter’a bas; çizgi o yönde 345 cm olur.
-- **Tuşlar:** K kalem, P kurşun, B kara kalem, M marker, U suluboya, F fosforlu, Ç çizgi, D duvar, A alan, O ölçü, N not, E silgi (yeniden E: nesne silgisi, dokunduğunu bütün siler), V seç, H kaydır, T tefriş ara, 0 sığdır.
+- **Tuşlar:** K kalem, P kurşun, B kara kalem, M marker, U suluboya, F fosforlu, Ç çizgi, D duvar, A alan, O ölçü, N not, E silgi (yeniden E: nesne silgisi, dokunduğunu bütün siler), V seç, H kaydır, T tefriş ara, `.` ve `,` seçili tefrişi bir boy büyütür ya da küçültür, 0 sığdır.
 
 ## Neler yapar
 
 - **Kalemler:** kalem, kurşun (HB), kara kalem (6B), kömür, fırça, kesik uçlu marker, suluboya, fosforlu. Kuru kalemler taranmış kâğıt dokusuna basar; bastırdıkça koyulaşır, kalemi yatırınca yan yüzüyle tarar. Her kalem kendi rengini ve kalınlığını hatırlar. Renk takımları: Eskiz, Gri, Toprak, Peyzaj ve kendi renklerin.
 - **Çizim:** çizgi, duvar, alan, ölçü, not. Kalem değince parmak yalnızca kaydırır ve yakınlaştırır. Çizginin sonunda beklersen düz çizgiye döner. İki parmakla dokunma geri alır, üç parmak yineler.
 - **Tefriş:** gerçek ölçülü semboller. Yarım daireden ya da listeden sürüklenir; duvara yaslanır, kapı ve pencere duvarın içine oturur, kullanım payını ve çakışmayı gösterir.
+- **Tefrişi çevirme:** seçili nesnenin çubuğundaki − ve + ikili koltuğu üçlüye, dört kişilik masayı altı kişiliğe çevirir. Ortadaki yazı bütün boyları ve biçimleri açar (köşe, U, yuvarlak, başı boş). Nesnenin duvara yaslı arkası yerinde kalır, genişlerken boş taraf seçilir, yer yetmezse kaç cm çakıştığı yazılır. BIM’den gelen tefriş de aynı yolla döner: BIM kimliği korunur, dışa aktarımda “update” olarak çıkar; masanın çevresindeki ayrı sandalyeler masaya katılır. Kenarından çekilen koltuk ve masa kişi sayısını kendisi bulur. ⇄ ile nesne başka bir tefrişle değiştirilir.
 - **Proje düzeni:** klasör → proje → pafta (kat) → öneri (A, B, C…) → revizyon (R01, R02…). Öneriler ve revizyonlar üst üste bindirilip karşılaştırılır.
 - **AI:** açık öneriyi görsel ve ölçülü metin olarak Claude’a ya da ChatGPT’ye verir. Yanıt yeni öneri olarak açılır, kaynak öneri değişmez. API anahtarı yoksa kopyala-yapıştır yolu çalışır.
 - **BIM:** MYND BIM paketini açar, onaylanan öneriyi fark dosyası olarak geri verir. [Aktarım biçimi](docs/BIM-AKTARIM.md)

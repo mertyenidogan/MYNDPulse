@@ -2,8 +2,9 @@
 import { Repo } from './core/repo';
 import { openLocal, type BlobRow } from './core/local';
 import { nextLetter, revLabels, rid, cmpClock } from './core/merge';
-import type { BaseModel, BaseRec, Box, El, Folder, LayerRec, Project, Prop, PropRec, PropStatus, Rec, Rev, Sheet, XY } from './core/types';
+import type { BaseModel, BaseRec, Box, El, Folder, Furn, LayerRec, Project, Prop, PropRec, PropStatus, Rec, Rev, Sheet, XY } from './core/types';
 import { isEl, LAYERS } from './core/types';
+import { cevir, type Uye } from './core/aile';
 import { bimDelta, furnFromBase, isBimExchange, parseBim } from './core/bim';
 import { decodeDxf, looksDxf, parseDxf, writeDxf } from './core/dxf';
 import { isLegacy, legacyFromHtml, parseLegacy, type NewEl } from './core/legacy';
@@ -42,6 +43,7 @@ export class App {
   prefs = loadPrefs(); hazir = false;
   /** açık öneri içeriği */
   els: El[] = []; layers: Layer[] = []; base: BaseModel | null = null; baseState: 'yok' | 'yukleniyor' | 'hazir' | 'bekliyor' = 'yok';
+  /** Tefriş panelinden seçilen, seçili nesnenin yerine geçer */ degis = false;
   sel = new Set<string>(); edit: Edit | null = null; place: string | null = null; viewRev: string | null = null;
   ghost: { ad: string; els: El[] } | null = null;
   toasts: Toast[] = []; ver = 0;
@@ -209,6 +211,11 @@ export class App {
     if (undoable) { const h = this.hist.get(d) ?? { undo: [], redo: [] }; this.hist.set(d, h); h.undo.push([before, out]); if (h.undo.length > 200) h.undo.shift(); h.redo = []; }
   }
   add(e: NewEl): string { const id = rid(); this.commit([{ z: this.zTop(), ...(e as object), id } as any]); return id; }
+  /** Tefrişi yerinde başka boya ya da türe çevirir; tek geri alma adımı */
+  degistir(ids: Iterable<string>, u: Uye | ((f: Furn) => Uye | null)) {
+    const l = new Set(ids), out: any[] = []; let els = this.els, sik = 0, san = 0; for (const e of this.els) { if (!l.has(e.id) || e.k !== 'furn' || !this.editable(e)) continue; const h = typeof u === 'function' ? u(e) : u; if (!h) continue; const c = cevir(e, h, els, this.base), y = c.yeni; sik = Math.max(sik, c.sikisik); san += c.silinen.length; const at = new Set(c.silinen.map((s) => s.id)); els = els.filter((x) => !at.has(x.id)).map((x) => (x.id === e.id ? y : x)); out.push(y, ...c.silinen.map((s) => ({ id: s.id, k: s.k, x: 1 }))); }
+    if (!out.length) return; this.commit(out); if (sik > 3) this.toast(`Yer dar: ${sik} cm çakışıyor.`); else if (san) this.toast(`Çevredeki ${san} sandalye masaya katıldı.`);
+  }
   del(ids: Iterable<string>) { const m = new Map(this.els.map((e) => [e.id, e])); const r = [...ids].map((i) => m.get(i)).filter((e): e is El => !!e && this.editable(e)); this.commit(r.map((e) => ({ id: e.id, k: e.k, x: 1 }) as any)); this.sel = new Set(); this.changed('ustte'); }
   private step(from: 'undo' | 'redo', to: 'undo' | 'redo') {
     const p = this.prop; if (!p || this.viewRev) return; const d = docOf(p.id), h = this.hist.get(d), s = h?.[from].pop(); if (!h || !s) return; const m = this.repo.get(d)!, [before, after] = s;

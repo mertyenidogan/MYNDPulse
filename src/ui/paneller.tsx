@@ -15,8 +15,9 @@ export function TefrisPanel() {
   const a = useApp(), ui = useUi(), [q, setQ] = useState(''), kat = ui.tefKat, setKat = ui.tefKatSec, liste = useMemo(() => (q ? araTefris(q) : kat === 'Sık' ? a.prefs.fav.map(item).filter((x) => !!x) : araTefris('', kat)), [q, kat, a.prefs.fav]), sur = useTefSur(true), ara = useRef<HTMLInputElement>(null);
   // Klavyeli cihazda aramaya hemen yazılır; dokunmatikte ekran klavyesi kendiliğinden açılmaz
   useEffect(() => { if (matchMedia('(pointer: fine)').matches) ara.current?.focus(); }, []);
-  const ilk = () => { const t = liste[0]; if (!t || a.readonly) return; a.sel = new Set(); a.place = t.id; a.tool('tefris'); ara.current?.blur(); };
-  return <><Baslik ad="Tefriş" not="Sürükle ya da dokunup plana yerleştir" />
+  const ilk = () => { if (!liste[0]) return; sur(liste[0].id).onClick(); ara.current?.blur(); };
+  useEffect(() => () => { a.degis = false; }, []);
+  return <><Baslik ad="Tefriş" not={a.degis && a.sel.size ? 'Dokunduğun, seçili nesnenin yerine geçer' : 'Sürükle ya da dokunup plana yerleştir'} />
     <div class="ara"><Ikon ad="ara" b={18} /><input ref={ara} type="search" placeholder="Koltuk, evye, 160…" aria-label="Tefriş ara" value={q} onInput={(e) => setQ(e.currentTarget.value)} onKeyDown={(e) => { if (e.key === 'Enter' && q) ilk(); else if (e.key === 'Escape') { e.preventDefault(); if (q) setQ(''); else { e.currentTarget.blur(); ui.ac(null); } } }} /></div>
     {!q && <div class="seritler" role="tablist" aria-label="Tefriş türü">{['Sık', ...KATEGORILER].map((k) => <button key={k} role="tab" aria-selected={k === kat} onClick={() => setKat(k)}>{k}</button>)}</div>}
     <div class="tef-izgara">{liste.map((t) => { const fav = a.prefs.fav.includes(t.id); return <div key={t.id} class={'tef' + (a.place === t.id ? ' on' : '')}>

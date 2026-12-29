@@ -169,6 +169,6 @@ describe('AI', () => {
     expect(r.warnings).toHaveLength(3); expect(r.els.every((e) => e.id === undefined && e.c === undefined)).toBe(true);
   });
   it('bloksuz yanıt açık hata verir', () => expect(() => parseAi('Güzel olmuş')).toThrow(/bulunamadı/));
-  it('metindeki örnek blok kendi okuyucusundan geçer', () => { const p = parseAi(aiText(meta, null, els))[0]; expect(p.bad).toEqual([]); expect(p.ops).toHaveLength(7); });
+  it('metindeki örnek blok kendi okuyucusundan geçer', () => { const p = parseAi(aiText(meta, null, els))[0]; expect(p.bad).toEqual([]); expect(p.ops).toHaveLength(8); });
   it('fark', () => { const f = fark(els, [{ ...els[0], id: 'x', at: [250, 55] } as Furn, { ...els[1], id: 'y', f: 'puf' } as Furn]); expect([f.degisen.length, f.eklenen.length, f.silinen.length]).toEqual([1, 1, 1]); });
 });

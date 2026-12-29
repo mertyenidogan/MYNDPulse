@@ -21,6 +21,8 @@ export interface Item {
   pay?: number;
   /** boyut sabit (en-boy oranı korunur ya da değişmez) */
   sabit?: boolean;
+  /** ailenin ara boyu: listede yer kaplamaz, arayınca ve çevirince gelir */
+  tur?: boolean;
   ara?: string;
   ciz: (w: number, d: number) => Sym;
 }
@@ -64,9 +66,10 @@ const sandalyeP = (cx: number, cy: number, yon: 0 | 90 | 180 | 270, g = 44): Pri
 };
 /** Masanın önündeki tek sandalye; küçülen ölçüye uyar */
 const onSandalye = (w: number, d: number, g: number) => { const k = Math.min(g, d * 0.44, w * 0.8); return sandalyeP(0, -d / 2 + k / 2, 270, k); };
-/** Masa + sandalyeler; w ve d sandalyeler dahil dış ölçü */
+/** Masa + sandalyeler; w ve d sandalyeler dahil dış ölçü. BIM'den sandalyesiz gelen masa yalnız tabladır. */
 function masa(ust: number, yan: 0 | 1) {
   return (w: number, d: number): Sym => {
+    if (d < 120) return { o: [dik(w, d, 2)] };
     const o: Prim[] = [], pd = 38, tx = w / 2 - (yan ? pd : 0), ty = d / 2 - pd;
     for (let q = 0; q < ust; q++) {
       const cx = -tx + (2 * tx * (q + 0.5)) / ust, g = Math.min(44, (2 * tx) / ust - 6);
@@ -79,9 +82,10 @@ function masa(ust: number, yan: 0 | 1) {
 }
 function yuvarlakMasa(n: number) {
   return (w: number, d: number): Sym => {
+    if (Math.min(w, d) < 130) return { o: [E(0, 0, w / 2, d / 2)] };
     const rr = Math.min(w, d) / 2, o: Prim[] = [];
     for (let q = 0; q < n; q++) {
-      const a = (q / n) * 2 * Math.PI + Math.PI / 2, cx = (rr - 20) * Math.cos(a), cy = (rr - 20) * Math.sin(a);
+      const a = (q / n) * 2 * Math.PI + Math.PI / 2, cx = (rr - 23) * Math.cos(a), cy = (rr - 23) * Math.sin(a);
       const g = 20, c = Math.cos(a), s = Math.sin(a), k = (x: number, y: number) => [cx + x * c - y * s, cy + x * s + y * c];
       o.push(P([...k(-g, -g), ...k(g, -g), ...k(g, g), ...k(-g, g)]), P([...k(g - 5, -g), ...k(g, -g), ...k(g, g), ...k(g - 5, g)]));
     }
@@ -89,18 +93,27 @@ function yuvarlakMasa(n: number) {
     return { o };
   };
 }
+/** kapak < 20: kapak sayısı, değilse bir kapağın yaklaşık eni */
 function dolap(kapak: number, aski = false) {
   return (w: number, d: number): Sym => {
+    if (kapak >= 20) return dolap(Math.max(1, Math.round(w / kapak)), aski)(w, d);
     const x = w / 2, y = d / 2, i: Prim[] = [L(-x, -y + 2.5, x, -y + 2.5)];
     for (let q = 1; q < kapak; q++) i.push(L(-x + (w * q) / kapak, -y, -x + (w * q) / kapak, y));
     if (aski) { i.push(L(-x + 4, 0, x - 4, 0)); for (let q = 12; q < w - 8; q += 14) i.push(L(-x + q - 3, -d * 0.32, -x + q + 3, d * 0.32)); }
     return { o: [dik(w, d)], i };
   };
 }
+/** Karşılıklı ofis masaları; w ve d sandalyeler dahil */
+const ofisAda = (n: number) => (w: number, d: number): Sym => {
+  const o: Prim[] = [], i: Prim[] = [], h = d / 2 - 50, k = w / n;
+  for (let q = 0; q < n; q++) { const cx = -w / 2 + k * (q + 0.5); o.push(...sandalyeP(cx, d / 2 - 26, 90, 50), ...sandalyeP(cx, -d / 2 + 26, 270, 50)); i.push(R(cx - 26, 8, cx + 26, 13), R(cx - 26, -13, cx + 26, -8)); if (q) i.push(L(cx - k / 2, -h, cx - k / 2, h)); }
+  return { o: [...o, R(-w / 2, -h, w / 2, h)], i: [L(-w / 2, 0, w / 2, 0), ...i] };
+};
 const capraz = (w: number, d: number): Prim[] => [L(-w / 2, -d / 2, w / 2, d / 2), L(-w / 2, d / 2, w / 2, -d / 2)];
 
 export const TEFRIS: Item[] = [
   // Oturma
+  { id: 'koltuk-dortlu', ad: 'Dörtlü koltuk', kat: 'Oturma', w: 285, d: 90, duvar: true, pay: 45, tur: true, ara: 'kanepe sofa', ciz: kanepe(4) },
   { id: 'koltuk-uclu', ad: 'Üçlü koltuk', kat: 'Oturma', w: 220, d: 90, duvar: true, pay: 45, ara: 'kanepe sofa', ciz: kanepe(3) },
   { id: 'koltuk-ikili', ad: 'İkili koltuk', kat: 'Oturma', w: 165, d: 90, duvar: true, pay: 45, ara: 'kanepe sofa', ciz: kanepe(2) },
   { id: 'koltuk-tekli', ad: 'Tekli koltuk', kat: 'Oturma', w: 85, d: 85, duvar: true, pay: 45, ara: 'berjer', ciz: kanepe(1) },
@@ -113,16 +126,32 @@ export const TEFRIS: Item[] = [
       };
     },
   },
+  {
+    id: 'koltuk-u', ad: 'U koltuk', kat: 'Oturma', w: 320, d: 200, duvar: true, pay: 45, tur: true, ara: 'köşe', ciz: (w, d) => {
+      const x = w / 2, y = d / 2, g = Math.min(92, d * 0.6, w * 0.32), s = 20;
+      return {
+        o: [P([-x, y, x, y, x, -y, x - g, -y, x - g, y - g, -x + g, y - g, -x + g, -y, -x, -y])],
+        i: [P([-x + s, -y, -x + s, y - s, x - s, y - s, x - s, -y], 0), L(-x + g, y - g, -x + g, y - s), L(x - g, y - g, x - g, y - s), L(0, y - g, 0, y - s), L(-x + s, y - g, -x + g, y - g), L(x - g, y - g, x - s, y - g)],
+      };
+    },
+  },
   { id: 'berjer', ad: 'Berjer', kat: 'Oturma', w: 72, d: 76, pay: 45, ciz: (w, d) => ({ o: [dik(w, d, 26)], i: [R(-w / 2 + 11, -d / 2, w / 2 - 11, d / 2 - 16, 12)] }) },
   { id: 'puf', ad: 'Puf', kat: 'Oturma', w: 45, d: 45, ciz: (w, d) => ({ o: [E(0, 0, w / 2, d / 2)] }) },
   { id: 'sehpa', ad: 'Orta sehpa', kat: 'Oturma', w: 110, d: 60, ciz: (w, d) => ({ o: [dik(w, d, 3)], i: [R(-w / 2 + 5, -d / 2 + 5, w / 2 - 5, d / 2 - 5, 2)] }) },
   { id: 'sehpa-yuvarlak', ad: 'Yuvarlak sehpa', kat: 'Oturma', w: 80, d: 80, ciz: (w, d) => ({ o: [E(0, 0, w / 2, d / 2)], i: [E(0, 0, w / 2 - 5, d / 2 - 5)] }) },
   { id: 'tv-unitesi', ad: 'TV ünitesi', kat: 'Oturma', w: 180, d: 40, duvar: true, ara: 'televizyon', ciz: (w, d) => ({ o: [dik(w, d)], i: [R(-w * 0.33, d / 2 - 14, w * 0.33, d / 2 - 8), L(-w / 2, -d / 2 + 2.5, w / 2, -d / 2 + 2.5)] }) },
-  { id: 'kitaplik', ad: 'Kitaplık', kat: 'Oturma', w: 120, d: 32, duvar: true, pay: 60, ciz: dolap(3) },
+  { id: 'kitaplik', ad: 'Kitaplık', kat: 'Oturma', w: 120, d: 32, duvar: true, pay: 60, ciz: dolap(40) },
   // Yemek
+  { id: 'masa-2', ad: 'Yemek masası 2 kişi', kat: 'Yemek', w: 70, d: 146, tur: true, ara: 'iki', ciz: masa(1, 0) },
   { id: 'masa-4', ad: 'Yemek masası 4 kişi', kat: 'Yemek', w: 120, d: 156, ara: 'dört', ciz: masa(2, 0) },
   { id: 'masa-6', ad: 'Yemek masası 6 kişi', kat: 'Yemek', w: 236, d: 166, ara: 'altı', ciz: masa(2, 1) },
   { id: 'masa-8', ad: 'Yemek masası 8 kişi', kat: 'Yemek', w: 296, d: 176, ara: 'sekiz', ciz: masa(3, 1) },
+  { id: 'masa-10', ad: 'Yemek masası 10 kişi', kat: 'Yemek', w: 356, d: 176, tur: true, ara: 'on', ciz: masa(4, 1) },
+  { id: 'masa-12', ad: 'Yemek masası 12 kişi', kat: 'Yemek', w: 416, d: 186, tur: true, ara: 'on iki', ciz: masa(5, 1) },
+  { id: 'masa-6-ince', ad: 'Yemek masası 6 kişi, başı boş', kat: 'Yemek', w: 180, d: 166, tur: true, ciz: masa(3, 0) },
+  { id: 'masa-8-ince', ad: 'Yemek masası 8 kişi, başı boş', kat: 'Yemek', w: 240, d: 166, tur: true, ciz: masa(4, 0) },
+  { id: 'masa-10-ince', ad: 'Yemek masası 10 kişi, başı boş', kat: 'Yemek', w: 300, d: 176, tur: true, ciz: masa(5, 0) },
+  ...([[2, 136], [5, 190], [6, 206], [8, 240], [10, 270]] as const).map(([n, w]): Item => ({ id: 'yuvarlak-' + n, ad: `Yuvarlak masa ${n} kişi`, kat: 'Yemek', w, d: w, tur: true, ciz: yuvarlakMasa(n) })),
   { id: 'masa-yuvarlak', ad: 'Yuvarlak masa', kat: 'Yemek', w: 180, d: 180, ciz: yuvarlakMasa(4) },
   { id: 'sandalye', ad: 'Sandalye', kat: 'Yemek', w: 45, d: 48, ciz: (w, d) => ({ o: [dik(w, d, 6)], i: [L(-w / 2, d / 2 - 6, w / 2, d / 2 - 6)] }) },
   { id: 'bar-taburesi', ad: 'Bar taburesi', kat: 'Yemek', w: 38, d: 38, ciz: (w, d) => ({ o: [E(0, 0, w / 2, d / 2)], i: [E(0, 0, w / 2 - 5, d / 2 - 5)] }) },
@@ -132,11 +161,11 @@ export const TEFRIS: Item[] = [
   { id: 'yatak-tek', ad: 'Tek kişilik yatak', kat: 'Yatak', w: 90, d: 200, duvar: true, pay: 60, ciz: yatak(1) },
   { id: 'yatak-bebek', ad: 'Bebek yatağı', kat: 'Yatak', w: 70, d: 130, duvar: true, ciz: (w, d) => ({ o: [dik(w, d)], i: [R(-w / 2 + 4, -d / 2 + 4, w / 2 - 4, d / 2 - 4, 4), E(0, d / 2 - 24, w * 0.28, 11)] }) },
   { id: 'komodin', ad: 'Komodin', kat: 'Yatak', w: 50, d: 40, duvar: true, ciz: (w, d) => ({ o: [dik(w, d)], i: [C(0, 0, Math.min(w, d) * 0.28)] }) },
-  { id: 'gardirop', ad: 'Gardırop', kat: 'Yatak', w: 180, d: 60, duvar: true, pay: 70, ara: 'dolap', ciz: dolap(4, true) },
+  { id: 'gardirop', ad: 'Gardırop', kat: 'Yatak', w: 180, d: 60, duvar: true, pay: 70, ara: 'dolap', ciz: dolap(45, true) },
   { id: 'gardirop-surgulu', ad: 'Sürgülü gardırop', kat: 'Yatak', w: 240, d: 65, duvar: true, pay: 60, ara: 'dolap', ciz: (w, d) => { const s = dolap(1, true)(w, d); s.i!.push(L(-w / 2, -d / 2 + 5, 6, -d / 2 + 5), L(-6, -d / 2 + 8, w / 2, -d / 2 + 8)); return s; } },
   { id: 'sifonyer', ad: 'Şifonyer', kat: 'Yatak', w: 100, d: 48, duvar: true, pay: 60, ciz: dolap(2) },
   { id: 'makyaj', ad: 'Makyaj masası', kat: 'Yatak', w: 100, d: 90, duvar: true, ciz: (w, d) => ({ o: [...onSandalye(w, d, 40), R(-w / 2, 0, w / 2, d / 2)], i: [R(-w * 0.3, d / 2 - 6, w * 0.3, d / 2 - 3)] }) },
-  { id: 'calisma', ad: 'Çalışma masası', kat: 'Yatak', w: 120, d: 105, duvar: true, ara: 'ofis çocuk', ciz: (w, d) => ({ o: [...onSandalye(w, d, 46), R(-w / 2, d / 2 - d * 0.57, w / 2, d / 2)], i: [R(-w * 0.18, d / 2 - d * 0.15, w * 0.18, d / 2 - d * 0.11)] }) },
+  { id: 'calisma', ad: 'Çalışma masası', kat: 'Yatak', w: 120, d: 105, duvar: true, ara: 'ofis çocuk', ciz: (w, d) => d < 85 ? { o: [dik(w, d)], i: [R(-w * 0.18, d * 0.3, w * 0.18, d * 0.38)] } : ({ o: [...onSandalye(w, d, 46), R(-w / 2, d / 2 - d * 0.57, w / 2, d / 2)], i: [R(-w * 0.18, d / 2 - d * 0.15, w * 0.18, d / 2 - d * 0.11)] }) },
   // Mutfak
   { id: 'tezgah', ad: 'Mutfak tezgâhı', kat: 'Mutfak', w: 240, d: 60, duvar: true, pay: 100, ciz: (w, d) => ({ o: [dik(w, d)] }) },
   { id: 'evye', ad: 'Evye', kat: 'Mutfak', w: 80, d: 60, duvar: true, pay: 100, ara: 'lavabo eviye', ciz: (w, d) => ({ o: [dik(w, d)], i: [R(-w / 2 + 5, -d / 2 + 9, w * 0.02, d / 2 - 11, 5), R(w * 0.08, -d / 2 + 9, w / 2 - 5, d / 2 - 11, 5), C(-w * 0.22, 0, 2.5), C(w * 0.28, 0, 2.5), L(0, d / 2 - 6, 0, d / 2 - 22)] }) },
@@ -150,19 +179,22 @@ export const TEFRIS: Item[] = [
   { id: 'bide', ad: 'Bide', kat: 'Islak hacim', w: 36, d: 54, duvar: true, pay: 60, ciz: (w, d) => ({ o: [E(0, 0, w / 2, d / 2)], i: [E(0, -3, w / 2 - 6, d / 2 - 9), C(0, d * 0.3, 2)] }) },
   { id: 'lavabo', ad: 'Lavabo', kat: 'Islak hacim', w: 60, d: 45, duvar: true, pay: 60, ciz: (w, d) => ({ o: [dik(w, d, 6)], i: [E(0, -3, w / 2 - 7, d / 2 - 9), C(0, 0, 2), L(0, d / 2 - 3, 0, d / 2 - 14)] }) },
   { id: 'lavabo-dolap', ad: 'Dolaplı lavabo', kat: 'Islak hacim', w: 90, d: 50, duvar: true, pay: 60, ciz: (w, d) => ({ o: [dik(w, d)], i: [R(-w * 0.28, -d / 2 + 7, w * 0.28, d / 2 - 12, 8), C(0, -1, 2), L(0, d / 2 - 4, 0, d / 2 - 17)] }) },
+  { id: 'lavabo-cift', ad: 'Çift lavabo', kat: 'Islak hacim', w: 140, d: 50, duvar: true, pay: 60, tur: true, ciz: (w, d) => ({ o: [dik(w, d)], i: [-1, 1].flatMap((k) => [R(k * w * 0.25 - w * 0.17, -d / 2 + 7, k * w * 0.25 + w * 0.17, d / 2 - 12, 8), C(k * w * 0.25, -1, 2), L(k * w * 0.25, d / 2 - 4, k * w * 0.25, d / 2 - 17)]) }) },
   { id: 'dus-90', ad: 'Duş 90×90', kat: 'Islak hacim', w: 90, d: 90, duvar: true, pay: 60, ciz: (w, d) => ({ o: [dik(w, d)], i: [R(-w / 2 + 3, -d / 2 + 3, w / 2 - 3, d / 2 - 3, 2), ...capraz(w - 6, d - 6), C(0, 0, 5)] }) },
   { id: 'dus-uzun', ad: 'Uzun duş', kat: 'Islak hacim', w: 140, d: 80, duvar: true, pay: 60, ciz: (w, d) => ({ o: [dik(w, d)], i: [R(-w / 2 + 3, -d / 2 + 3, w / 2 - 3, d / 2 - 3, 2), R(w / 2 - 14, -d / 2 + 8, w / 2 - 8, d / 2 - 8), L(-w / 2, -d / 2 + 1, w * 0.15, -d / 2 + 1)] }) },
   { id: 'kuvet', ad: 'Küvet', kat: 'Islak hacim', w: 170, d: 75, duvar: true, pay: 60, ciz: (w, d) => ({ o: [dik(w, d)], i: [R(-w / 2 + 6, -d / 2 + 6, w / 2 - 6, d / 2 - 6, 24), C(-w / 2 + 24, 0, 3)] }) },
   { id: 'camasir', ad: 'Çamaşır makinesi', kat: 'Islak hacim', w: 60, d: 60, duvar: true, pay: 70, ciz: (w, d) => ({ o: [dik(w, d)], i: [C(0, -1, Math.min(w, d) * 0.33), L(-w / 2, d / 2 - 8, w / 2, d / 2 - 8)] }) },
   { id: 'havlupan', ad: 'Havlupan', kat: 'Islak hacim', w: 50, d: 10, duvar: true, ciz: (w, d) => ({ o: [dik(w, d)], i: [L(-w / 2, 0, w / 2, 0)] }) },
   // Antre
-  { id: 'vestiyer', ad: 'Vestiyer', kat: 'Antre ve depo', w: 130, d: 60, duvar: true, pay: 70, ara: 'dolap', ciz: dolap(3, true) },
-  { id: 'ayakkabilik', ad: 'Ayakkabılık', kat: 'Antre ve depo', w: 90, d: 32, duvar: true, pay: 60, ciz: dolap(2) },
+  { id: 'vestiyer', ad: 'Vestiyer', kat: 'Antre ve depo', w: 130, d: 60, duvar: true, pay: 70, ara: 'dolap', ciz: dolap(43, true) },
+  { id: 'ayakkabilik', ad: 'Ayakkabılık', kat: 'Antre ve depo', w: 90, d: 32, duvar: true, pay: 60, ciz: dolap(45) },
   { id: 'depo-rafi', ad: 'Depo rafı', kat: 'Antre ve depo', w: 110, d: 45, duvar: true, pay: 60, ciz: (w, d) => ({ o: [dik(w, d)], i: capraz(w, d) }) },
   { id: 'kombi', ad: 'Kombi', kat: 'Antre ve depo', w: 45, d: 35, duvar: true, ciz: (w, d) => ({ o: [dik(w, d)], i: [C(0, 0, 9), L(-9, 0, 9, 0)] }) },
   // Ofis
-  { id: 'ofis-masa', ad: 'Ofis masası', kat: 'Ofis', w: 160, d: 130, ciz: (w, d) => ({ o: [...onSandalye(w, d, 52), R(-w / 2, d / 2 - d * 0.615, w / 2, d / 2)], i: [R(-w * 0.16, d / 2 - d * 0.18, w * 0.16, d / 2 - d * 0.14)] }) },
+  { id: 'ofis-masa', ad: 'Ofis masası', kat: 'Ofis', w: 160, d: 130, ciz: (w, d) => d < 95 ? { o: [dik(w, d)], i: [R(-w * 0.16, d * 0.3, w * 0.16, d * 0.38)] } : ({ o: [...onSandalye(w, d, 52), R(-w / 2, d / 2 - d * 0.615, w / 2, d / 2)], i: [R(-w * 0.16, d / 2 - d * 0.18, w * 0.16, d / 2 - d * 0.14)] }) },
+  ...[1, 2, 3, 4].map((n): Item => ({ id: 'ofis-' + n * 2, ad: `Ofis masaları ${n * 2} kişi`, kat: 'Ofis', w: n * 160, d: 260, tur: true, ara: 'karşılıklı bench', ciz: ofisAda(n) })),
   { id: 'toplanti-8', ad: 'Toplantı masası', kat: 'Ofis', w: 316, d: 196, ciz: masa(3, 1) },
+  ...[6, 10, 12, 14, 16].map((n): Item => ({ id: 'toplanti-' + n, ad: `Toplantı masası ${n} kişi`, kat: 'Ofis', w: (n - 2) * 40 + 76, d: 196, tur: true, ciz: masa((n - 2) / 2, 1) })),
   { id: 'dosya-dolabi', ad: 'Dosya dolabı', kat: 'Ofis', w: 90, d: 45, duvar: true, pay: 70, ciz: dolap(2) },
   { id: 'plotter', ad: 'Plotter', kat: 'Ofis', w: 140, d: 65, duvar: true, pay: 80, ciz: (w, d) => ({ o: [dik(w, d, 4)], i: [R(-w / 2 + 8, -d / 2 + 14, w / 2 - 8, -d / 2 + 26), L(-w / 2 + 8, d * 0.1, w / 2 - 8, d * 0.1)] }) },
   // Dış alan
@@ -196,19 +228,19 @@ export function symbol(id: string, w: number, d: number): Sym {
 const norm = (s: string) => s.toLocaleLowerCase('tr').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ı/g, 'i');
 export function araTefris(q: string, kat?: string): Item[] {
   const w = norm(q).split(/\s+/).filter(Boolean);
-  return TEFRIS.filter((t) => (!kat || t.kat === kat) && w.every((x) => norm(t.ad + ' ' + t.kat + ' ' + (t.ara ?? '') + ' ' + t.id).includes(x)));
+  return TEFRIS.filter((t) => (!kat || t.kat === kat) && (!t.tur || w.length > 0) && w.every((x) => norm(t.ad + ' ' + t.kat + ' ' + (t.ara ?? '') + ' ' + t.id).includes(x)));
 }
 
 /** BIM ya da DXF'teki serbest adı kütüphane koduna eşler; bulamazsa undefined. */
 const ESLEME: [RegExp, string][] = [
-  [/kose|corner|l.?shape/, 'koltuk-kose'], [/(uclu|3).*(koltuk|kanepe|sofa)|sofa.?3/, 'koltuk-uclu'], [/(ikili|2).*(koltuk|kanepe|sofa)|sofa.?2/, 'koltuk-ikili'],
+  [/kose|corner|l.?shape/, 'koltuk-kose'], [/(dortlu|4).*(koltuk|kanepe|sofa)|sofa.?4/, 'koltuk-dortlu'], [/(uclu|3).*(koltuk|kanepe|sofa)|sofa.?3/, 'koltuk-uclu'], [/(ikili|2).*(koltuk|kanepe|sofa)|sofa.?2/, 'koltuk-ikili'],
   [/berjer|armchair/, 'berjer'], [/koltuk|kanepe|sofa/, 'koltuk-uclu'], [/orta.?sehpa|sehpa|coffee/, 'sehpa'], [/\btv\b|televizyon/, 'tv-unitesi'],
   [/bebek|crib/, 'yatak-bebek'], [/(tek|single).*(yatak|bed)|bed.?single/, 'yatak-tek'], [/yatak|\bbed\b|bed.?double/, 'yatak-cift'], [/komodin|nightstand/, 'komodin'],
   [/surgulu.*(dolap|gardirop)/, 'gardirop-surgulu'], [/gardirop|wardrobe/, 'gardirop'], [/klozet|\bwc\b|toilet/, 'klozet'], [/bide/, 'bide'],
   [/kuvet|bathtub/, 'kuvet'], [/dus|shower/, 'dus-90'], [/evye|eviye|sink.*(mutfak|kitchen)|kitchen.*sink/, 'evye'], [/lavabo|basin|sink/, 'lavabo'],
   [/camasir|wash/, 'camasir'], [/bulasik|dishwash/, 'bulasik'], [/buzdolabi|fridge|refriger/, 'buzdolabi'], [/ocak|firin|stove|cooktop|oven/, 'ocak'],
   [/vestiyer|portmanto|coat/, 'vestiyer'], [/ayakkabi|shoe/, 'ayakkabilik'], [/sandalye|chair/, 'sandalye'], [/toplanti|meeting/, 'toplanti-8'],
-  [/yemek.*8|dining.*8/, 'masa-8'], [/yemek.*4|dining.*4/, 'masa-4'], [/yemek|dining/, 'masa-6'], [/calisma|desk/, 'calisma'],
+  [/(yuvarlak|round).*(masa|table)|(table|masa).*(round|yuvarlak)/, 'masa-yuvarlak'], [/yemek.*10|dining.*10/, 'masa-10'], [/yemek.*8|dining.*8/, 'masa-8'], [/yemek.*4|dining.*4/, 'masa-4'], [/yemek|dining/, 'masa-6'], [/calisma|desk/, 'calisma'],
   [/otomobil|\bcar\b|araba/, 'otomobil'], [/agac|tree/, 'agac'], [/tezgah|counter/, 'tezgah'], [/kitaplik|book/, 'kitaplik'],
 ];
 export function eslestir(ad: string): string | undefined {

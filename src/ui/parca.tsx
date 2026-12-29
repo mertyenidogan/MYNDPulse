@@ -67,9 +67,10 @@ export function OneriKucuk({ prop, base, box, w, h }: { prop?: string; base?: Ba
   return s ? <Kucuk base={s.b} els={s.e} box={box} w={w} h={h} /> : <div class="kucuk bos" style={{ aspectRatio: `${w ?? 200}/${h ?? 130}` }} />;
 }
 /** Tefriş sembolü, ortak ölçekte değil kutuya sığdırılmış */
-export function Sembol({ id, b = 76 }: { id: string; b?: number }) {
-  const r = useRef<HTMLCanvasElement>(null), t = item(id);
-  useEffect(() => { const c = r.current; if (!c || !t) return; const D = Math.min(3, devicePixelRatio || 1); c.width = b * D; c.height = b * D; const x = c.getContext('2d')!, st = getComputedStyle(c), renk = st.color, H = t.bosluk ? t.w + t.d : t.d, k = (b - 12) / Math.max(t.w, H, 70); symPaths(t.id, t.w, t.d); x.setTransform(k * D, 0, 0, -k * D, (b / 2) * D, (b / 2) * D); const y = t.bosluk ? t.w / 2 : 0; drawFurn({ c: x, z: k, t: { ...KAGIT.beyaz, ink: renk, fill: 'transparent', bg: 'transparent' }, img: () => null }, { f: t.id, at: [0, y], r: 0, w: t.w, d: t.d }, { col: renk }); });
+/** boy: [genişlik, derinlik, ortak ölçeğin en büyük kenarı]; yan yana duran boylar aynı ölçekte görünür */
+export function Sembol({ id, b = 76, boy }: { id: string; b?: number; boy?: [number, number, number] }) {
+  const r = useRef<HTMLCanvasElement>(null), T = item(id), t = T && boy ? { ...T, w: boy[0], d: boy[1] } : T;
+  useEffect(() => { const c = r.current; if (!c || !t) return; const D = Math.min(3, devicePixelRatio || 1); c.width = b * D; c.height = b * D; const x = c.getContext('2d')!, st = getComputedStyle(c), renk = st.color, H = t.bosluk ? t.w + t.d : t.d, k = (b - (boy ? 4 : 12)) / Math.max(boy?.[2] ?? 0, t.w, H, 70); symPaths(t.id, t.w, t.d); x.setTransform(k * D, 0, 0, -k * D, (b / 2) * D, (b / 2) * D); const y = t.bosluk ? t.w / 2 : 0; drawFurn({ c: x, z: k, t: { ...KAGIT.beyaz, ink: renk, fill: 'transparent', bg: 'transparent' }, img: () => null }, { f: t.id, at: [0, y], r: 0, w: t.w, d: t.d }, { col: renk }); });
   return <canvas ref={r} style={{ width: b + 'px', height: b + 'px' }} aria-hidden="true" />;
 }
 /** Dokunmatikte bölüntü geçişini parmağa duyuran kısa titreşim */

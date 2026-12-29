@@ -2,6 +2,7 @@
 import type { App } from '../app';
 import type { Area, Box, Dim, El, Furn, Img, Line, Note, Stroke, Wall, XY } from '../core/types';
 import { area, boxGrow, boxHit, boxOf, boxOk, boxUnion, closestOnSeg, dist, inPoly, m2, mt, normDeg, ortho, packStroke, pathDist, pathLen, r1, rad, rot, segHit, snapGrid, thinStroke, type PP } from '../core/geom';
+import { boyaOturt, boyYazi } from '../core/aile';
 import { item } from '../core/tefris';
 import { snapIntoWall, snapToWall, wallAxes } from '../core/base';
 import { Camera } from './camera';
@@ -209,7 +210,7 @@ export class Editor {
       else if (e.k === 'line' || e.k === 'wall' || e.k === 'area') { c.beginPath(); e.p.forEach((p, i) => (i ? c.lineTo(...p) : c.moveTo(...p))); if (e.k === 'area' || e.closed) c.closePath(); c.stroke(); } else this.boxRect(c, elBox(e), z);
       if (this.drag?.t === 'tasi' && this.drag.moved) return;
       for (const h of this.handles(e)) { c.beginPath(); if (h.t === 'don') { const t = this.rotBase(e); c.moveTo(...t); c.lineTo(...h.p); c.stroke(); c.beginPath(); c.arc(...h.p, 7.5 / z, 0, 7); c.fillStyle = MAVI; } else { c.arc(...h.p, 6 / z, 0, 7); c.fillStyle = '#fff'; } c.fill(); c.stroke(); }
-      if (this.drag?.t === 'tutamac') { const n = this.drag.now; if (n.k === 'furn') this.label(d, this.drag.h.p, this.drag.h.t === 'don' ? `${Math.round(normDeg(n.r))}°` : `${Math.round(n.w)} × ${Math.round(n.d)} cm`); else if (n.k === 'line' || n.k === 'wall') this.label(d, this.drag.h.p, mt(pathLen(n.p, !!n.closed))); else if (n.k === 'area') this.label(d, this.drag.h.p, m2(area(n.p))); else if (n.k === 'dim') this.label(d, this.drag.h.p, mt(dist(n.a, n.b))); }
+      if (this.drag?.t === 'tutamac') { const n = this.drag.now; if (n.k === 'furn') this.label(d, this.drag.h.p, this.drag.h.t === 'don' ? `${Math.round(normDeg(n.r))}°` : `${/kişi$/.test(boyYazi(n, [])) ? boyYazi(n, []) + ' · ' : ''}${Math.round(n.w)} × ${Math.round(n.d)} cm`); else if (n.k === 'line' || n.k === 'wall') this.label(d, this.drag.h.p, mt(pathLen(n.p, !!n.closed))); else if (n.k === 'area') this.label(d, this.drag.h.p, m2(area(n.p))); else if (n.k === 'dim') this.label(d, this.drag.h.p, mt(dist(n.a, n.b))); }
     } else { c.setLineDash([5 / z, 3 / z]); for (const e of sel) this.boxRect(c, elBox(e), z); c.setLineDash([]); }
   }
   private boxRect(c: CanvasRenderingContext2D, b: [number, number, number, number], z: number) { const p = 4 / z; c.strokeRect(b[0] - p, b[1] - p, b[2] - b[0] + 2 * p, b[3] - b[1] + 2 * p); }
@@ -331,12 +332,13 @@ export class Editor {
         if (!g.moved) { if (dist(w, g.from) < g.esik) return; if (!g.els.length) { this.app.toast('Seçili nesnenin katmanı kilitli.'); this.drag = null; return; } g.moved = true; if (e.altKey) this.kopya(g); this.hasarla(elsBox(g.els)); } let dx = w[0] - g.from[0], dy = w[1] - g.from[1]; const one = g.els.length === 1 ? g.els[0] : null;
         if (one?.k === 'furn') g.now = [this.snapFurn(one, [one.at[0] + dx, one.at[1] + dy])]; else { const G = this.app.prefs.grid; if (G) { dx = Math.round(dx / G) * G; dy = Math.round(dy / G) * G; } g.now = g.els.map((x) => move(x, dx, dy)); } this.onLive?.(() => ({ at: w })); break;
       }
-      case 'tutamac': g.now = this.pull(g.e, g.h, w, e.shiftKey, e.altKey); g.h = { ...g.h, p: this.handles(g.now).find((h) => h.t === g.h.t && h.i === g.h.i)?.p ?? w }; break;
+      case 'tutamac': { const o = g.now; g.now = this.pull(g.e, g.h, w, e.shiftKey, e.altKey); if (g.now.k === 'furn' && g.e.k === 'furn' && g.h.t !== 'don') { g.now = boyaOturt(g.e, g.now); if (g.now.f !== (o as Furn).f) this.tik?.(); } } g.h = { ...g.h, p: this.handles(g.now).find((h) => h.t === g.h.t && h.i === g.h.i)?.p ?? w }; break;
     }
     this.redrawLive();
   }
   /** Alt ile sürükle: kopyalar bırakılınca tek adımda kaydedilir */
   private kopya(g: Extract<Drag, { t: 'tasi' }>) { let z = this.app.zTop(); g.els = g.els.map((e) => { const { ref: _r, ...r } = e as any; return { ...r, id: newId(), z: z++ } as El; }); g.now = g.els; g.yeni = true; }
+  /** Boy ya da kişi sayısı değişince parmağa duyurur */ tik: (() => void) | null = null;
   private pull(e: El, h: Handle, w: XY, shift: boolean, alt: boolean): El {
     if (h.t === 'don') { const at = (e as Furn).at; let a = (Math.atan2(w[1] - at[1], w[0] - at[0]) * 180) / Math.PI + 90; const n = Math.round(a / 15) * 15; if (!alt && (shift || Math.abs(a - n) < 4)) a = n; return { ...e, r: r1(normDeg(a)) } as El; }
     if (h.t === 'uc') { const p = this.snap(w, e.k === 'dim' ? (h.i ? e.a : e.b) : (e as Line).p[h.i ? h.i - 1 : 1], alt); if (e.k === 'dim') return h.i ? { ...e, b: p } : { ...e, a: p }; const P = (e as Line).p.slice(); P[h.i] = p; return { ...e, p: P } as El; }

@@ -1,6 +1,6 @@
 /** Eskizi Claude ve ChatGPT'ye anlatan metin; dönen yanıtı yeni öneriye çeviren okuyucu. */
 import type { Area, BaseModel, Box, Dim, El, Furn, Line, Note, Stroke, Wall, XY } from './types';
-import { area, boxGrow, boxOf, centroid, dist, normDeg, pathLen, r1, simplify, unpackStroke } from './geom';
+import { area, boxGrow, boxOf, centroid, dist, normDeg, pathLen, r1, rot, simplify, unpackStroke } from './geom';
 import { item, TEFRIS, KATEGORILER } from './tefris';
 import type { NewEl } from './legacy';
 import { TAKIMLAR } from './types';
@@ -67,9 +67,9 @@ export function aiText(meta: AiMeta, base: BaseModel | null, els: El[]): string 
   L.push('', '--- İSTEK ---', meta.istek.trim() || 'Bu eskizi incele; mimari açıdan değerlendir ve yerleşim öner.');
   L.push('', `Bu isteğe göre ${meta.adet} ayrı öneri hazırla. Önce kısaca gerekçeni yaz, sonra tek bir \`\`\`json bloğu ver. Eskiz programı bu bloğu okuyup her öneriyi ayrı bir seçenek olarak açacak:`);
   L.push('```json', J({ format: AI_FORMAT, version: 1, proposals: [{ title: 'kısa ad', why: 'bir iki cümle gerekçe', ops: [
-    { op: 'add', item: 'koltuk-uclu', at: [0, 0], angle: 0, width: 220, depth: 90 }, { op: 'move', id: 'yukarıdaki [kimlik]', at: [0, 0], angle: 90 }, { op: 'delete', id: 'yukarıdaki [kimlik]' },
+    { op: 'add', item: 'koltuk-uclu', at: [0, 0], angle: 0, width: 220, depth: 90 }, { op: 'move', id: 'yukarıdaki [kimlik]', at: [0, 0], angle: 90 }, { op: 'move', id: 'yukarıdaki [kimlik]', item: 'koltuk-ikili' }, { op: 'delete', id: 'yukarıdaki [kimlik]' },
     { op: 'wall', points: [[0, 0], [100, 0]], thickness: 10 }, { op: 'line', points: [[0, 0], [100, 0]], color: '#D7262B' }, { op: 'area', name: 'ad', points: [[0, 0], [100, 0], [100, 100]] }, { op: 'note', at: [0, 0], text: 'kısa not' }] }] }), '```');
-  L.push('Kurallar: ölçüler cm. Yalnızca değişeni yaz; yazmadığın nesne yerinde kalır. “move” ile width, depth ve angle da değiştirebilirsin. Duvardan geçme, kapı açılışını ve dolaşımı kapatma. BIM duvarlarını taşıyamazsın; kaldırılmasını istiyorsan “note” ile belirt.');
+  L.push('Kurallar: ölçüler cm. Yalnızca değişeni yaz; yazmadığın nesne yerinde kalır. “move” ile width, depth ve angle da değiştirebilirsin; “item” verirsen nesne yerinde o tefrişe döner (ör. masa-4 yerine masa-6). Duvardan geçme, kapı açılışını ve dolaşımı kapatma. BIM duvarlarını taşıyamazsın; kaldırılmasını istiyorsan “note” ile belirt.');
   L.push('Tefriş kodları (genişlik x derinlik cm): ' + KATEGORILER.map((k) => TEFRIS.filter((t) => t.kat === k).map((t) => `${t.id} ${t.w}x${t.d}`).join(', ')).join('; '));
   L.push('### SON');
   return L.join('\n');
@@ -77,7 +77,7 @@ export function aiText(meta: AiMeta, base: BaseModel | null, els: El[]): string 
 
 export type Op =
   | { op: 'add'; item: string; at: XY; angle?: number; width?: number; depth?: number; mirrored?: boolean; label?: string }
-  | { op: 'move'; id: string; at?: XY; angle?: number; width?: number; depth?: number; mirrored?: boolean }
+  | { op: 'move'; id: string; item?: string; at?: XY; angle?: number; width?: number; depth?: number; mirrored?: boolean }
   | { op: 'delete'; id: string }
   | { op: 'wall'; points: XY[]; thickness?: number }
   | { op: 'line'; points: XY[]; color?: string }
@@ -114,7 +114,7 @@ export function parseAi(text: string): AiProposal[] {
     for (const o of Array.isArray(p?.ops) ? p.ops.slice(0, 2000) : []) {
       const w = o?.width, d = o?.depth, opt = { ...(num(o?.angle) ? { angle: o.angle } : {}), ...(num(w) && w > 0 && w < 5000 ? { width: w } : {}), ...(num(d) && d > 0 && d < 5000 ? { depth: d } : {}), ...(typeof o?.mirrored === 'boolean' ? { mirrored: o.mirrored } : {}) };
       if (o?.op === 'add' && typeof o.item === 'string' && xy(o.at)) ops.push({ op: 'add', item: o.item.slice(0, 60), at: [o.at[0], o.at[1]], ...opt, ...(o.label ? { label: String(o.label).slice(0, 80) } : {}) });
-      else if (o?.op === 'move' && typeof o.id === 'string') ops.push({ op: 'move', id: o.id, ...(xy(o.at) ? { at: [o.at[0], o.at[1]] as XY } : {}), ...opt });
+      else if (o?.op === 'move' && typeof o.id === 'string') ops.push({ op: 'move', id: o.id, ...(typeof o.item === 'string' ? { item: o.item.slice(0, 60) } : {}), ...(xy(o.at) ? { at: [o.at[0], o.at[1]] as XY } : {}), ...opt });
       else if (o?.op === 'delete' && typeof o.id === 'string') ops.push({ op: 'delete', id: o.id });
       else if (o?.op === 'wall' && pts(o.points, 2)) ops.push({ op: 'wall', points: o.points, thickness: num(o.thickness) && o.thickness > 0 && o.thickness < 200 ? o.thickness : 10 });
       else if (o?.op === 'line' && pts(o.points, 2)) ops.push({ op: 'line', points: o.points, color: o.color });
@@ -142,7 +142,7 @@ export function applyAi(els: El[], p: AiProposal, box: Box | null): { els: NewEl
       const k = find(o.id); if (!k) { warnings.push(`“${o.id}” kimlikli nesne bu öneride yok`); continue; }
       if (o.op === 'delete') { by.delete(k); continue; }
       const e = by.get(k);
-      if (e.k === 'furn') { if (o.at) e.at = o.at; if (o.angle !== undefined) e.r = normDeg(o.angle); if (o.width) e.w = o.width; if (o.depth) e.d = o.depth; if (o.mirrored !== undefined) { if (o.mirrored) e.mx = 1; else delete e.mx; } }
+      if (e.k === 'furn') { if (o.item && o.item !== e.f) { const t = item(o.item); if (!t) warnings.push(`“${o.item}” kütüphanede yok, nesne olduğu gibi kaldı`); else { e.f = o.item; delete e.lab; if (!o.width || !o.depth) { const h = (e.d - t.d) / 2, q = !o.at && t.duvar ? rot([0, h], e.r) : [0, 0]; e.at = [e.at[0] + q[0], e.at[1] + q[1]]; e.w = t.w; e.d = t.d; } } } if (o.at) e.at = o.at; if (o.angle !== undefined) e.r = normDeg(o.angle); if (o.width) e.w = o.width; if (o.depth) e.d = o.depth; if (o.mirrored !== undefined) { if (o.mirrored) e.mx = 1; else delete e.mx; } }
       else if (e.k === 'note') { if (o.at) e.at = o.at; }
       else warnings.push(`“${o.id}” taşınamadı: yalnızca tefriş ve not taşınır`);
     } else if (o.op === 'wall') yeni.push({ k: 'wall', L: 'yapi', z: ++z, p: o.points, t: o.thickness });

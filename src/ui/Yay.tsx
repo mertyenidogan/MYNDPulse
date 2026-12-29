@@ -60,7 +60,8 @@ export function useTefSur(liste = false) {
     onPointerMove: (e: PointerEvent) => { const s = sur.current; if (!s || s.pid !== e.pointerId) return; const dx = e.clientX - s.x, dy = e.clientY - s.y; if (!s.on) { if (Math.hypot(dx, dy) < 9) return; if (liste && e.pointerType === 'touch' && (ui.dar ? dy > -Math.abs(dx) : Math.abs(dy) > Math.abs(dx))) { sur.current = null; return; } s.on = true; (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId); if (!liste || ui.dar) soluk(true); } ui.ed?.dragFrom(s.id, e, 'surukle'); },
     onPointerUp: (e: PointerEvent) => { const s = sur.current; sur.current = null; soluk(false); if (s?.on) { birakti.current = performance.now(); ui.ed?.dragFrom(s.id, e, 'birak'); } },
     onPointerCancel: () => { soluk(false); const s = sur.current; sur.current = null; if (s?.on) ui.ed?.dragFrom(s.id, { clientX: -1, clientY: -1 }, 'iptal'); },
-    onClick: () => { if (performance.now() - birakti.current < 400) return; /* sürükleyip bırakınca gelen tıklama */ if (a.readonly) { a.toast(a.prop ? 'Revizyon salt okunur.' : 'Önce bir pafta aç.'); return; } a.sel = new Set(); a.place = a.place === id ? null : id; a.tool(a.place ? 'tefris' : 'sec'); if (liste && ui.dar) ui.ac(null); if (!liste) ui.yayAc(null); },
+    onClick: () => { if (performance.now() - birakti.current < 400) return; /* sürükleyip bırakınca gelen tıklama */ if (a.readonly) { a.toast(a.prop ? 'Revizyon salt okunur.' : 'Önce bir pafta aç.'); return; }
+      if (a.degis && a.sel.size) { const t = item(id)!; a.degistir(a.sel, (f) => { const k = !item(f.f) && !t.sabit && Math.abs(Math.log(f.w / f.d / (t.w / t.d))) < 0.45; return { f: id, w: k ? f.w : t.w, d: k ? f.d : t.d, et: t.ad }; }); a.degis = false; if (ui.dar) ui.ac(null); a.changed('ustte'); return; } a.sel = new Set(); a.place = a.place === id ? null : id; a.tool(a.place ? 'tefris' : 'sec'); if (liste && ui.dar) ui.ac(null); if (!liste) ui.yayAc(null); },
   });
 }
 

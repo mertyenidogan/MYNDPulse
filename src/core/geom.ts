@@ -66,6 +66,16 @@ export function inPoly(p: XY, poly: XY[]): boolean {
   }
   return c;
 }
+/** Dışbükey iki çokgen birbirine en az kaç cm girmiş; ayrıksa 0 */
+export function girme(a: XY[], b: XY[]): number {
+  let en = Infinity;
+  for (const p of [a, b]) for (let i = 0; i < p.length; i++) {
+    const q = p[(i + 1) % p.length], dx = q[0] - p[i][0], dy = q[1] - p[i][1], l = Math.hypot(dx, dy); if (l < 1e-9) continue;
+    const m = (s: XY[]) => { let u = Infinity, v = -Infinity; for (const [x, y] of s) { const t = (-dy * x + dx * y) / l; if (t < u) u = t; if (t > v) v = t; } return [u, v]; }, [a0, a1] = m(a), [b0, b1] = m(b), o = Math.min(a1, b1) - Math.max(a0, b0);
+    if (o <= 0) return 0; if (o < en) en = o;
+  }
+  return en === Infinity ? 0 : en;
+}
 export function segHit(a: XY, b: XY, c: XY, d: XY): boolean {
   const o = (p: XY, q: XY, r: XY) => Math.sign((q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]));
   return o(a, b, c) !== o(a, b, d) && o(c, d, a) !== o(c, d, b);
