@@ -153,7 +153,8 @@ Ne olur:
 | `world` | Aynı noktaların `x, y, z` karşılığı; `z` bu katın bitmiş döşemesinden ölçülür. Duvar bu arada çevrildiyse ya da bölündüyse doğru yer budur. |
 | `view` | Yalnız kayıtlı bakışın üstüne çizilen aydıngerde (`face`: `bakış`): `eye` göz, `target` bakılan nokta, `up` yukarı yön, `fov` düşey görüş açısı (derece), `aspect` en / boy. Çizim bir yüzeye ait değildir; `world` kâğıdın üstündeki yerdir, işaretin yapıdaki yeri `eye`’dan o noktaya giden ışının üstündedir. |
 | `behind` | Aydıngerdeki her çizginin (`items[].id`) ardında kalan yüzler, en çok örtülenden başlayarak: `guid` ya da `element`, `face`, değdiği yerin `min` ve `max` köşesi. |
-| `kind` | `stroke`, `line`, `area`, `mass` (`height`: yüzeyden çıkma, eksi niş), `dimension`, `note`; `space` içinde `curve3d`. |
+| `kind` | `stroke`, `line`, `area`, `mass` (`height`: yüzeyden çıkma), `niche` ve `opening` (aşağıda), `dimension`, `note`; `space` içinde `curve3d`. |
+| `niche`, `opening` | Yüzden içeri oyulan biçim: `points` kenarı, `depth` derinliği. `opening` gövdeyi delip geçer, `depth` kalınlığıdır. Oyulan nesne aynı kaydın `guid` ya da `element` alanındadır; BIM’de duvar boşluğu olarak açılabilir. |
 
 BIM tarafında uygulamadan önce `basedOn.revision` modelin güncel revizyonuyla karşılaştırılmalı ve `proposal.status` değeri `onay` olmayan dosya için kullanıcıya sorulmalı. Eskiz, BIM duvarlarını değiştirmez; yalnızca yeni duvar önerir.
 

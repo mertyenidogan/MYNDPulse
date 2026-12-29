@@ -44,6 +44,19 @@ export function kapaliMi(e: Cekilir): boolean {
   if (e.k === 'area') return true; if (e.k === 'line') return !!e.closed || (e.p.length > 3 && dist(e.p[0], e.p.at(-1)!) < 0.5); const l = unpackStroke(e.p, e.u); if (l.length < 6) return false;
   let T = 0; for (let i = 1; i < l.length; i++) T += Math.hypot(l[i].x - l[i - 1].x, l[i].y - l[i - 1].y); return Math.hypot(l[0].x - l.at(-1)!.x, l[0].y - l.at(-1)!.y) < Math.min(25, Math.max(3, T * 0.06));
 }
+/** Kendini kesen halkada büyük parça kalır: ucu başlangıcını aşan çizgi temiz kapanır */
+export function basit(p: XY[]): XY[] {
+  const alan = (l: XY[]) => { let a = 0; for (let i = 0, j = l.length - 1; i < l.length; j = i++) a += l[j][0] * l[i][1] - l[i][0] * l[j][1]; return Math.abs(a); };
+  for (let k = 0; k < 24; k++) {
+    const n = p.length; let y: XY[] | null = null; for (let i = 0; i < n && !y; i++) for (let j = i + 2; j < n; j++) { if (!i && j === n - 1) continue; const a = p[i], b = p[i + 1], c = p[j], e = p[(j + 1) % n], x = (b[0] - a[0]) * (e[1] - c[1]) - (b[1] - a[1]) * (e[0] - c[0]); if (Math.abs(x) < 1e-9) continue; const s = ((c[0] - a[0]) * (e[1] - c[1]) - (c[1] - a[1]) * (e[0] - c[0])) / x, t = ((c[0] - a[0]) * (b[1] - a[1]) - (c[1] - a[1]) * (b[0] - a[0])) / x; if (s <= 0 || s >= 1 || t <= 0 || t >= 1) continue; const q: XY = [a[0] + (b[0] - a[0]) * s, a[1] + (b[1] - a[1]) * s], A = [q, ...p.slice(i + 1, j + 1)], B = [q, ...p.slice(j + 1), ...p.slice(0, i + 1)]; y = alan(A) > alan(B) ? A : B; break; } if (!y) break; p = y;
+  } return p;
+}
+const cokgen = new WeakMap<El, XY[]>(), yuvar = (v: number) => Math.round(v * 10) / 10;
+/** Kapalı çizginin çevrelediği biçim: kütlenin ve oyuğun tabanı */
+export function poligonu(e: Cekilir): XY[] {
+  if (e.k === 'area') return e.p; let v = cokgen.get(e); if (v) return v; const l = basit(tabani(e).slice(0, -1)), b = l.reduce((q, p) => [Math.min(q[0], p[0]), Math.min(q[1], p[1]), Math.max(q[2], p[0]), Math.max(q[3], p[1])], [1e9, 1e9, -1e9, -1e9]);
+  v = l.length > 2 ? simplify([...l, l[0]], e.k === 'line' ? 0.05 : Math.min(0.8, Math.hypot(b[2] - b[0], b[3] - b[1]) * 0.004)).slice(0, -1).map((p): XY => [yuvar(p[0]), yuvar(p[1])]) : l; cokgen.set(e, v); return v;
+}
 /** Yolun orta yeri */
 export function ortasi(l: XY[]): XY { let T = 0; for (let i = 1; i < l.length; i++) T += dist(l[i], l[i - 1]); let s = T / 2; for (let i = 1; i < l.length; i++) { const a = l[i - 1], b = l[i], L = dist(a, b); if (s <= L && L) return [a[0] + ((b[0] - a[0]) * s) / L, a[1] + ((b[1] - a[1]) * s) / L]; s -= L; } return l.at(-1)!; }
 /** Perdenin kâğıdı: u çizgi boyunca, v çekildiği yönde */

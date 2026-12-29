@@ -5,11 +5,12 @@
 import type { BaseModel, KesitRec, XY, XYZ } from './types';
 import { boxOf, dist } from './geom';
 import { govdeIzi } from './govde';
+import { oyulmus, prizmaIzi } from './oyma';
 import { ccw, duzleme, duzlemKur, ucgenle, uzaya, V, type Duzlem, type Kati, type Kenar, type Model, type Sinif, type Yuz } from './hacim';
 
 /** n: baktığımız yan. Düzlemin n yanında kalan kaldırılır. */
 export interface Kesit { id: string; ad: string; o: XYZ; n: XYZ; /** görünen derinlik; yoksa hepsi */ der?: number; /** BIM'deki kesit çizgisinin iki ucu, düzlemin u ekseninde */ en?: [number, number]; /** BIM'de tanımlı: yeri burada değişmez */ bim?: 1; /** kesit değil, dışarıdan görünüş */ gor?: 1 }
-type Yarim = [number, number, number];
+export type Yarim = [number, number, number];
 const EPS = 0.02;
 
 /** Düzlemin başlangıcı dünyanın başlangıcından inen diktir: kesit kaydırılınca üstündeki çizim yana kaymaz */
@@ -58,9 +59,11 @@ export function kesModel(m: Model, l: Kesit[], dilim: boolean): Model {
   if (!l.length) return m; const K = l.map((k) => ({ k, n: k.n, c: V.ic(k.n, k.o), d: kesitDuzlemi(k) })), yarim = (d: Duzlem, { n, c }: { n: XYZ; c: number }): Yarim => [V.ic(n, d.u), V.ic(n, d.v), V.ic(n, d.o) - c], yuz: Yuz[] = [], kenar: Kenar[] = [];
   for (const y of m.yuz) { const yer = K.map((q) => yani(y, q.n, q.c)); /* çoğu yüz kesitin bir yanındadır */ if (dilim ? yer.includes(-1) : yer.every((v) => v === -1)) { yuz.push(y); continue; } if (dilim ? yer.every((v) => v === 1) : yer.includes(1)) continue; const F = K.map((q) => yarim(y.d, q)); let ayni = true; const parca = y.parca.flatMap((p) => { const r = kes(p, F, dilim); if (r.length !== 1 || r[0] !== p) ayni = false; return r; }); if (parca.length) yuz.push(ayni ? y : { ...y, parca }); }
   for (const e of m.kenar) for (const [p, q] of kesCizgi(e.a, e.b, K, dilim)) { if (p === 0 && q === 1) { kenar.push(e); continue; } const y = V.cik(e.b, e.a); kenar.push({ ...e, a: V.art(e.a, y, p), b: V.art(e.a, y, q) }); }
-  const bul = new Map(m.bul); K.forEach((q, i) => {
+  const oyuk = (m.oyuk ?? []).flatMap((o) => o.F), bul = new Map(m.bul); K.forEach((q, i) => {
     const F = K.filter((_, j) => j !== i).map((r) => yarim(q.d, r)), key = kesitRef(q.k), ek = (p: XY[]) => { let r = p; for (const f of F) { r = kirp(r, f, dilim); if (!r.length) break; } return r; }, koyu: XY[][] = [], acik = new Map<Sinif, XY[][]>();
-    for (const g of [...m.kati, ...(m.govde ?? [])]) { if ('gv' in g || g.s === 'cam') continue; const t = 'u' in g ? g.koyu : KOYU.includes(g.s); for (const p of 'u' in g ? govdeIzi(g, q.d, q.n, q.c) : izi(g, q.d, q.n, q.c)) { const r = ek(p); if (!r.length) continue; if (t) koyu.push(r); else { const a = acik.get(g.s); if (a) a.push(r); else acik.set(g.s, [r]); } if (!t) r.forEach((a, j) => { const b = r[(j + 1) % r.length]; kenar.push({ a: V.art(V.art(q.d.o, q.d.u, a[0]), q.d.v, a[1]), b: V.art(V.art(q.d.o, q.d.u, b[0]), q.d.v, b[1]), s: g.s, id: key }); }); } }
+    for (const g of [...m.kati, ...(m.govde ?? [])]) { if ('gv' in g || g.s === 'cam') continue; const t = 'u' in g ? g.koyu : KOYU.includes(g.s); for (const p of 'u' in g ? govdeIzi(g, q.d, q.n, q.c) : izi(g, q.d, q.n, q.c)) { const r0 = ek(p); if (!r0.length) continue; for (const r of oyuk.length ? oyulmus([ccw(r0)], q.d, oyuk) : [r0]) { if (t) koyu.push(r); else { const a = acik.get(g.s); if (a) a.push(r); else acik.set(g.s, [r]); } if (!t) r.forEach((a, j) => { const b = r[(j + 1) % r.length]; kenar.push({ a: V.art(V.art(q.d.o, q.d.u, a[0]), q.d.v, a[1]), b: V.art(V.art(q.d.o, q.d.u, b[0]), q.d.v, b[1]), s: g.s, id: key }); }); } } }
+    // Yüzeyden dışarı çekilen kütlenin içi de dolar
+    for (const c of m.cikma ?? []) for (const F of c.F) { const r0 = ek(prizmaIzi(F, q.d)); if (r0.length) for (const r of oyulmus([ccw(r0)], q.d, oyuk)) { const a = acik.get('kutle'); if (a) a.push(r); else acik.set('kutle', [r]); } }
     const o = { key, ad: q.k.ad, d: q.d }; if (koyu.length) yuz.push({ ...o, s: 'kesit', parca: koyu }); for (const [s, parca] of acik) yuz.push({ ...o, s, parca }); bul.set(key, { ...o, s: 'kesit', parca: koyu });
     // Döşeme ve tavanın kesildiği yer: yüzü olmayan döşeme çizgiyle okunur
     if (Math.abs(q.n[2]) < 0.7) for (const y of m.yuz) if (y.key === 'zemin' || y.key === 'tavan') { const z = y.d.o[2]; for (const p of y.parca) for (const r of izi({ p: p.map(([a, b]): XY => (y.key === 'tavan' ? [a, -b] : [a, b])), z0: z, z1: z + 1, s: 'duvar' }, q.d, q.n, q.c)) { const [a, b] = [r[0][0], r[1][0]], P = (u: number): XYZ => [q.d.o[0] + q.d.u[0] * u, q.d.o[1] + q.d.u[1] * u, z]; for (const [s, t] of kesCizgi(P(a), P(b), K.filter((_, j) => j !== i).map((w) => (dilim ? { n: V.art([0, 0, 0], w.n, -1), c: -w.c } : w)), false)) kenar.push({ a: P(a + (b - a) * s), b: P(a + (b - a) * t), s: 'duvar', id: key }); } }
