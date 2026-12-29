@@ -4,7 +4,6 @@
  */
 import type { Area, El, Hat, Line, Stroke, XY, XYZ } from './types';
 import { closestOnSeg, r1, unpackStroke } from './geom';
-import { rid } from './merge';
 import { dugumCek, dugumEkle, dugumle, dugumluCizgi, dugumSil, type Dugumlu } from './donusum';
 import { hatNok, hatYaz, sadeHat } from './hat';
 import { uzaya, V, type Duzlem } from './hacim';
@@ -69,7 +68,7 @@ export function noktaCikar(a: Acik, i: number): Acik | null {
 export function noktaYaz(a: Acik): { yaz: ({ id: string; k: string } & Record<string, unknown>)[]; id: string } {
   const { e } = a; if (a.u) {
     const l0 = a.duz ? a.u.pts : sadeHat(a.u.pts, 0.1), l = a.duz && a.kapali ? [...l0, l0[0]] : l0; if (e.k === 'hat') { /* yerinden oynayan uç artık o yüzeye değmez */ const { bas, son, ...o } = e, eski = hatNok(e); return { yaz: [{ ...o, p: hatYaz(l), ...(bas && uzak(eski[0], l[0]) < 0.2 ? { bas } : {}), ...(son && uzak(eski.at(-1)!, l.at(-1)!) < 0.2 ? { son } : {}) }], id: e.id }; }
-    const id = rid(); return { yaz: [{ id: e.id, k: e.k, x: 1 }, { id, k: 'hat', L: e.L, z: e.z, col: e.col, w: e.k === 'stroke' ? Math.round(e.w * 125) / 100 : (e as Line).w, p: hatYaz(l), ...(a.duz ? { duz: 1 } : {}) }], id };
+    /* kimlik aynı kalır: çizgi o sırada başka cihazda düzenlenirse son yazan kazanır, ikisi birden durmaz */ return { yaz: [{ id: e.id, k: 'hat', L: e.L, z: e.z, col: e.col, w: e.k === 'stroke' ? Math.round(e.w * 125) / 100 : (e as Line).w, p: hatYaz(l), ...(a.duz ? { duz: 1 } : {}) }], id: e.id };
   }
   return { yaz: [(e.k === 'stroke' ? dugumluCizgi(e, a.s!) : { ...e, p: a.s!.pts.map((q): XY => [r1(q.x), r1(q.y)]) }) as any], id: e.id };
 }

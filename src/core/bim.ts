@@ -11,6 +11,7 @@ import { area, dist, normDeg, r1, rot, simplify, unpackStroke } from './geom';
 import { nesnesi, uzaya, type YuzeyOzet } from './hacim';
 import { hatBoy, hatMi, hatNok } from './hat';
 import { gozu } from './aydinger';
+import { kapaliMi, tabani } from './serit';
 import { asilKimlik, butunYapi } from './govde';
 import { insanMi } from './siluet';
 import { eslestir, item } from './tefris';
@@ -144,7 +145,9 @@ export interface DeltaMeta { project: string; code: string; sheet: string; propo
 function cizimler(els: El[], W: ((p: XY) => number[]) | null, boydan: string[] = []) {
   const N = (l: XY[]) => { const q = l.map((v): XY => [r1(v[0]), r1(v[1])]); return { points: q, ...(W ? { world: q.map((v) => W(v).map(r1)) } : {}) }; };
   return els.flatMap((e): J[] => { const o = { id: e.id };
-    if (e.k === 'stroke') return [{ ...o, kind: e.h ? 'curtain' : 'stroke', ...(e.h ? { height: r1(e.h) } : {}), tool: e.m, color: e.col, width: r1(e.w), ...N(simplify(unpackStroke(e.p, e.u).map((q): XY => [q.x, q.y]), 0.8)) }];
+    /* perdenin tabanı ekrandakidir: el titremesi alınmış, ucu ucuna geldiyse kapanmış */
+    if (e.k === 'stroke' && e.h) { const l = tabani(e), kap = kapaliMi(e); return [{ ...o, kind: 'curtain', height: r1(e.h), tool: e.m, color: e.col, width: r1(e.w), closed: kap, ...N(kap ? l.slice(0, -1) : l) }]; }
+    if (e.k === 'stroke') return [{ ...o, kind: 'stroke', tool: e.m, color: e.col, width: r1(e.w), ...N(simplify(unpackStroke(e.p, e.u).map((q): XY => [q.x, q.y]), 0.8)) }];
     if (e.k === 'line') return [{ ...o, kind: e.h ? 'curtain' : 'line', ...(e.h ? { height: r1(e.h) } : {}), color: e.col, closed: !!e.closed, ...N(e.p) }]; if (e.k === 'area') return [{ ...o, kind: !e.h ? 'area' : e.h > 0 ? 'mass' : boydan.includes(e.id) ? 'opening' : 'niche', name: e.name, ...(e.h ? (e.h > 0 ? { height: r1(e.h) } : { depth: r1(-e.h) }) : {}), ...N(e.p) }];
     if (e.k === 'dim') return [{ ...o, kind: 'dimension', length: r1(dist(e.a, e.b)), ...N([e.a, e.b]) }]; if (e.k === 'note') return [{ ...o, kind: 'note', text: e.t, ...N([e.at]) }]; return []; });
 }
@@ -181,7 +184,7 @@ export function bimDelta(base: BaseModel | null, els: El[], meta: DeltaMeta, yuz
     // Ölçülü merdivenler: parametreleri ve plan izi (dış çizgi, basamak çizgileri, çıkış yönü)
     stairs: basamak.map((e) => { const q = merdivenPlan(e.f, { ...e.mer, kes: 0 }), W = ([x, y]: XY): XY => { const v = rot([e.mx ? -x : x, y], e.r); return p([e.at[0] + v[0], e.at[1] + v[1]]); }; return { op: 'add', id: e.id, ...merdivenOzet(e.f, e.mer), at: p(e.at), angle: r1(normDeg(e.r)), mirrored: !!e.mx, outline: primPath(q.o[0]).pts.map(W), lines: q.i.filter((l) => l[0] === 'l').map((l) => [W([l[1] as number, l[2] as number]), W([l[3] as number, l[4] as number])]), up: q.yol.map(W) }; }),
     walls: els.filter((e): e is Wall => e.k === 'wall').map((w) => ({ op: 'add', id: w.id, points: w.p.map(p), thickness: r1(w.t), closed: !!w.closed })),
-    areas: els.filter((e): e is Area => e.k === 'area').map((a) => ({ id: a.id, name: a.name, points: a.p.map(p), area: Math.round(area(a.p) / 100) / 100, ...(a.h ? { height: r1(a.h) } : {}) })),
+    areas: els.filter((e): e is Area => e.k === 'area').map((a) => ({ id: a.id, name: a.name, points: a.p.map(p), area: Math.round(area(a.p) / 100) / 100, ...(a.h ? (a.h > 0 ? { height: r1(a.h) } : { depth: r1(-a.h) }) : {}) })),
     notes: els.filter((e): e is Note => e.k === 'note').map((n) => ({ id: n.id, at: p(n.at), text: n.t })),
     // Eskizin kendisi: BIM bunları yüzün üstünde gösterir, revizyonu isteyen çizgiyi nesnesine bağlar
     sketches: [...(els.some((e) => e.k === 'stroke' || e.k === 'line' || e.k === 'dim') ? [{ surface: 'plan', items: cizimler(els.filter((e) => e.k !== 'area' && e.k !== 'note'), null) }] : []),

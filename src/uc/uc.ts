@@ -6,7 +6,7 @@
 import { acisi, gunBoyu, gunes } from '../core/gunes';
 import type { App } from '../app';
 import type { BakisRec, Box, El, Hat, HatUcu, Kam, Stroke, XY, XYZ } from '../core/types';
-import { ACI_AZ, bakisArasi, hatBol, hatMi, hatNok, hatYaz, havaya, ikiAci, sadeHat, type Isin } from '../core/hat';
+import { ACI_AZ, bakisArasi, hatBol, hatMi, hatNok, hatYaz, havaya, ikiAci, sadeHat } from '../core/hat';
 import { area, boxGrow, boxHit, boxOf, boxOk, boxUnion, closestOnSeg, dist, inPoly, mt, ortho, packStroke, r1, snapGrid, thinStroke, unpackStroke, type PP } from '../core/geom';
 import { ALCAK, aydDuzlemi, aydMi, aydRef, ayniBakis, cizimKutusu, kamera } from '../core/aydinger';
 import { ayniDuzlem, bugunkuYuz, dikDuzlem, duzleme, duzlemKur, isabet, isinKes, kayitDuzlemi, modelKutusu, nesnesi, normal, normalde, otele, parcalari, ucgenle, uzaklik, uzaya, V, yerel, zemindeKalir, ZEMIN, type Duzlem, type Kenar, type Model, type Yuz } from '../core/hacim';
@@ -54,7 +54,7 @@ export class UcEditor {
   private mod: Model | null = null; private onbellek = new Map<string, { els: El[]; ek: string; kutu: Box; imza: object; A: App['base']; hasar?: Box; onceki?: object }>(); private drag: Drag | null = null; private touches = new Map<number, XY>(); private pinch: { d: number; c: XY; p: XYZ | null } | null = null; private tap: { n: number; t: number; son: number; moved: boolean; bas: Map<number, XY>; k: Durus; mk: number; by: XY } | null = null;
   private penAt = -1e9; private penTemas = -1e9; private hover: { y: Tutulan; p: XY; s: XY } | null = null; private hoverS: XY | null = null; private space = false; private anim = 0; private snapAt: XY | null = null; private noktalar: { d: Duzlem; l: XY[] } | null = null;
   /** dokunarak tutulan yüzey: kalem nereye değerse değsin buna çizer */ kilit: Tutulan | null = null; /** son çizilen yüzey: aynı düzlemdeki komşu yüzde de sürer */ private son: Tutulan | null = null; /** çekilecek alan ya da kütle */ secili: string | null = null; /** çizilecek çizgiden yeni düzlem kurulur */ kur = false; bakis: Bakis = 'izo';
-  /** kalem havada çizer: bir yüzeyde başlar, öbüründe biter */ hava = false; /** öbür açıdan yeniden çizilecek çizgi */ duzelt: string | null = null; /** az önce çizilen: ucu yüzeye değdirilir ya da boşlukta bırakılır */ private sonHava: { id: string; I: Isin[]; a: Uc3 | null; b: Uc3 | null; serbest: boolean } | null = null;
+  /** kalem havada çizer: bir yüzeyde başlar, öbüründe biter */ hava = false; /** öbür açıdan yeniden çizilecek çizgi */ duzelt: string | null = null; /** az önce çizilen: ucu yüzeye değdirilir ya da boşlukta bırakılır */ private sonHava: { id: string; yuzey: number[]; serbest: number[]; son: HatUcu } | null = null;
   /** true: 3B önde; false: plan ya da karşıdan bakılan yüzey önde */ onde = false; private sakla: { d: Durus; goz: boolean } | null = null;
   /** serili aydınger: kamera durur, kalem yalnız kâğıda çizer */ ayd: { /** yüzey kaydı */ id: string; bakis: string; y: Tutulan } | null = null; /** resmi alınan kayıtlı bakış */ private gec: Kam | null = null; private aydKose: { m: Model | null; l: { p: XY; w: XYZ }[] } | null = null; /** süren geçişi hemen bitirir */ private kesin: (() => void) | null = null;
 
@@ -124,8 +124,11 @@ export class UcEditor {
   /** Seçili çizgi yeni bir bakıştan yeniden çizilir; iki bakış birleşir */
   duzeltVer(v: boolean) { this.duzelt = v ? this.secili : null; if (v) { const t = this.app.prefs.tool; if (!KALEMLER.includes(t) && t !== 'cizgi') this.app.tool('kalem'); } this.haber(); }
   /** Az önce çizilen çizginin ucu: yüzeyde mi, boşlukta mı; değiştirilemiyorsa null */
-  get ucDurum(): 'yuzey' | 'serbest' | null { const s = this.sonHava; return s && s.id === this.secili && s.a && s.b ? (s.serbest ? 'serbest' : 'yuzey') : null; }
-  ucDegis() { const s = this.sonHava, e = s && this.app.hepsi.find((x): x is Hat => x.id === s.id && x.k === 'hat'); if (!s || !e) return; const l = havaya(s.I, s.a!.w, s.serbest ? s.b!.w : null); if (!l) return; s.serbest = !s.serbest; const { son: _s, ...o } = e; this.app.commit([{ ...o, p: hatYaz(sadeHat(l, 0.3)), ...(s.serbest ? {} : { son: s.b!.ad }) }]); this.haber(); }
+  get ucDurum(): 'yuzey' | 'serbest' | null {
+    const s = this.sonHava, e = s && s.id === this.secili ? this.app.hepsi.find((x) => x.id === s.id) : null; if (!s || e?.k !== 'hat') return null; /* noktasından düzenlenen, taşınan ya da kesilen çizgi ilk hâline döndürülmez */
+    const ayni = (p: number[]) => p.length === e.p.length && p.every((v, i) => v === e.p[i]); return e.son && ayni(s.yuzey) ? 'yuzey' : !e.son && ayni(s.serbest) ? 'serbest' : null;
+  }
+  ucDegis() { const s = this.sonHava, d = this.ucDurum, e = d && this.app.hepsi.find((x): x is Hat => x.id === s!.id && x.k === 'hat'); if (!s || !e) return; const { son: _s, ...o } = e; this.app.commit([{ ...o, ...(d === 'yuzey' ? { p: s.serbest } : { p: s.yuzey, son: s.son }) }]); this.haber(); }
   /** Kalemin değdiği yer: başka bir havada çizginin ucu, yoksa altındaki yüzey */
   private ucBul(s: XY, kilitli: boolean): Uc3 | null {
     const h = this.altinda(s, kilitli && !!this.kilit); let w = h && uzaya(h.d, h.p), en = 11; for (const e of this.app.gorunen()) if (e.k === 'hat' && e.id !== this.duzelt && e.p.length > 5) for (const [i, q] of [[0, e.p.slice(0, 3)], [1, e.p.slice(-3)]] as [number, XYZ][]) { const v = this.K.ekran(q), u = v ? dist(v, s) : 99; if (u < en) { en = u; w = [...q]; if (!h) { const d: Duzlem = { o: w, u: this.K.sag, v: this.K.ust }; return { w, ad: (i ? e.son : e.bas) ?? { ref: '', ad: 'Havada çizgi' }, y: { ref: 'hava', ad: '', tab: d, d: 0 }, d, p: [0, 0] }; } } }
@@ -145,7 +148,7 @@ export class UcEditor {
     const { app, K } = this, h = g.hava!, p = g.duz ?? thinStroke(g.cz.pts, 0.8 / g.z).map((q): XY => [q.x, q.y]), S = p.map((q) => K.ekran(uzaya(g.d, q))).filter((q): q is XY => !!q), I = S.map((q) => K.isin(q)), tol = Math.max(0.1, Math.min(2, 0.45 / g.z)); this.mDolu = true; this.asili = true; if (S.length < 2 || S.reduce((t, q, i) => (i ? t + dist(q, S[i - 1]) : 0), 0) < 8) return;
     if (h.e) { const l = ikiAci(hatNok(h.e), h.e.goz!, I); if (!l) { app.toast('Bu çizgi öbür açıdakiyle eşleşmedi. Aynı uçtan başlayıp yeniden dene.'); return; } const { duz: _d, ...o } = h.e; app.commit([{ ...o, p: hatYaz(sadeHat(l, tol)), goz: K.goz3.map(r1) as XYZ }]); this.duzelt = null; this.sonHava = null; this.secili = h.e.id; app.changed(); return; }
     const b = this.ucBul(s, false), l = havaya(I, h.a?.w ?? null, b?.w ?? null); if (!l) { app.toast('Çizginin en az bir ucu bir yüzeye değmeli.'); return; }
-    this.hatEkle({ col: g.col, w: Math.round(g.w * 125) / 100, p: hatYaz(sadeHat(l, tol)) }, h.a, b); this.sonHava = { id: this.secili!, I, a: h.a, b, serbest: false };
+    const yuzey = hatYaz(sadeHat(l, tol)), bos = h.a && b?.ad.ref ? havaya(I, h.a.w, null) : null; this.hatEkle({ col: g.col, w: Math.round(g.w * 125) / 100, p: yuzey }, h.a, b); if (bos) this.sonHava = { id: this.secili!, yuzey, serbest: hatYaz(sadeHat(bos, tol)), son: b!.ad };
   }
   private hatEkle(o: Pick<Hat, 'col' | 'w' | 'p' | 'duz'>, a: Uc3 | null, b: Uc3 | null) { this.sonHava = null; this.secili = this.app.add({ k: 'hat', L: this.app.cizKat, ...o, goz: this.K.goz3.map(r1), ...(a?.ad.ref ? { bas: a.ad } : {}), ...(b?.ad.ref ? { son: b.ad } : {}) } as any); this.app.changed(); }
   /** Dokunulan havada çizgi; önünde gövde varsa tutulmaz */
@@ -175,7 +178,7 @@ export class UcEditor {
     const e = v && this.noktalanirMi ? this.app.hepsi.find((x) => x.id === this.secili) : undefined; this.nok = null; if (e && noktalanir(e)) { const d = e.k === 'hat' ? null : this.nokDuz(e), p = e.k === 'hat' ? hatNok(e)[0] : d && uzaya(d, e.k === 'stroke' ? [e.p[0] / (e.u ?? 10), e.p[1] / (e.u ?? 10)] : e.p[0]), t = p ? 5 / this.K.olcek(p) : 2, a = noktaAc(e, d, t); if (a) this.nok = { id: e.id, a, sec: null, t }; } this.dC = true; this.haber();
   }
   noktaSil() { const n = this.nokA(); if (!n || n.sec === null) return false; const a = noktaCikar(n.a, n.sec); if (!a) { this.app.toast('Bu çizginin daha az noktası olamaz.'); return true; } n.sec = null; this.nokYaz(n, a); return true; }
-  private nokYaz(n: NonNullable<UcEditor['nok']>, a: Acik) { const { yaz, id } = noktaYaz(a), ayri = id !== n.id; this.app.commit(yaz as any); const e = this.app.hepsi.find((x) => x.id === id); if (e && noktalanir(e)) { this.secili = n.id = id; if (ayri) this.sonHava = null; /* düğümler yerinde kalsın: çizgi yeniden örneklenmez */ n.a = { ...a, e, ...(a.u ? { d: null, s: null } : {}) }; } else this.nok = null; this.app.changed(); this.haber(); }
+  private nokYaz(n: NonNullable<UcEditor['nok']>, a: Acik) { const { yaz, id } = noktaYaz(a); this.app.commit(yaz as any); const e = this.app.hepsi.find((x) => x.id === id); if (e && noktalanir(e)) { this.secili = n.id = id; /* düğümler yerinde kalsın: çizgi yeniden örneklenmez */ n.a = { ...a, e, ...(a.u ? { d: null, s: null } : {}) }; } else this.nok = null; this.app.changed(); this.haber(); }
   /** Tutulan noktanın, yoksa bütün çizginin okları */
   private nokOklari(): { e: Eksen; s: XY; o: XY; w: XYZ }[] {
     const n = this.nokA(); if (!n || this.drag?.t === 'nokta') return []; const w = n.sec !== null ? dugumler(n.a)[n.sec] : ortasi3(n.a), o = w && this.K.ekran(w); if (!o) return []; const z = 58 / this.K.olcek(w), d = n.a.u ? null : n.a.d, nn = d && !ayrilir(n.a) ? normal(d) : null;

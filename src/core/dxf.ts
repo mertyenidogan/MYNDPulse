@@ -2,6 +2,7 @@
 import { merdivenBilgi, merdivenPlan } from './merdiven';
 import type { BaseModel, BPoly, El, XY, XYZ } from './types';
 import { hatNok } from './hat';
+import { kapaliMi, tabani } from './serit';
 import { emptyBase } from './types';
 import { normDeg, offsetPath, r1, rot, simplify, unpackStroke } from './geom';
 import { item, sembol, type Prim } from './tefris';
@@ -217,6 +218,7 @@ export function writeDxf(els: El[]): string {
       if (e.closed) { poly(l, a, true); poly(l, b, true); } else poly(l, [...a, ...b.reverse()], true);
     } else if (e.k === 'line') poly(l, e.p, !!e.closed, e.h);
     else if (e.k === 'area') { poly(l, e.p, true); if (e.name) text(l, e.p[0], 15, e.name); }
+    else if (e.k === 'stroke' && e.h) { const t = tabani(e), kap = kapaliMi(e); poly(l, kap ? t.slice(0, -1) : t, kap, e.h); }
     else if (e.k === 'stroke') poly(l, simplify(unpackStroke(e.p, e.u).map((q) => [q.x, q.y]), 0.4), false, e.h);
     else if (e.k === 'hat') poly3(l, hatNok(e));
     else if (e.k === 'note') text(l, e.at, e.s || 15, e.t);

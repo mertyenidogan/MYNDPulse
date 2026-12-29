@@ -41,7 +41,7 @@ Zorunlu kurallar:
 | Birim | `cm`, `mm` ya da `m`; dosyanın tamamında aynı. Alan her zaman m². |
 | Açı | Derece, saat yönünün tersine. |
 | `project.north` | İsteğe bağlı. Kuzeyin plandaki yönü, `[x, y]`: `[0, 1]` yukarı, `[1, 0]` sağ. Eskizin güneş ve gölgesi bunu kullanır. |
-| `project.location` | İsteğe bağlı. `{ "lat": 41.01, "lon": 28.98, "name": "Arsa", "utcOffset": 3 }`. Kuzey ya da yer eskizde elle değiştirildiyse yeni aktarım onu ezmez. |
+| `project.location` | İsteğe bağlı. `{ "lat": 41.01, "lon": 28.98, "name": "Arsa", "utcOffset": 3 }`. Kuzey ya da yer eskizde elle değiştirildiyse yeni aktarım onu ezmez. `utcOffset` verilmezse Türkiye’de 3, başka yerde boylamdan bulunur ve eskizde “tahmini” yazar; yaz saati uygulayan yerde saat farkını sen ver. |
 | `guid` | Nesne BIM’de durdukça değişmez. Yenileme ve geri dönüş buna dayanır. |
 | Duvar | `a`–`b` eksendir. Köşe birleşimleri çözülmüş sınırı `outline` ile verebilirsin. |
 | Boşluk | `at` duvar eksenindeki orta nokta. `hinge`: `left` a ucuna, `right` b ucuna yakın kasa. `side`: a’dan b’ye bakarken sola açılan `1`, sağa açılan `-1`. `sill` bitmiş döşemeden parapet, `height` boşluğun kendi yüksekliği; 3B görünüm bunlarla açılır, yoksa tipik değer kullanılır. |
@@ -121,7 +121,7 @@ Ne olur:
 }
 ```
 
-`stairs`, eskizde ölçüsüyle kurulan merdivenlerdir; `furniture` içinde ayrıca geçmez. `shape`: `straight`, `L`, `U`, `three-flight`, `spiral`. `height` çıkılan yükseklik, `risers` rıht sayısı, `riser` rıht yüksekliği, `tread` basış, `width` kol genişliği, `flights` kollardaki rıht sayısıdır. `winders` köşelerin sahanlık yerine dönel basamakla dönüldüğünü, `gap` kollar arası boşluğu, `landing` sahanlık derinliğini söyler. Döner merdivende `angle` yine nesnenin plandaki açısıdır; toplam dönüş `turn`, göbek yarıçapı `inner` alanındadır. BIM merdiveni bu değerlerden kendi nesnesi olarak kurabilir; kuramazsa plan koordinatındaki `outline` (dış çizgi), `lines` (basamak çizgileri) ve `up` (çıkış hattı, alttan üste) olduğu gibi çizilir.
+`areas` plandaki alanlardır: yükseltilen kütlede `height`, içeri oyulan niş ya da boşlukta `depth` vardır; ikisi de yoksa düz alandır. `stairs`, eskizde ölçüsüyle kurulan merdivenlerdir; `furniture` içinde ayrıca geçmez. `shape`: `straight`, `L`, `U`, `three-flight`, `spiral`. `height` çıkılan yükseklik, `risers` rıht sayısı, `riser` rıht yüksekliği, `tread` basış, `width` kol genişliği, `flights` kollardaki rıht sayısıdır. `winders` köşelerin sahanlık yerine dönel basamakla dönüldüğünü, `gap` kollar arası boşluğu, `landing` sahanlık derinliğini söyler. Döner merdivende `angle` yine nesnenin plandaki açısıdır; toplam dönüş `turn`, göbek yarıçapı `inner` alanındadır. BIM merdiveni bu değerlerden kendi nesnesi olarak kurabilir; kuramazsa plan koordinatındaki `outline` (dış çizgi), `lines` (basamak çizgileri) ve `up` (çıkış hattı, alttan üste) olduğu gibi çizilir.
 
 ### Yüzey çizimleri
 
@@ -150,7 +150,7 @@ Ne olur:
 | `lost` | `true` ise yüz artık yoktur (nesne silinmiş ya da bölünmüş); çizim uzayda çizildiği yerdedir, `guid` eski kimliktir. |
 | `origin`, `u`, `v` | Yüzün düzlemi. Nokta = `origin` + `points[0]`·`u` + `points[1]`·`v`. |
 | `curve` | Yalnız eğri yüzeyde (`face`: `ser0`, `ser1`…; perdede `ser`): taban çizgisinin noktaları. `points[0]` bu çizgi boyunca, `points[1]` `v` yönünde ölçülür; `origin` ve `u` yalnız başlangıcı gösterir. Kesin yer için `world` okunur. |
-| `curtain` | Yükseltilmiş çizgi: `points` tabanı, `height` çizildiği yüzeyden ne kadar çıktığıdır (eksi ise öbür yana). |
+| `curtain` | Yükseltilmiş çizgi: `points` ekranda görünen tabanı (elle çizildiyse yumuşatılmış hâli), `closed` ucu ucuna geldiyse, `height` çizildiği yüzeyden ne kadar çıktığıdır (eksi ise öbür yana). |
 | `offset` | Çizimin yüzden kaç cm önde (+) ya da arkada (−) durduğu; `origin` bunu içerir. |
 | `world` | Aynı noktaların `x, y, z` karşılığı; `z` bu katın bitmiş döşemesinden ölçülür. Duvar bu arada çevrildiyse ya da bölündüyse doğru yer budur. |
 | `view` | Yalnız kayıtlı bakışın üstüne çizilen aydıngerde (`face`: `bakış`): `eye` göz, `target` bakılan nokta, `up` yukarı yön, `fov` düşey görüş açısı (derece), `aspect` en / boy. Çizim bir yüzeye ait değildir; `world` kâğıdın üstündeki yerdir, işaretin yapıdaki yeri `eye`’dan o noktaya giden ışının üstündedir. |

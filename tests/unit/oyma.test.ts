@@ -52,6 +52,8 @@ describe('niş ve boşluk', () => {
     const l = [alan('nis', kare(200, 80, 320, 200), -12), alan('bos', kare(400, 80, 460, 200), -20)], oz = yuzeyOzetleri(kur(l), [yuzey()], l, () => 'Salon'), meta = { project: 'P', code: '', sheet: 'S', proposal: 'A', revision: '', at: '', status: 'taslak', istek: '', adet: 1 } as any, t = aiText(meta, null, [], oz), md = aiMd(meta, null, [], oz);
     expect(oz[0].boydan).toEqual(['bos']); expect(t).toMatch(/NİŞ · yüzeyden 12 cm içeri/); expect(t).toMatch(/BOŞLUK · gövdeyi delip geçer, kalınlık 20 cm/); expect(md).toMatch(/Niş, 12 cm derin/); expect(md).toMatch(/Boydan boşluk/);
     const d = bimDelta(duvar(), [], meta, oz) as any; expect(d.sketches[0].items.map((i: any) => [i.kind, i.depth])).toEqual([['niche', 12], ['opening', 20]]);
+    // Plandaki alan: kütlenin yüksekliği, nişin derinliği artıdır
+    const pl = (bimDelta(duvar(), [alan('k', kare(0, 0, 50, 50), 90, { yz: undefined }), alan('n', kare(0, 0, 50, 50), -15, { yz: undefined }), alan('d', kare(0, 0, 50, 50), 0, { yz: undefined })], meta) as any).areas; expect(pl.map((q: any) => [q.height, q.depth])).toEqual([[90, undefined], [undefined, 15], [undefined, undefined]]);
   });
 });
 

@@ -18,17 +18,17 @@ describe('3B nokta düzenleme', () => {
     const { yaz, id } = noktaYaz(b); expect(id).toBe('e'); expect(yaz).toHaveLength(1); expect(yaz[0]).toMatchObject({ id: 'e', k: 'stroke', yz: 'y' }); const p = unpackStroke((yaz[0] as unknown as Stroke).p); expect(Math.max(...p.map((q) => q.y))).toBeGreaterThanOrEqual(n[i][2] + 24.8); expect(p[0].p).toBeCloseTo(0.6, 1);
   });
   it('kâğıttan dışarı çekilen çizgi yüzeyden ayrılır, havada çizgi olur', () => {
-    const e = cizik(), a = noktaAc(e, D, 3)!, n = dugumler(a), i = n.findIndex((p) => p[2] > 55), b = cekUzayda(a, i, [0, -40, 0]), { yaz, id } = noktaYaz(b); expect(yaz).toHaveLength(2); expect(yaz[0]).toMatchObject({ id: 'e', k: 'stroke', x: 1 }); expect(id).not.toBe('e');
-    const h = yaz[1] as unknown as Hat; expect(h).toMatchObject({ k: 'hat', L: 'eskiz', z: 4, col: '#D7262B' }); expect(h).not.toHaveProperty('yz'); const l = hatNok(h); yakin(l[0], [0, -10, 0]); yakin(l.at(-1)!, [200, -10, 0], 0.3); expect(Math.min(...l.map((p) => p[1]))).toBeCloseTo(-50, 0);
+    const e = cizik(), a = noktaAc(e, D, 3)!, n = dugumler(a), i = n.findIndex((p) => p[2] > 55), b = cekUzayda(a, i, [0, -40, 0]), { yaz, id } = noktaYaz(b); expect(yaz).toHaveLength(1); expect(id).toBe('e'); expect(yaz[0]).toMatchObject({ id: 'e', k: 'hat' }); expect(yaz[0]).not.toHaveProperty('x');
+    const h = yaz[0] as unknown as Hat; expect(h).toMatchObject({ k: 'hat', L: 'eskiz', z: 4, col: '#D7262B' }); expect(h).not.toHaveProperty('yz'); const l = hatNok(h); yakin(l[0], [0, -10, 0]); yakin(l.at(-1)!, [200, -10, 0], 0.3); expect(Math.min(...l.map((p) => p[1]))).toBeCloseTo(-50, 0);
     // Geçiş yumuşaktır: arada sıçrama yok
     const u = b.u!.pts; for (let k = 1; k < u.length; k++) expect(Math.abs(u[k][1] - u[k - 1][1])).toBeLessThan(6);
   });
   it('düz çizgide yalnız köşe gider, havaya çıkınca köşeli kalır', () => {
-    const a = noktaAc(cizgi(), D, 3)!; expect(dugumler(a)).toEqual([[0, -10, 0], [100, -10, 0], [100, -10, 80]]); expect(aralari(a).map((q) => q.p)).toEqual([[50, -10, 0], [100, -10, 40]]); const { yaz } = noktaYaz(cekUzayda(a, 1, [0, -30, 5])), h = yaz[1] as unknown as Hat; expect(h.duz).toBe(1); expect(hatNok(h)).toEqual([[0, -10, 0], [100, -40, 5], [100, -10, 80]]);
+    const a = noktaAc(cizgi(), D, 3)!; expect(dugumler(a)).toEqual([[0, -10, 0], [100, -10, 0], [100, -10, 80]]); expect(aralari(a).map((q) => q.p)).toEqual([[50, -10, 0], [100, -10, 40]]); const { yaz } = noktaYaz(cekUzayda(a, 1, [0, -30, 5])), h = yaz[0] as unknown as Hat; expect(h.duz).toBe(1); expect(hatNok(h)).toEqual([[0, -10, 0], [100, -40, 5], [100, -10, 80]]);
     const b = noktaAc(h, null, 3)!; expect(b.duz).toBe(true); expect(dugumler(b)).toHaveLength(3);
   });
   it('kapalı çizgi havada da kapalı kalır', () => {
-    const a = noktaAc(cizgi({ p: [[0, 0], [100, 0], [100, 80], [0, 80]], closed: 1 }), D, 3)!; expect(aralari(a)).toHaveLength(4); expect(yolu(a)).toHaveLength(5); const h = noktaYaz(cekUzayda(a, 0, [0, -20, 0])).yaz[1] as unknown as Hat, l = hatNok(h); expect(l).toHaveLength(5); expect(l[0]).toEqual(l[4]);
+    const a = noktaAc(cizgi({ p: [[0, 0], [100, 0], [100, 80], [0, 80]], closed: 1 }), D, 3)!; expect(aralari(a)).toHaveLength(4); expect(yolu(a)).toHaveLength(5); const h = noktaYaz(cekUzayda(a, 0, [0, -20, 0])).yaz[0] as unknown as Hat, l = hatNok(h); expect(l).toHaveLength(5); expect(l[0]).toEqual(l[4]);
     const b = noktaAc(h, null, 3)!; expect(b.kapali).toBe(true); expect(dugumler(b)).toHaveLength(4); const l2 = hatNok(noktaYaz(cekUzayda(b, 0, [5, 0, 0])).yaz[0] as unknown as Hat); expect(l2[0]).toEqual([5, -30, 0]); expect(l2[4]).toEqual([5, -30, 0]);
   });
   it('köşe eklenir, silinir; alan üçten az köşeye inmez', () => {

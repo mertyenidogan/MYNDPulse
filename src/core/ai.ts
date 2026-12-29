@@ -6,6 +6,7 @@ import { item, TEFRIS, KATEGORILER } from './tefris';
 import type { NewEl } from './legacy';
 import { nesnesi, type Duzlem, type YuzeyOzet } from './hacim';
 import { hatBoy, hatKot, hatMi, hatNok, hatYaz, sadeHat } from './hat';
+import { tabani } from './serit';
 import { AYD_SINIR, aydMi, gozu, type Degen } from './aydinger';
 import { renkAdi } from './types';
 
@@ -35,7 +36,7 @@ export function odaBul(m: BaseModel | null, p: XY): string {
 }
 
 /** El çizgisinin en çok 30 noktalı hâli */
-function seyrelt(e: Stroke) { const pts = unpackStroke(e.p, e.u).map((q) => [q.x, q.y] as XY); let tol = 4, s = simplify(pts, tol); while (s.length > 30 && tol < 1e4) { tol *= 1.6; s = simplify(pts, tol); } return { pts, s }; }
+function seyrelt(e: Stroke) { const pts = e.h ? tabani(e) : unpackStroke(e.p, e.u).map((q) => [q.x, q.y] as XY); let tol = 4, s = simplify(pts, tol); while (s.length > 30 && tol < 1e4) { tol *= 1.6; s = simplify(pts, tol); } return { pts, s }; }
 
 /** Havadaki eğrinin en çok 24 noktalı hâli */
 function seyrel3(e: Hat) { const l = hatNok(e); let tol = 2, s = sadeHat(l, tol); while (s.length > 24 && tol < 1e4) { tol *= 1.6; s = sadeHat(l, tol); } return { l, s }; }

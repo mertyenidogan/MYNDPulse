@@ -33,6 +33,6 @@ export function degenler(m: Model, k: Kam, e: El): Degen[] {
 }
 /** Çizilenin kapladığı yer */
 export const cizimKutusu = (l: El[]) => boxOf(l.flatMap((e) => ornekle(e, 60)));
-/** Kamera kayıtlı bakışta mı */
-export const ayniBakis = (a: Kam, b: Kam) => a.t.every((v, i) => Math.abs(v - b.t[i]) < 1) && Math.abs(Math.sin((a.yaw - b.yaw) / 2)) < 1e-3 && Math.abs(a.pitch - b.pitch) < 2e-3 && Math.abs(a.r / b.r - 1) < 2e-3 && Math.abs(a.fov - b.fov) < 0.2 && !!a.goz === !!b.goz && [...(a.kesit ?? [])].sort().join() === [...(b.kesit ?? [])].sort().join();
+/** Kamera kayıtlı bakışta mı; altında görünen de aynı mı: güneş, duvar boyu, açılan dilim */
+export const ayniBakis = (a: Kam, b: Kam) => a.t.every((v, i) => Math.abs(v - b.t[i]) < 1) && Math.abs(Math.sin((a.yaw - b.yaw) / 2)) < 1e-3 && Math.abs(a.pitch - b.pitch) < 2e-3 && Math.abs(a.r / b.r - 1) < 2e-3 && Math.abs(a.fov - b.fov) < 0.2 && !!a.goz === !!b.goz && [...(a.kesit ?? [])].sort().join() === [...(b.kesit ?? [])].sort().join() && (a.gun ?? []).join() === (b.gun ?? []).join() && (!!a.goz || !!a.tam === !!b.tam) && ((a.kesit?.length ?? 0) < 2 || !!a.dilim === !!b.dilim);
 export type BakisSatir = BakisRec & { /** üstünde aydınger çizimi var */ cizili?: boolean; /** bakışı silinmiş, çizimi duruyor */ oksuz?: boolean };

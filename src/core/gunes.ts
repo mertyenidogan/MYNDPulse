@@ -1,7 +1,7 @@
 /** Güneşin yeri: yön, saat ve gün. Kuzey, planın yukarısından saat yönünde derecedir; saat o yerin saatidir, dakika olarak. */
 import type { Rec, XYZ } from './types';
 
-export interface Yer { ad: string; enlem: number; boylam: number; /** UTC'den saat farkı */ dilim: number }
+export interface Yer { ad: string; enlem: number; boylam: number; /** UTC'den saat farkı */ dilim: number; /** saat farkı verilmedi, boylamdan bulundu */ tahmini?: 1 }
 /** Projenin yeri ve kuzeyi: bütün cihazlarda ortak. bim: MYND BIM'den geldi, elle değiştirilmedi */
 export interface GunesRec extends Rec { k: 'gunes'; project: string; kuzey: number; yer: Yer; bim?: 1 }
 export const gunesKimlik = (proje: string) => 'gn-' + proje;
@@ -42,5 +42,6 @@ export const acisi = (k: number) => ((Math.round(k * 10) / 10) % 360 + 360) % 36
 /** Dışarıdan gelen yer kaydı: sayısı eksik ya da sınır dışı olan alınmaz */
 export function yerOku(q: any): Yer | null {
   const n = (v: unknown, m: number) => typeof v === 'number' && Number.isFinite(v) && Math.abs(v) <= m; if (!q || !n(q.lat, 90) || !n(q.lon, 180)) return null;
-  return { ad: typeof q.name === 'string' && q.name.trim() ? q.name.trim().slice(0, 40) : 'BIM konumu', enlem: q.lat, boylam: q.lon, dilim: n(q.utcOffset, 14) ? q.utcOffset : 3 };
+  const tr = q.lat > 35.7 && q.lat < 42.2 && q.lon > 25.6 && q.lon < 44.9, var_ = n(q.utcOffset, 14); /* Türkiye boylamından bir saat ileridedir */
+  return { ad: typeof q.name === 'string' && q.name.trim() ? q.name.trim().slice(0, 40) : 'BIM konumu', enlem: q.lat, boylam: q.lon, dilim: var_ ? q.utcOffset : tr ? 3 : Math.round(q.lon / 15), ...(var_ || tr ? {} : { tahmini: 1 as const }) };
 }

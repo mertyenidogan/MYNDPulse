@@ -21,6 +21,11 @@ describe('aydınger kamerası', () => {
   });
   it('kâğıt ekrandan kaçmaz', () => { const k = kur(); for (let i = 0; i < 60; i++) k.kagit(1.3, [0, 0], 500, 500); expect(k.mk).toBe(16); k.kagitDuz(); for (let i = 0; i < 60; i++) k.kagit(1, [0, 0], 500, 0); expect(k.by[0]).toBeLessThan(1200); });
   it('aynı bakış tam turdan ve kesit sırasından etkilenmez', () => { expect(ayniBakis(kam, { ...kam, yaw: kam.yaw + 2 * Math.PI, kesit: [] })).toBe(true); expect(ayniBakis({ ...kam, kesit: ['a', 'b'] }, { ...kam, kesit: ['b', 'a'] })).toBe(true); expect(ayniBakis(kam, { ...kam, goz: 1 })).toBe(false); expect(ayniBakis(kam, { ...kam, r: 1500 })).toBe(false); });
+  it('gölgesi, duvar boyu ya da dilimi değişen açı yeni bakıştır', () => {
+    const g: Kam = { ...kam, gun: [172, 960] }; expect(ayniBakis(kam, g)).toBe(false); expect(ayniBakis(g, { ...g, gun: [172, 965] })).toBe(false); expect(ayniBakis(g, { ...g, gun: [172, 960] })).toBe(true);
+    expect(ayniBakis(kam, { ...kam, tam: 0 })).toBe(true); expect(ayniBakis(kam, { ...kam, tam: 1 })).toBe(false); expect(ayniBakis({ ...kam, goz: 1 }, { ...kam, goz: 1, tam: 1 })).toBe(true);
+    expect(ayniBakis({ ...kam, kesit: ['a'] }, { ...kam, kesit: ['a'], dilim: 1 })).toBe(true); expect(ayniBakis({ ...kam, kesit: ['a', 'b'] }, { ...kam, kesit: ['a', 'b'], dilim: 1 })).toBe(false);
+  });
 });
 
 describe('aydınger çizimi dışarı', () => {

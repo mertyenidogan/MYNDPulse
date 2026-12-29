@@ -111,7 +111,9 @@ export type El = Stroke | Line | Wall | Area | Dim | Note | Furn | Img | Hat;
 export interface Yuzey extends Rec { k: 'yuzey'; ad: string; ref: string; o: XYZ; u: XYZ; v: XYZ; /** yüze paralel kaydırma, cm; yüzün baktığı yönde artı */ d?: number; /** duvar yüzünün çizildiği andaki boyu */ en?: number; /** eğri yüzeyin taban çizgisi: x,y,z… cm */ ser?: { q: number[]; iki?: 1 }; /** aydıngerse üstüne serildiği bakış: bakış silinse de çizim yerini bilir */ kam?: Kam }
 export type PropRec = El | LayerRec | Yuzey;
 
-export const isEl = (r: Rec): r is El => r.k !== 'layer' && r.k !== 'yuzey';
+const TURLER: Record<El['k'], 1> = { stroke: 1, line: 1, wall: 1, area: 1, dim: 1, note: 1, furn: 1, img: 1, hat: 1 };
+/** Bilinen bir çizim mi. Daha yeni sürümün yazdığı, burada tanınmayan tür çizilmez ama kaydı durur ve eşitlenmeye devam eder. */
+export const isEl = (r: Rec): r is El => Object.prototype.hasOwnProperty.call(TURLER, r.k);
 
 /* ---- Altlık (değişmez blob) ---- */
 export interface BWall { guid: string; a: XY; b: XY; t: number; type?: string; bearing?: boolean; outline?: XY[] }
