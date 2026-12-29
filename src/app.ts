@@ -366,7 +366,7 @@ export class App {
   async addAi(list: AiProposal[], origin: Prop['origin']) {
     const s = this.sheet, p = this.prop; if (!s || !p) return; const src = this.tum.slice(), warn: string[] = [], kayit = this.yanKayit(); let first = '';
     for (const q of list) { const r = applyAi(src, q, this.planKutu(), this.katH, this.yuzler.values()); warn.push(...r.warnings); const id = await this.addProp(s.id, { title: q.title, why: q.why, els: r.els, kayit, origin, src: p.id, ac: false }); first ||= id; }
-    await this.go(s.project, s.id, first, true); await this.compare({ prop: p.id }); this.toast(`${list.length} öneri eklendi. Soluk çizgiler Öneri ${p.name}.${warn.length ? ` ${warn.length} uyarı: ${warn.slice(0, 2).join('; ')}` : ''}`, warn.length ? undefined : 'tamam'); return warn;
+    await this.go(s.project, s.id, first, true); await this.compare({ prop: p.id }); this.toast(`${list.length} öneri eklendi.${this.uc ? '' : ` Soluk çizgiler Öneri ${p.name}.`}${warn.length ? ` ${warn.length} uyarı: ${warn.slice(0, 2).join('; ')}` : ''}`, warn.length ? undefined : 'tamam'); return warn;
   }
 
   /* ---- dışa aktarma ---- */

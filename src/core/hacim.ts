@@ -244,14 +244,19 @@ function birlesikKenar(l: { p: XY[]; w?: Parca; id?: string }[], H: number, ciz:
 }
 
 /* ---- yüzey kaydı ---- */
+/** Yüzeyin bağlı olduğu yüz bugün hangisi; duvar ters çevrildiyse aynı tarafa bakan öbür yüz */
+export function bugunkuYuz(m: Model | null, y: Yuzey): Yuz | undefined {
+  const f = m?.bul.get(y.ref); if (!f || f.en === undefined) return f; const n = normal({ o: y.o, u: y.u, v: y.v }), c = (q: Yuz) => V.ic(normal(q.d), n);
+  if (c(f) < -0.7) { const o = m!.bul.get(y.ref.slice(0, -1) + (y.ref.endsWith('a') ? 'b' : 'a')); if (o && c(o) > 0) return o; } return f;
+}
 /**
  * Yüzeyin bugünkü düzlemi: bağlı olduğu yüz duruyorsa onunla gider, yoksa çizildiği yerde kalır.
  * Duvarda iki ayrıntı: BIM ekseni ters yönde verirse (a ile b yer değiştirirse) iki yüzün adı da değişir, çizim baktığı tarafta kalır;
  * duvar yalnız uzayıp kısaldıysa çizim uçla sürüklenmez.
  */
 export function yuzeyDuzlemi(m: Model | null, y: Yuzey): Duzlem {
-  const ilk: Duzlem = { o: y.o, u: y.u, v: y.v }; let f = m?.bul.get(y.ref); if (!f) return otele(ilk, y.d ?? 0);
-  if (f.en !== undefined) { const c = (q: Yuz) => V.ic(normal(q.d), normal(ilk)); if (c(f) < -0.7) { const o = m!.bul.get(y.ref.slice(0, -1) + (y.ref.endsWith('a') ? 'b' : 'a')); if (o && c(o) > 0) f = o; }
+  const ilk: Duzlem = { o: y.o, u: y.u, v: y.v }, f = bugunkuYuz(m, y); if (!f) return otele(ilk, y.d ?? 0);
+  if (f.en !== undefined) { const c = (q: Yuz) => V.ic(normal(q.d), normal(ilk));
     if (y.en !== undefined && Math.abs(f.en! - y.en) > 0.5 && c(f) > 0.9999) return otele({ ...f.d, o: uzaya(f.d, [duzleme(f.d, ilk.o)[0], 0]) }, y.d ?? 0); }
   return otele(f.d, y.d ?? 0);
 }
@@ -297,7 +302,7 @@ const YON: [string, XY][] = [['+X', [1, 0]], ['+Y', [0, 1]], ['-X', [-1, 0]], ['
 export function yuzeyOzetleri(m: Model | null, yuz: Iterable<Yuzey>, els: El[], oda: (p: XY) => string): YuzeyOzet[] {
   const l = [...yuz], out: YuzeyOzet[] = []; let L = 6; while (L < 24 && new Set(l.map((y) => y.id.slice(0, L))).size < l.length) L += 2;
   for (const y of l) {
-    const e = els.filter((x) => x.yz === y.id); if (!e.length) continue; const d = yuzeyDuzlemi(m, y), n = normal(d), [kim, ...kalan] = y.ref.split('|'), q = e.map((x) => (x.k === 'stroke' ? [x.p[0] / (x.u ?? 10), x.p[1] / (x.u ?? 10)] : 'p' in x ? x.p[0] : x.k === 'dim' ? x.a : x.at) as XY)[0], w = V.art(uzaya(d, q), n, 25);
+    const e = els.filter((x) => x.yz === y.id); if (!e.length) continue; const d = yuzeyDuzlemi(m, y), n = normal(d), [kim, ...kalan] = (bugunkuYuz(m, y)?.key ?? y.ref).split('|'), q = e.map((x) => (x.k === 'stroke' ? [x.p[0] / (x.u ?? 10), x.p[1] / (x.u ?? 10)] : 'p' in x ? x.p[0] : x.k === 'dim' ? x.a : x.at) as XY)[0], w = V.art(uzaya(d, q), n, 25);
     out.push({ no: y.id.slice(0, L), id: y.id, ad: y.ad, ...(kim.startsWith('b:') ? { guid: kim.slice(2) } : kim.startsWith('e:') ? { nesne: kim.slice(2) } : {}), yuz: kalan.join('|') || (kim.startsWith('s:') ? 'serbest' : kim), kay: y.d ?? 0, mekan: oda([w[0], w[1]]), bak: n[2] > 0.7 ? 'yukarı' : n[2] < -0.7 ? 'aşağı' : 'planda ' + YON.reduce((a, b) => (b[1][0] * n[0] + b[1][1] * n[1] > a[1][0] * n[0] + a[1][1] * n[1] ? b : a))[0], d, els: e });
   }
   return out;

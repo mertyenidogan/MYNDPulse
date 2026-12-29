@@ -22,7 +22,7 @@ MYND BIM ◀──  <KOD>_<PAFTA>_<ÖNERİ>.bim.json       ── Eskiz: onaylan
   "levels": [{
     "guid": "…", "name": "Zemin kat", "elevation": 0, "height": 300,
     "walls":     [{ "guid": "…", "a": [0, 0], "b": [1200, 0], "thickness": 20, "type": "Dış duvar 20" }],
-    "openings":  [{ "guid": "…", "kind": "door", "wall": "…", "at": [350, 440], "width": 90, "hinge": "left", "side": 1 }],
+    "openings":  [{ "guid": "…", "kind": "door", "wall": "…", "at": [350, 440], "width": 90, "sill": 0, "height": 210, "hinge": "left", "side": 1 }],
     "columns":   [{ "guid": "…", "outline": [[0, 0], [50, 0], [50, 25], [0, 25]] }],
     "rooms":     [{ "guid": "…", "no": "Z01", "name": "Salon", "outline": [[10, 10], [555, 10], [555, 435], [10, 435]] }],
     "furniture": [{ "guid": "…", "type": "Üçlü koltuk", "at": [55, 200], "angle": 90, "width": 220, "depth": 90 }],
@@ -40,7 +40,7 @@ Zorunlu kurallar:
 | Açı | Derece, saat yönünün tersine. |
 | `guid` | Nesne BIM’de durdukça değişmez. Yenileme ve geri dönüş buna dayanır. |
 | Duvar | `a`–`b` eksendir. Köşe birleşimleri çözülmüş sınırı `outline` ile verebilirsin. |
-| Boşluk | `at` duvar eksenindeki orta nokta. `hinge`: `left` a ucuna, `right` b ucuna yakın kasa. `side`: a’dan b’ye bakarken sola açılan `1`, sağa açılan `-1`. |
+| Boşluk | `at` duvar eksenindeki orta nokta. `hinge`: `left` a ucuna, `right` b ucuna yakın kasa. `side`: a’dan b’ye bakarken sola açılan `1`, sağa açılan `-1`. `sill` bitmiş döşemeden parapet, `height` boşluğun kendi yüksekliği; 3B görünüm bunlarla açılır, yoksa tipik değer kullanılır. |
 | Tefriş | `at` nesnenin ortası; açı 0 iken arkası +y, önü -y. `type` BIM’deki aile adı olabilir; Türkçe adlar kütüphaneyle eşlenir, eşleşmeyen nesne kendi ölçüsünde adıyla çizilir. |
 
 İsteğe bağlı: `stairs`, `lines`, `texts`, `underlays`. Ayrıntılar şemada.
@@ -74,6 +74,31 @@ Ne olur:
 ```
 
 `stairs`, eskizde ölçüsüyle kurulan merdivenlerdir; `furniture` içinde ayrıca geçmez. `shape`: `straight`, `L`, `U`, `three-flight`, `spiral`. `height` çıkılan yükseklik, `risers` rıht sayısı, `riser` rıht yüksekliği, `tread` basış, `width` kol genişliği, `flights` kollardaki rıht sayısıdır. `winders` köşelerin sahanlık yerine dönel basamakla dönüldüğünü, `gap` kollar arası boşluğu, `landing` sahanlık derinliğini söyler. Döner merdivende `angle` yine nesnenin plandaki açısıdır; toplam dönüş `turn`, göbek yarıçapı `inner` alanındadır. BIM merdiveni bu değerlerden kendi nesnesi olarak kurabilir; kuramazsa plan koordinatındaki `outline` (dış çizgi), `lines` (basamak çizgileri) ve `up` (çıkış hattı, alttan üste) olduğu gibi çizilir.
+
+### Yüzey çizimleri
+
+`sketches` eskizin kendisidir: plana ve 3B’de yüzeylere çizilenler. BIM bunları nesnesinin üstünde gösterebilir, istenen revizyonu doğru elemana bağlar.
+
+```json
+"sketches": [
+  { "surface": "plan", "items": [{ "id": "…", "kind": "line", "color": "#D7262B", "closed": false, "points": [[100, 200], [340, 200]] }] },
+  { "surface": "y-15jj…", "name": "Duvar", "guid": "<duvarın BIM kimliği>", "face": "a", "offset": 0, "room": "Salon",
+    "origin": [1200, 435, 0], "u": [-1, 0, 0], "v": [0, 0, 1],
+    "items": [
+      { "id": "…", "kind": "stroke", "tool": "kalem", "color": "#D7262B", "width": 2.4, "points": [[905, 88], [1010, 88]], "world": [[295, 435, 88], [190, 435, 88]] },
+      { "id": "…", "kind": "mass", "name": "Raf", "height": 25, "points": [ … ], "world": [ … ] }
+    ] }
+]
+```
+
+| Alan | Anlamı |
+| --- | --- |
+| `guid` | Yüzün ait olduğu BIM nesnesi. Eskizde eklenen nesnenin yüzüyse yerine `element` gelir; serbest düzlemde ikisi de yoktur. |
+| `face` | Duvarda `a`: a’dan b’ye bakarken sağdaki yüz, `b`: soldaki yüz, `u0`/`u1` uçlar, `ust` üstü. Ardından gelen `o:<kimlik>` boşluğun kendi yüzüdür. |
+| `origin`, `u`, `v` | Yüzün düzlemi. Nokta = `origin` + `points[0]`·`u` + `points[1]`·`v`. |
+| `offset` | Çizimin yüzden kaç cm önde (+) ya da arkada (−) durduğu; `origin` bunu içerir. |
+| `world` | Aynı noktaların `x, y, z` karşılığı; `z` bu katın bitmiş döşemesinden ölçülür. Duvar bu arada çevrildiyse ya da bölündüyse doğru yer budur. |
+| `kind` | `stroke`, `line`, `area`, `mass` (`height`: yüzeyden çıkma, eksi niş), `dimension`, `note`. |
 
 BIM tarafında uygulamadan önce `basedOn.revision` modelin güncel revizyonuyla karşılaştırılmalı ve `proposal.status` değeri `onay` olmayan dosya için kullanıcıya sorulmalı. Eskiz, BIM duvarlarını değiştirmez; yalnızca yeni duvar önerir.
 

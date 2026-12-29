@@ -111,7 +111,7 @@ function Bilgi() {
   const ui = useUi(); if (a.kagit) return <div class="bilgi yuzen gorunus"><b>{a.yuzey(a.kagit)?.ad ?? 'Yüzey'}</b>{!!a.yuzey(a.kagit)?.d && <span>{a.yuzey(a.kagit)!.d} cm önünde</span>}<button onClick={() => ui.uc?.don()}>3B’ye dön</button><button onClick={() => a.uzay(false)}>Plan</button></div>; if (a.uc && (ui.uc?.kilit || ui.uc?.secili || ui.uc?.kur)) return null;
   if (a.viewRev) return <div class="bilgi rev yuzen"><b>{a.meta().revision}</b><span>Salt okunur</span><button onClick={() => void a.duplicate(a.meta().revision + ' üzerinden')}>Öneri olarak aç</button><button onClick={() => void a.openRev(null)}>Canlıya dön</button></div>;
   if (t) return <div class="bilgi yuzen"><b>{t.ad}</b><span>Yerine dokun{t.duvar ? '; duvara kendi yaslanır' : t.bosluk ? '; duvarın içine oturur' : ''}</span><button onClick={() => a.tool('sec')}>Vazgeç</button></div>;
-  if (a.ghost) return <div class="bilgi yuzen"><b>{a.ghost.ad}</b><span>Mavi ve soluk</span><button onClick={() => void a.compare(null)}>Kaldır</button></div>;
+  if (a.ghost && !a.uc) return <div class="bilgi yuzen"><b>{a.ghost.ad}</b><span>Mavi ve soluk</span><button onClick={() => void a.compare(null)}>Kaldır</button></div>;
   if (a.baseState === 'yukleniyor' || a.baseState === 'bekliyor') return <div class="bilgi yuzen"><span>{a.baseState === 'bekliyor' ? 'Altlık öbür cihazdan bekleniyor…' : 'Altlık açılıyor…'}</span></div>; return null;
 }
 

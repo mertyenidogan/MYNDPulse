@@ -269,7 +269,17 @@
           "default": 1,
           "description": "Kanadın açıldığı taraf: a’dan b’ye bakarken sol 1, sağ -1"
         },
-        "leaf": {
+        "sill": {
+            "type": "number",
+            "minimum": 0,
+            "description": "Parapet: boşluğun altının bitmiş döşemeden yüksekliği. Yoksa pencerede 90 cm, kapıda 0 alınır"
+          },
+          "height": {
+            "type": "number",
+            "exclusiveMinimum": 0,
+            "description": "Boşluğun kendi yüksekliği. 3B görünüm bunu kullanır"
+          },
+          "leaf": {
           "enum": [
             "single",
             "double",
