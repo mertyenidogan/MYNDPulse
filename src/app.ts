@@ -14,8 +14,9 @@ import { isLegacy, legacyFromHtml, parseLegacy, type NewEl } from './core/legacy
 import { applyAi, odaBul, type AiProposal } from './core/ai';
 import { baseBox, snapPoints, SnapIndex, wallAxes, wallFaces, type Seg } from './core/base';
 import { boxOf, boxOk, boxUnion, boxGrow, r1 } from './core/geom';
-import { bugunkuYuz, gorunusCiz, modelKur, normal, otele, yuzeyBul, yuzeyDuzlemi, yuzeyKimligi, yuzeyOzetleri, type Duzlem, type Model, type YuzeyOzet } from './core/hacim';
+import { acilim, bugunkuYuz, gorunusCiz, modelKur, normal, otele, parcalari, yuzeyBul, yuzeyDuzlemi, yuzeyKimligi, yuzeyOzetleri, type Duzlem, type Model, type YuzeyOzet } from './core/hacim';
 import { ALCAK, aydRef, degenler, type BakisSatir } from './core/aydinger';
+import { govdeli } from './core/serit';
 import { cizimYuzu, kesitliModel, kesitRef, kesModel, SABIT_KESIT, type Cephe, type Kesit } from './core/kesit';
 import { gorunusTam } from './core/gorunus';
 import { binaMi } from './core/govde';
@@ -202,7 +203,7 @@ export class App {
     this.secimTaze();
     // Yalnız çizgi değiştiyse tuvalin o parçası yenilenir; tefriş ve not mekân adlarının yerini de oynatır
     this.geoN++; const a = new Set(eskiEls), b = new Set(this.els), fark = [...eskiEls.filter((e) => !b.has(e)), ...this.els.filter((e) => !a.has(e))];
-    const A = new Set(eskiHepsi), B = new Set(this.hepsi), duz = (e: El) => e.k === 'stroke' || e.k === 'line' || e.k === 'dim' || e.k === 'note' || e.k === 'img' || e.k === 'hat', model = eskiKat !== kat || eskiHepsi.some((e) => !B.has(e) && !duz(e)) || this.hepsi.some((e) => !A.has(e) && !duz(e)); /* yüzeydeki kütlenin yüzey kaydı sonradan da inebilir */ const ky = this.hepsi.flatMap((e) => (e.k === 'area' && e.h && e.yz ? [e.yz + this.yuzeyler.has(e.yz)] : [])).join(); if (model || ky !== this.kutY) this.modN++; this.kutY = ky;
+    const A = new Set(eskiHepsi), B = new Set(this.hepsi), duz = (e: El) => e.k === 'stroke' || e.k === 'line' || e.k === 'dim' || e.k === 'note' || e.k === 'img' || e.k === 'hat', govde = (e: El) => !duz(e) || govdeli(e), model = eskiKat !== kat || eskiHepsi.some((e) => !B.has(e) && govde(e)) || this.hepsi.some((e) => !A.has(e) && govde(e)); /* yüzeydeki kütlenin yüzey kaydı sonradan da inebilir */ const ky = this.hepsi.flatMap((e) => (govdeli(e) && e.yz ? [e.yz + this.yuzeyler.has(e.yz)] : [])).join(); if (model || ky !== this.kutY) this.modN++; this.kutY = ky;
     const parca = !(model && this.kagit) && fark.length < 400 && eskiKat === kat && fark.every((e) => e.k === 'stroke' || e.k === 'line' || e.k === 'hat'); this.changed('icerik', parca ? elsBox(fark) : undefined);
   }
   /** Silinen ya da katmanı gizlenen nesne seçili kalmaz */
@@ -297,7 +298,7 @@ export class App {
   /** Planın 3B karşılığı. kes: duvarların kesildiği yükseklik, 0 tam boy */
   model(kes = 0): KesitliModel {
     const { baseGor, baseVis: v } = this.prefs, b = baseGor ? this.base : null, k = [b, this.modN, this.viewRev, this.katH, v.duvar, v.tefris, v.mekan], e = this.modeller.get(kes), l = this.kesitKayit, ek = l.map((q) => q.id + q.c.join()).join('|'), ayni = !!e && k.every((x, i) => x === e.k[i]); if (e && ayni && e.ek === ek && e.b === this.base) return e.s;
-    const m = ayni ? e!.m : modelKur(b && { ...b, ...(v.duvar ? {} : { walls: [], columns: [], openings: [], stairs: [], solids: undefined }) }, this.gorunen().filter((x) => !x.yz || x.k === 'area'), { h: this.katH, kes, tefris: v.tefris, yuzeyler: this.yuzler.values() }), s = kesitliModel(m, this.base, l); this.modeller.set(kes, { k, m, ek, b: this.base, s }); return s;
+    const m = ayni ? e!.m : modelKur(b && { ...b, ...(v.duvar ? {} : { walls: [], columns: [], openings: [], stairs: [], solids: undefined }) }, this.gorunen().filter((x) => !x.yz || govdeli(x)), { h: this.katH, kes, tefris: v.tefris, yuzeyler: this.yuzler.values() }), s = kesitliModel(m, this.base, l); this.modeller.set(kes, { k, m, ek, b: this.base, s }); return s;
   }
 
   /* ---- kesitler ve görünüşler ---- */
@@ -345,7 +346,7 @@ export class App {
   bakisModeli(k: Kam): Model { const l = this.kesitler.filter((q) => !q.gor && k.kesit?.includes(q.id) && (!k.goz || Math.abs(q.n[2]) < 0.7)), m = this.model(binaMi(this.base) || k.tam || k.goz || l.length ? 0 : ALCAK); return l.length ? kesModel(m, l, !!k.dilim) : m; }
   yuzey(id: string | null | undefined): Yuzey | undefined { return id ? this.yuzler.get(id) ?? this.aday.get(id) : undefined; }
   /** Yüzeyi tanıtır; kaydı ilk çizgiyle yazılır, bakılıp geçilen yüzey iz bırakmaz. Aynı yüz ve kaydırma her cihazda aynı kimliği alır. */
-  yuzeyAday(ref: string, ad: string, d: Duzlem, kay = 0, en?: number, kam?: Kam): string { const { id, ref: r } = yuzeyBul(this.model(0), this.yuzler, ref, kay); if (!this.yuzler.has(id)) { const R = (a: XYZ): XYZ => a.map((q) => Math.round(q * 1e6) / 1e6) as XYZ; this.aday.set(id, { id, k: 'yuzey', c: [0, ''], ad, ref: r, o: R(d.o), u: R(d.u), v: R(d.v), ...(kay ? { d: kay } : {}), ...(en !== undefined ? { en: r1(en) } : {}), ...(kam ? { kam } : {}) }); } return id; }
+  yuzeyAday(ref: string, ad: string, d: Duzlem, kay = 0, en?: number, kam?: Kam): string { const { id, ref: r } = yuzeyBul(this.model(0), this.yuzler, ref, kay); if (!this.yuzler.has(id)) { const R = (a: XYZ): XYZ => a.map((q) => Math.round(q * 1e6) / 1e6) as XYZ; this.aday.set(id, { id, k: 'yuzey', c: [0, ''], ad, ref: r, o: R(d.o), u: R(d.u), v: R(d.v), ...(d.ser ? { ser: { q: d.ser.q.flat().map(r1), ...(d.ser.iki ? { iki: 1 as const } : {}) } } : {}), ...(kay ? { d: kay } : {}), ...(en !== undefined ? { en: r1(en) } : {}), ...(kam ? { kam } : {}) }); } return id; }
   /** Yüzeyin bugünkü düzlemi */
   duzlem(id: string): Duzlem | null { const y = this.yuzey(id); return y ? yuzeyDuzlemi(this.model(0), y) : null; }
   /** Karşıdan bakış: yüzey kâğıt olur, plan araçları onun üstünde çalışır. null plana döner. */
@@ -360,11 +361,11 @@ export class App {
     const m = this.model(0), yuz = m.bul.has(y.ref) && !cizimYuzu(y.ref), D = yuzeyDuzlemi(m, y);
     // Kesit, dış görünüş ve havada duran düzlem: arkasında görünen her şey, gizli çizgiler ayıklanmış
     if (!yuz) { const k = m.kesit.find((q) => kesitRef(q) === y.ref), g = gorunusTam(m, D, { der: k?.der, kes: !y.ref.startsWith('g:') || !!y.d }); return { ...emptyBase(y.ad, 'MYND Eskiz'), gor: g, lines: [...g.parca.filter((q) => q.t === 'kesit').map((q) => ({ l: q.t, p: q.p.flat(), closed: 1 as const })), ...[...g.kalin, ...g.cizgi, ...g.ince].map((q) => ({ l: 'yuz', p: q.flat() }))] }; }
-    const g: NonNullable<BaseModel['gor']> = m.govde?.length && Math.abs(normal(D)[2]) < 0.7 ? gorunusTam(m, otele(D, 130), { der: 170 + Math.max(0, y.d ?? 0) }) : gorunusCiz(m, D, 130, Math.max(0, y.d ?? 0)); /* kaydırılmış yüzeyde asıl duvar arkada görünür */ if (yuz && y.d) g.cizgi.push(...gorunusCiz(m, otele(D, -y.d), 0, 0).cizgi); const b: BaseModel = { ...emptyBase(y.ad, 'MYND Eskiz'), gor: g, lines: [...g.parca.map((q) => ({ l: q.t, p: q.p.flat(), closed: 1 as const })), ...[...(g.kalin ?? []), ...g.cizgi].map((q) => ({ l: 'yuz', p: q.flat() }))] }; return b;
+    const g: NonNullable<BaseModel['gor']> = D.ser ? acilim(m, y.d ? otele(D, -y.d) : D) : m.govde?.length && Math.abs(normal(D)[2]) < 0.7 ? gorunusTam(m, otele(D, 130), { der: 170 + Math.max(0, y.d ?? 0) }) : gorunusCiz(m, D, 130, Math.max(0, y.d ?? 0)); /* kaydırılmış yüzeyde asıl duvar arkada görünür */ if (yuz && y.d && !D.ser) g.cizgi.push(...gorunusCiz(m, otele(D, -y.d), 0, 0).cizgi); const b: BaseModel = { ...emptyBase(y.ad, 'MYND Eskiz'), gor: g, lines: [...g.parca.map((q) => ({ l: q.t, p: q.p.flat(), closed: 1 as const })), ...[...(g.kalin ?? []), ...g.cizgi].map((q) => ({ l: 'yuz', p: q.flat() }))] }; return b;
   }
   /** Yüzeylere çizilenler; hepsi: gizli katmanlar da. Yüzler, ekranda gizli duvar ve tefrişle birlikte aranır. */
   yuzeyOzeti(hepsi = false): YuzeyOzet[] { const ad = new Map(this.bakislar.map((b) => [aydRef(b.id), b.ad])), bul = new Map<string, Model>(); return this.yuzeyOzetiHam(hepsi).map((y) => { const k = y.kam; if (!k) return y; const a = JSON.stringify([k.kesit, k.dilim, k.tam, k.goz]), m = bul.get(a) ?? this.bakisModeli(k); bul.set(a, m); return { ...y, ad: ad.get(this.yuzey(y.id)!.ref) ?? y.ad, degen: new Map(y.els.map((e) => [e.id, degenler(m, k, e)])) }; }).sort((a, b) => +!!a.kam - +!!b.kam); }
-  private yuzeyOzetiHam(hepsi: boolean) { const l = (hepsi ? this.gecerli : this.gorunen()).filter((e) => e.yz), { baseGor: g, baseVis: v } = this.prefs; return l.length ? yuzeyOzetleri(g && v.duvar && v.tefris && this.gruplar.every((x) => x.vis && x.yaprak.every((q) => q.acik || x.tek)) ? this.model(0) : kesitliModel(modelKur(this.base, this.gecerli.filter((x) => !x.yz || x.k === 'area'), { h: this.katH, kes: 0, tefris: true, yuzeyler: this.yuzler.values() }), this.base, this.kesitKayit), this.yuzler.values(), l, (p) => odaBul(this.base, p)) : []; }
+  private yuzeyOzetiHam(hepsi: boolean) { const l = (hepsi ? this.gecerli : this.gorunen()).filter((e) => e.yz), { baseGor: g, baseVis: v } = this.prefs; return l.length ? yuzeyOzetleri(g && v.duvar && v.tefris && this.gruplar.every((x) => x.vis && x.yaprak.every((q) => q.acik || x.tek)) ? this.model(0) : kesitliModel(modelKur(this.base, this.gecerli.filter((x) => !x.yz || govdeli(x)), { h: this.katH, kes: 0, tefris: true, yuzeyler: this.yuzler.values() }), this.base, this.kesitKayit), this.yuzler.values(), l, (p) => odaBul(this.base, p)) : []; }
   /** Yakalamanın baktığı yerler: görünen çizimler ve açıksa altlığın görünen parçaları */
   get yakalama() {
     const { snapBase, baseVis: v } = this.prefs, k = [this.altlik, this.geoN, snapBase, v]; if (this.yak && k.every((x, i) => x === this.yakKey[i])) return this.yak; this.yakKey = k;
@@ -373,7 +374,7 @@ export class App {
   /** Kalem, çizgi ve alanın yazıldığı katman: silinmiş ya da başka öneride kalmış katman yerine Eskiz */
   get cizKat() { const k = this.layers.find((l) => l.id === this.prefs.kat)?.grup; return this.yazKat(k && !SABIT.includes(k) ? k : 'eskiz'); }
   /** Paftanın açılış alanı */
-  home(): Box { if (this.kagit) { const g = this.gorunus?.gor, e = elsBox(this.shown), q = g ? boxOf([...g.parca.flatMap((x) => x.p), ...(g.kalin ?? []).flat(), ...g.cizgi.flat()]) : e, y = this.yuzey(this.kagit), r = y && bugunkuYuz(this.model(0), y)?.key, f = r ? this.model(0).yuz.filter((x) => x.key === r).flatMap((x) => x.parca.flat()) : undefined, k = f?.length ? boxOf(f) : boxOk(q) ? q : e, t = boxOk(e) ? (boxOk(k) ? boxUnion(k, e) : e) : k; return boxOk(t) ? boxGrow(t, 40) : [-200, -20, 200, 320]; }
+  home(): Box { if (this.kagit) { const g = this.gorunus?.gor, e = elsBox(this.shown), q = g ? boxOf([...g.parca.flatMap((x) => x.p), ...(g.kalin ?? []).flat(), ...g.cizgi.flat()]) : e, y = this.yuzey(this.kagit), r = y && bugunkuYuz(this.model(0), y)?.key, f = r ? parcalari(this.model(0), r).flat() : undefined, k = f?.length ? boxOf(f) : boxOk(q) ? q : e, t = boxOk(e) ? (boxOk(k) ? boxUnion(k, e) : e) : k; return boxOk(t) ? boxGrow(t, 40) : [-200, -20, 200, 320]; }
     let b = this.sheet?.box; if (b && boxOk(b)) return b; b = this.base ? baseBox(this.base) : elsBox(this.shown); if (this.base && this.shown.length) { const e = elsBox(this.shown); if (boxOk(e)) b = boxOk(b) ? boxUnion(b, e) : e; } return boxOk(b) ? boxGrow(b, Math.max(20, (b[2] - b[0]) * 0.02)) : [-300, -200, 300, 200]; }
 
   private planKutu(): Box { const k = this.kagit; this.kagit = null; try { return this.home(); } finally { this.kagit = k; } }

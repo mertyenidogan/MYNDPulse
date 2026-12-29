@@ -147,6 +147,8 @@ Ne olur:
 | `space` | Yüzeye bağlı olmayan, havada duran çizgiler (korkuluk, saçak, gergi). Yalnız `world` taşır; `from` ve `to` uçlarının değdiği nesnedir, boşta kalan uç yazılmaz. |
 | `lost` | `true` ise yüz artık yoktur (nesne silinmiş ya da bölünmüş); çizim uzayda çizildiği yerdedir, `guid` eski kimliktir. |
 | `origin`, `u`, `v` | Yüzün düzlemi. Nokta = `origin` + `points[0]`·`u` + `points[1]`·`v`. |
+| `curve` | Yalnız eğri yüzeyde (`face`: `ser0`, `ser1`…; perdede `ser`): taban çizgisinin noktaları. `points[0]` bu çizgi boyunca, `points[1]` `v` yönünde ölçülür; `origin` ve `u` yalnız başlangıcı gösterir. Kesin yer için `world` okunur. |
+| `curtain` | Yükseltilmiş çizgi: `points` tabanı, `height` çizildiği yüzeyden ne kadar çıktığıdır (eksi ise öbür yana). |
 | `offset` | Çizimin yüzden kaç cm önde (+) ya da arkada (−) durduğu; `origin` bunu içerir. |
 | `world` | Aynı noktaların `x, y, z` karşılığı; `z` bu katın bitmiş döşemesinden ölçülür. Duvar bu arada çevrildiyse ya da bölündüyse doğru yer budur. |
 | `view` | Yalnız kayıtlı bakışın üstüne çizilen aydıngerde (`face`: `bakış`): `eye` göz, `target` bakılan nokta, `up` yukarı yön, `fov` düşey görüş açısı (derece), `aspect` en / boy. Çizim bir yüzeye ait değildir; `world` kâğıdın üstündeki yerdir, işaretin yapıdaki yeri `eye`’dan o noktaya giden ışının üstündedir. |

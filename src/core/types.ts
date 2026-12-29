@@ -77,8 +77,10 @@ export interface Stroke extends ElBase {
   p: number[];
   /** 1 cm'deki adım sayısı; yoksa 10. Çok yakından çizilen çizgi 100 kullanır. */
   u?: number;
+  /** perde yüksekliği: çizgi çizildiği yüzeyden dışarı çekilmiş, üstüne çizilen eğri bir yüzey olmuştur; eksi ise öbür yana */
+  h?: number;
 }
-export interface Line extends ElBase { k: 'line'; col: string; w: number; p: XY[]; closed?: 1; dash?: 1 }
+export interface Line extends ElBase { k: 'line'; col: string; w: number; p: XY[]; closed?: 1; dash?: 1; /** perde yüksekliği */ h?: number }
 export interface Wall extends ElBase { k: 'wall'; p: XY[]; t: number; closed?: 1 }
 export interface Area extends ElBase { k: 'area'; p: XY[]; col: string; name: string; /** kütle yüksekliği: 3B'de çizildiği yüzeyden dışarı çıkar, eksi ise içeri girer */ h?: number }
 export interface Dim extends ElBase { k: 'dim'; a: XY; b: XY; off: number }
@@ -106,7 +108,7 @@ export type El = Stroke | Line | Wall | Area | Dim | Note | Furn | Img | Hat;
  * Üstüne çizilen yüzey. `ref` 3B modeldeki yüzün anahtarıdır (nesne kimliği | yüz); yüz yerinden oynarsa çizim onunla gider.
  * o,u,v yüzeyin ilk çizildiği andaki düzlemidir: yüz artık yoksa çizim orada kalır, kaybolmaz.
  */
-export interface Yuzey extends Rec { k: 'yuzey'; ad: string; ref: string; o: XYZ; u: XYZ; v: XYZ; /** yüze paralel kaydırma, cm; yüzün baktığı yönde artı */ d?: number; /** duvar yüzünün çizildiği andaki boyu */ en?: number; /** aydıngerse üstüne serildiği bakış: bakış silinse de çizim yerini bilir */ kam?: Kam }
+export interface Yuzey extends Rec { k: 'yuzey'; ad: string; ref: string; o: XYZ; u: XYZ; v: XYZ; /** yüze paralel kaydırma, cm; yüzün baktığı yönde artı */ d?: number; /** duvar yüzünün çizildiği andaki boyu */ en?: number; /** eğri yüzeyin taban çizgisi: x,y,z… cm */ ser?: { q: number[]; iki?: 1 }; /** aydıngerse üstüne serildiği bakış: bakış silinse de çizim yerini bilir */ kam?: Kam }
 export type PropRec = El | LayerRec | Yuzey;
 
 export const isEl = (r: Rec): r is El => r.k !== 'layer' && r.k !== 'yuzey';

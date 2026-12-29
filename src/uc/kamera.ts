@@ -1,6 +1,6 @@
 /** 3B görünümün kamerası: ekran (CSS piksel, Y aşağı) ⇄ uzay (cm, Z yukarı). Çizim kitaplığını bilmez. */
 import type { Box, XY, XYZ } from '../core/types';
-import { duzleme, normal, uzaya, V, type Duzlem } from '../core/hacim';
+import { duzleme, isinKes, normal, normalde, uzaya, V, yerel, type Duzlem } from '../core/hacim';
 
 export interface Durus { t: XYZ; yaw: number; pitch: number; r: number; /** düşey görüş açısı; verilmezse dış bakışınki */ fov?: number }
 const DIK = Math.PI / 2, kis = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
@@ -28,8 +28,8 @@ export class Kamera implements Durus {
    * Düzlemdeki noktanın çevresinde cm → piksel dönüşümü, tuvale verilecek biçimde [a b c d e f].
    * Perspektif küçük bir parçada düz dönüşüme eşittir; canlı mürekkep parça parça bununla basılır.
    */
-  yama(d: Duzlem, p: XY): [number, number, number, number, number, number] | null {
-    const q = V.cik(uzaya(d, p), this.goz3), z = -V.ic(q, this.e); if (z < 1) return null; const F = this.F, x = V.ic(q, this.sag), y = V.ic(q, this.ust), T = (k: XYZ): XY => { const kz = -V.ic(k, this.e); return [(F * (V.ic(k, this.sag) * z - x * kz)) / (z * z), (-F * (V.ic(k, this.ust) * z - y * kz)) / (z * z)]; };
+  yama(d0: Duzlem, p: XY): [number, number, number, number, number, number] | null {
+    const d = yerel(d0, p), q = V.cik(uzaya(d, p), this.goz3), z = -V.ic(q, this.e); if (z < 1) return null; const F = this.F, x = V.ic(q, this.sag), y = V.ic(q, this.ust), T = (k: XYZ): XY => { const kz = -V.ic(k, this.e); return [(F * (V.ic(k, this.sag) * z - x * kz)) / (z * z), (-F * (V.ic(k, this.ust) * z - y * kz)) / (z * z)]; };
     const u = T(d.u), v = T(d.v), sx = this.mx + (F * x) / z, sy = this.my - (F * y) / z; return [u[0], u[1], v[0], v[1], sx - u[0] * p[0] - v[0] * p[1], sy - u[1] * p[0] - v[1] * p[1]];
   }
   /** Noktanın derinliğinde bir cm kaç piksel */
@@ -64,9 +64,13 @@ export class Kamera implements Durus {
     return k.durus;
   }
   /** Düzleme tam karşıdan: 2B kameranın (x, y, ölçek) gördüğünün aynısı */
-  karsi(d: Duzlem, x: number, y: number, z: number): Durus { const n = normal(d), yaw = Math.abs(n[2]) > 0.7 ? Math.atan2(-d.u[0], d.u[1]) : Math.atan2(n[1], n[0]); return { t: uzaya(d, [x, y]), yaw, pitch: Math.abs(n[2]) > 0.7 ? (n[2] > 0 ? DIK : -DIK) : 0, r: this.h / 2 / Math.tan(ACI / 2) / z, fov: ACI }; }
+  karsi(d0: Duzlem, x: number, y: number, z: number): Durus { const d = yerel(d0, [x, y]), n = normalde(d0, [x, y]), yaw = Math.abs(n[2]) > 0.7 ? Math.atan2(-d.u[0], d.u[1]) : Math.atan2(n[1], n[0]); return { t: uzaya(d, [x, y]), yaw, pitch: Math.abs(n[2]) > 0.7 ? (n[2] > 0 ? DIK : -DIK) : 0, r: this.h / 2 / Math.tan(ACI / 2) / z, fov: ACI }; }
   /** Düzlemin ekranda görünen bölümü; bir köşe ufkun üstündeyse null */
   gorunen(d: Duzlem, pay = 0.15): Box | null {
+    if (d.ser) { // Eğri kâğıtta: ekrana düşen dilimlerin kapladığı yer
+      const { L } = d.ser, X = this.w * pay, Y = this.h * pay; let b: Box | null = null; for (let i = 0; i <= 12; i++) for (let j = 0; j <= 12; j++) { const { o, y } = this.isin([-X + ((this.w + 2 * X) * i) / 12, -Y + ((this.h + 2 * Y) * j) / 12]), h = isinKes(o, y, d); if (!h) continue; const [u, v] = h.p; b = b ? [Math.min(b[0], u), Math.min(b[1], v), Math.max(b[2], u), Math.max(b[3], v)] : [u, v, u, v]; }
+      if (!b) return null; const q = Math.max(20, (b[2] - b[0]) / 6), r = Math.max(20, (b[3] - b[1]) / 6); return [Math.max(-300, b[0] - q), b[1] - r, Math.min(L.at(-1)! + 300, b[2] + q), b[3] + r];
+    }
     const px = this.w * pay, py = this.h * pay, n = normal(d), g = this.goz3; let b: Box = [Infinity, Infinity, -Infinity, -Infinity]; for (const s of [[-px, -py], [this.w + px, -py], [this.w + px, this.h + py], [-px, this.h + py]] as XY[]) { const { y } = this.isin(s), c = V.ic(n, y), t = c ? V.ic(V.cik(d.o, g), n) / c : -1; if (t <= 0) return null; const p = duzleme(d, V.art(g, y, t)); b = [Math.min(b[0], p[0]), Math.min(b[1], p[1]), Math.max(b[2], p[0]), Math.max(b[3], p[1])]; } return b;
   }
 }

@@ -4,7 +4,7 @@ import type { Area, BaseModel, Box, Dim, El, Furn, Hat, HatUcu, Line, Merdiven, 
 import { area, boxGrow, boxOf, centroid, dist, normDeg, pathLen, r1, rot, simplify, unpackStroke } from './geom';
 import { item, TEFRIS, KATEGORILER } from './tefris';
 import type { NewEl } from './legacy';
-import { nesnesi, type YuzeyOzet } from './hacim';
+import { nesnesi, type Duzlem, type YuzeyOzet } from './hacim';
 import { hatBoy, hatKot, hatMi, hatNok, hatYaz, sadeHat } from './hat';
 import { AYD_SINIR, aydMi, gozu, type Degen } from './aydinger';
 import { renkAdi } from './types';
@@ -42,6 +42,11 @@ function seyrel3(e: Hat) { const l = hatNok(e); let tol = 2, s = sadeHat(l, tol)
 /** “Güney duvarı iç yüzü (BIM …) → Döşeme” */
 const hatUclari = (e: Hat, id: Map<string, string>) => { const f = (u?: HatUcu) => { if (!u) return 'boşlukta'; const n = nesnesi(u.ref); return one(u.ad) + (n.startsWith('b:') ? ` (BIM ${n.slice(2)})` : n.startsWith('e:') ? ` ([${id.get(n.slice(2)) ?? n.slice(2)}])` : ''); }; return e.bas || e.son ? `${f(e.bas)} → ${f(e.son)}` : ''; };
 const AYD_ACIK = (n: number) => `Kayıtlı bir 3B bakışın üstüne serilmiş aydınger kâğıtları (${n}). Çizim bir yüzeye ait değildir: yalnız o kameradan bakınca yapının üstüne oturur. uv_cm = ekranda [sağa, yukarı]; O bakılan noktadır, kâğıt oradan geçer ve göze diktir. Bir işaretin uzaydaki yeri E’den (göz) O + u·U + v·V’ye giden ışının üstündedir; ölçüsü değil yeri ve biçimi anlamlıdır. “ardında” ışınların yapıda ilk değdiği yüzleri, değdikleri yerin en küçük ve en büyük X Y Z’siyle verir. Görselde ${n > AYD_SINIR ? `ilk ${AYD_SINIR} aydınger` : 'her aydınger'} altındaki yapıyla birlikte görünür.`;
+/** Yükseklik verilmiş çizgi */
+const perde = (e: Line | Stroke) => (e.h ? `PERDE (yükseklik ${r1(e.h)} cm) · taban ` : '');
+/** Eğri yüzeyin taban çizgisi, en çok 24 nokta */
+const tabanOz = (d: Duzlem) => { const q = d.ser!.q; let t = 0.5, l = sadeHat(q, t); while (l.length > 24 && t < 1e4) { t *= 1.6; l = sadeHat(q, t); } return l.map((p) => p.map(Math.round) as XYZ); };
+const egri = (d: Duzlem) => (d.ser ? ` · EĞRİ yüzey: u taban çizgisi boyunca ölçülür, taban xyz ${J(tabanOz(d))}` : '');
 /** Aydıngerdeki çizginin ardında kalan nesneler */
 const ardinda = (l: Degen[] | undefined, id: Map<string, string>) => (l?.length ? ` · ardında ${l.map((q) => `${one(q.ad)}${q.kim.startsWith('b:') ? ` (BIM ${q.kim.slice(2)})` : q.kim.startsWith('e:') ? ` ([${id.get(q.kim.slice(2)) ?? q.kim.slice(2)}])` : ''} ${J(q.a)}–${J(q.b)}`).join('; ')}` : '');
 /** els plandakilerdir; yuz yüzeylere çizilenler */
@@ -72,10 +77,10 @@ export function aiText(meta: AiMeta, base: BaseModel | null, els: El[], hepsi: Y
       if (e.k === 'note') L.push(`${h}NOT${e.pin ? ' (iğne)' : ''} · “${one(e.t)}” · renk ${colName(e.col)} · ${k === 'plan_cm' ? 'at' : k} ${J(P(e.at))}${son(e.at)}`);
       else if (e.k === 'area') L.push(`${h}${e.h ? `KÜTLE · yükseklik ${r1(e.h)} cm` : 'ALAN'}${boy ? ` · ${n2(area(e.p) / 1e4)} m2` : ''}${e.name ? ` · “${one(e.name)}”` : ''} · renk ${colName(e.col)} · ${k} ${J(e.p.map(P))}${son(centroid(e.p))}`);
       else if (e.k === 'dim') L.push(`${h}ÖLÇÜ · ${n2(dist(e.a, e.b) / 100)} m · ${k} ${J([P(e.a), P(e.b)])}`);
-      else if (e.k === 'line') L.push(`${h}ÇİZGİ · renk ${colName(e.col)}${boy ? ` · ${n2(pathLen(e.p, !!e.closed) / 100)} m` : ''} · ${k} ${J(e.p.map(P))}${boy ? '' : son(centroid(e.p))}`);
+      else if (e.k === 'line') L.push(`${h}${perde(e)}ÇİZGİ · renk ${colName(e.col)}${boy ? ` · ${n2(pathLen(e.p, !!e.closed) / 100)} m` : ''} · ${k} ${J(e.p.map(P))}${boy ? '' : son(centroid(e.p))}`);
       else if (e.k === 'stroke') {
         const { pts, s } = seyrelt(e);
-        L.push(`${h}${KALEM_AD[e.m] ?? 'KALEM'} · renk ${colName(e.col)} · kutu_cm ${J(boxOf(pts).map(Math.round))} · ${k}(${s.length}/${pts.length} nokta) ${J(s.map(P))}${son(centroid(pts))}`);
+        L.push(`${h}${perde(e)}${KALEM_AD[e.m] ?? 'KALEM'} · renk ${colName(e.col)} · kutu_cm ${J(boxOf(pts).map(Math.round))} · ${k}(${s.length}/${pts.length} nokta) ${J(s.map(P))}${son(centroid(pts))}`);
       }
     }
   };
@@ -84,7 +89,7 @@ export function aiText(meta: AiMeta, base: BaseModel | null, els: El[], hepsi: Y
   const hat = els.filter(hatMi); if (hat.length) { L.push('', `Havada çizgiler (${hat.length}). Yüzeye bağlı olmayan, uzayda duran eğriler (korkuluk, saçak, gergi). xyz_cm = [X, Y, Z]; X ve Y plan_cm ile aynı, Z kottur ve 0 bu katın döşemesidir:`); for (const e of hat) { const { l, s } = seyrel3(e), k = hatKot(l), uc = hatUclari(e, id); L.push(`- [${id.get(e.id)}] renk ${colName(e.col)} · ${n2(hatBoy(l) / 100)} m · kot ${Math.round(k[0])}–${Math.round(k[1])}${uc ? ` · ${uc}` : ''} · xyz_cm(${s.length}/${l.length} nokta) ${J(s.map((q) => q.map(Math.round)))}`); } }
   if (yuz.length) {
     const U3 = (v: number[], k = 1) => J(v.map((q) => Math.round(q * k) / k)); L.push('', `Yüzeylere çizilenler (${yuz.length} yüzey). Her yüzey karşıdan bakılan bir kâğıttır: uv_cm = [sağa, yukarı]. Uzaydaki yer O + u·U + v·V; Z kottur, 0 bu katın döşemesidir. Görselde ${yuz.length > GORUNUS_SINIR ? `ilk ${GORUNUS_SINIR} yüzeyin` : 'her yüzeyin'} karşıdan görünüşü kimliğiyle verilir.`);
-    for (const y of yuz) { L.push(`Yüzey [${y.no}] ${one(y.ad)}${y.kopuk ? ' · çizildiği yüz artık yok, çizim yerinde duruyor' : y.guid ? ` · BIM nesnesi ${y.guid} · yüz ${y.yuz}` : y.nesne ? ` · eskiz nesnesi [${id.get(y.nesne) ?? y.nesne}] · yüz ${y.yuz}` : ''}${y.mekan ? ` · ${y.mekan} tarafı` : ''} · yüzün baktığı yön ${y.bak}${y.kay ? ` · yüzden ${y.kay} cm ${y.kay > 0 ? 'öne' : 'geriye'} kaydırılmış` : ''} · O ${U3(y.d.o)} U ${U3(y.d.u, 1000)} V ${U3(y.d.v, 1000)}`); yaz(y.els, 'uv_cm', () => ''); }
+    for (const y of yuz) { L.push(`Yüzey [${y.no}] ${one(y.ad)}${y.kopuk ? ' · çizildiği yüz artık yok, çizim yerinde duruyor' : y.guid ? ` · BIM nesnesi ${y.guid} · yüz ${y.yuz}` : y.nesne ? ` · eskiz nesnesi [${id.get(y.nesne) ?? y.nesne}] · yüz ${y.yuz}` : ''}${y.mekan ? ` · ${y.mekan} tarafı` : ''} · yüzün baktığı yön ${y.bak}${y.kay ? ` · yüzden ${y.kay} cm ${y.kay > 0 ? 'öne' : 'geriye'} kaydırılmış` : ''} · O ${U3(y.d.o)} U ${U3(y.d.u, 1000)} V ${U3(y.d.v, 1000)}${egri(y.d)}`); yaz(y.els, 'uv_cm', () => ''); }
   }
   if (ayd.length) {
     const U3 = (v: number[], k = 1) => J(v.map((q) => Math.round(q * k) / k)); L.push('', AYD_ACIK(ayd.length));
@@ -140,8 +145,8 @@ export function aiMd(meta: AiMeta, base: BaseModel | null, els: El[], hepsi: Yuz
       case 'note': return [B(`Not (${renk}): “${H(e.t)}”`), V('not', { yazi: one(e.t), at: P(e.at) })];
       case 'area': return [B(`${e.h ? `Kütle, ${r1(e.h)} cm yüksek` : 'Alan'} (${renk})${e.name ? ` “${H(e.name)}”` : ''}${S(`${m1(area(e.p) / 100)} m²`)}`), V(e.h ? 'kütle' : 'alan', { ...(e.name ? { ad: e.name } : {}), ...(e.h ? { yukseklik: r1(e.h) } : {}), nokta: e.p.map(P) })];
       case 'dim': return [B(`Ölçü: ${m1(dist(e.a, e.b))} m`), V('ölçü', { nokta: [P(e.a), P(e.b)] })];
-      case 'line': return [B(`Çizgi (${renk})${S(`${m1(pathLen(e.p, !!e.closed))} m`)}`), V('çizgi', { nokta: e.p.map(P), ...(e.closed ? { kapali: 1 } : {}) })];
-      case 'stroke': { const { pts, s } = seyrelt(e), b = boxOf(pts), tur = (KALEM_AD[e.m] ?? 'el çizgisi').toLocaleLowerCase('tr'); return [B(`${tur[0].toLocaleUpperCase('tr') + tur.slice(1)} (${renk})${S(`${m1(b[2] - b[0])} × ${m1(b[3] - b[1])} m`)}`), V(tur, { nokta: s.map(P) })]; }
+      case 'line': return [B(`${e.h ? `Perde, ${r1(e.h)} cm yüksek` : 'Çizgi'} (${renk})${S(`${m1(pathLen(e.p, !!e.closed))} m`)}`), V(e.h ? 'perde' : 'çizgi', { ...(e.h ? { yukseklik: r1(e.h) } : {}), nokta: e.p.map(P), ...(e.closed ? { kapali: 1 } : {}) })];
+      case 'stroke': { const { pts, s } = seyrelt(e), b = boxOf(pts), tur = e.h ? 'perde' : (KALEM_AD[e.m] ?? 'el çizgisi').toLocaleLowerCase('tr'); return [B(`${tur[0].toLocaleUpperCase('tr') + tur.slice(1)} (${renk})${S(`${m1(b[2] - b[0])} × ${m1(b[3] - b[1])} m`)}`), V(tur, { ...(e.h ? { yukseklik: r1(e.h) } : {}), nokta: s.map(P) })]; }
       default: return null;
     }
   };
@@ -154,7 +159,7 @@ export function aiMd(meta: AiMeta, base: BaseModel | null, els: El[], hepsi: Yuz
   }
   if (yuz.length) {
     L.push('', `## Yüzeylere çizilenler (${yuz.length} yüzey)`); const v: object[] = [];
-    for (const y of yuz) { const l = y.els.map((e) => isaret(e, '')).filter((x) => !!x); L.push('', `### ${H(y.ad)}${y.mekan ? `, ${H(y.mekan)} tarafı` : ''} \`${y.no}\``, '', ...l.map((x) => x[0])); v.push({ id: y.no, ad: y.ad, ...(y.guid ? { bim: y.guid } : y.nesne ? { nesne: id.get(y.nesne) ?? y.nesne } : {}), yuz: y.yuz, ...(y.kopuk ? { yuz_yok: 1 } : {}), ...(y.kay ? { kay: y.kay } : {}), O: y.d.o.map(Math.round), U: y.d.u.map((q) => Math.round(q * 1000) / 1000), V: y.d.v.map((q) => Math.round(q * 1000) / 1000), isaretler: l.map((x) => x[1]) }); }
+    for (const y of yuz) { const l = y.els.map((e) => isaret(e, '')).filter((x) => !!x); L.push('', `### ${H(y.ad)}${y.mekan ? `, ${H(y.mekan)} tarafı` : ''} \`${y.no}\``, '', ...l.map((x) => x[0])); v.push({ id: y.no, ad: y.ad, ...(y.guid ? { bim: y.guid } : y.nesne ? { nesne: id.get(y.nesne) ?? y.nesne } : {}), yuz: y.yuz, ...(y.kopuk ? { yuz_yok: 1 } : {}), ...(y.kay ? { kay: y.kay } : {}), O: y.d.o.map(Math.round), U: y.d.u.map((q) => Math.round(q * 1000) / 1000), V: y.d.v.map((q) => Math.round(q * 1000) / 1000), ...(y.d.ser ? { taban_xyz: tabanOz(y.d) } : {}), isaretler: l.map((x) => x[1]) }); }
     liste('yuzeyler', v);
   }
   if (ayd.length) {

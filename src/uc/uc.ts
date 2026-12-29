@@ -4,11 +4,12 @@
  * Canlı mürekkep 2B tuvale basılır: çizerken 3B sahne yeniden çizilmez.
  */
 import type { App } from '../app';
-import type { Area, BakisRec, Box, El, Hat, HatUcu, Kam, Stroke, XY, XYZ } from '../core/types';
+import type { BakisRec, Box, El, Hat, HatUcu, Kam, Stroke, XY, XYZ } from '../core/types';
 import { ACI_AZ, bakisArasi, hatBol, hatMi, hatNok, hatYaz, havaya, ikiAci, sadeHat, type Isin } from '../core/hat';
 import { area, boxGrow, boxHit, boxOf, boxOk, boxUnion, closestOnSeg, dist, inPoly, mt, ortho, packStroke, r1, snapGrid, thinStroke, unpackStroke, type PP } from '../core/geom';
 import { ALCAK, aydDuzlemi, aydMi, aydRef, ayniBakis, cizimKutusu, kamera } from '../core/aydinger';
-import { ayniDuzlem, bugunkuYuz, dikDuzlem, duzleme, duzlemKur, isabet, isinKes, modelKutusu, nesnesi, normal, otele, uzaklik, uzaya, V, zemindeKalir, ZEMIN, type Duzlem, type Kenar, type Model, type Yuz } from '../core/hacim';
+import { ayniDuzlem, bugunkuYuz, dikDuzlem, duzleme, duzlemKur, isabet, isinKes, kayitDuzlemi, modelKutusu, nesnesi, normal, normalde, otele, parcalari, uzaklik, uzaya, V, yerel, zemindeKalir, ZEMIN, type Duzlem, type Kenar, type Model, type Yuz } from '../core/hacim';
+import { cekilir, govdeli, ortasi, tabani, ustunde, uzayYolu, type Cekilir } from '../core/serit';
 import { drawBase, drawEl, drawEls, drawFurn, elsBox, KAGIT, murekkep, type Draw } from '../canvas/render';
 import { BasincOku, CanliCizgi, ortu, uc as ucBilgi } from '../canvas/murekkep';
 import { hitEl, silgiBol, yaziyor, type Editor } from '../canvas/editor';
@@ -34,7 +35,7 @@ type Drag =
   /** p: kolun yeri; mer: kesit seçiliyse yön okları da onunla yürür */
   | { t: 'kesit'; id: number; k: Kesit; p: XYZ; mer: XYZ | null; s0: number; from: XY; moved: boolean }
   | { t: 'yon'; id: number; e: Eksen; y: Tutulan | null; mer: XYZ; ilk: [Tutulan | null, Tutulan | null]; s0: number; from: XY; moved: boolean }
-  | { t: 'cek'; id: number; e: Area; o: XYZ; n: XYZ; s0: number; h: number }
+  | { t: 'cek'; id: number; e: Cekilir; o: XYZ; n: XYZ; s0: number; h: number }
   | { t: 'dondur' | 'kaydir'; id: number; last: XY; from: XY; p: XYZ | null; tap: boolean; esik: number };
 
 export class UcEditor {
@@ -96,7 +97,7 @@ export class UcEditor {
     for (const id of this.onbellek.keys()) if (!out.some((y) => y.id === id)) this.onbellek.delete(id); return out;
   }
   /** Resme çizimin çevresinde pay bırakılır ki yandaki çizgi resmi yeniden kurdurmasın; pay yüzün dışına taşmaz */
-  private payli(id: string, b: Box, dar: Box): Box { const g = boxGrow(b, 60), y = id ? this.app.yuzey(id) : undefined, r = y && bugunkuYuz(this.app.model(0), y)?.key, f = r ? this.app.model(0).yuz.filter((q) => q.key === r).flatMap((q) => q.parca.flat()) : []; if (!f.length) return g; const q = boxOf(f), k: Box = [Math.max(g[0], q[0]), Math.max(g[1], q[1]), Math.min(g[2], q[2]), Math.min(g[3], q[3])]; return boxOk(k) ? boxUnion(dar, k) : dar; }
+  private payli(id: string, b: Box, dar: Box): Box { const g = boxGrow(b, 60), y = id ? this.app.yuzey(id) : undefined, r = y && bugunkuYuz(this.app.model(0), y)?.key, f = r ? parcalari(this.app.model(0), r).flat() : []; if (!f.length) return g; const q = boxOf(f), k: Box = [Math.max(g[0], q[0]), Math.max(g[1], q[1]), Math.min(g[2], q[2]), Math.min(g[3], q[3])]; return boxOk(k) ? boxUnion(dar, k) : dar; }
   private yaprakCiz(c: CanvasRenderingContext2D, b: Box, k: number, els: El[], A: App['base'], gor: Box = b, fig: Model['figur'] = []) {
     const { app } = this, P = app.prefs, ops = new Map(app.layers.map((l) => [l.id, l.op])), sira = new Map(app.layers.map((l, i) => [l.id, i])), d: Draw = { c, z: k / this.D, t: this.tema, img: (h) => app.image(h) }; c.save(); c.setTransform(k, 0, 0, -k, -b[0] * k, b[3] * k); c.lineCap = c.lineJoin = 'round';
     for (const e of els) if (e.k === 'img') { c.globalAlpha = ops.get(e.L) ?? 1; drawEl(d, e, gor); } c.globalAlpha = 1; if (A) { c.globalAlpha = P.baseOp; drawBase(d, A, { ...P.baseVis, duvar: false, tefris: false, kesit: false }, gor); c.globalAlpha = 1; }
@@ -155,7 +156,7 @@ export class UcEditor {
   private duz(y: Tutulan): Duzlem { const id = this.yid(y); return id ? this.duzlem(id) ?? otele(y.tab, y.d) : ZEMIN; }
   /** Yüzeyin şu anki düzlemi: sürüklenen kesitin üstündeki çizim onunla gider */
   private duzlem(id: string): Duzlem | null { const g = this.gecici, y = g && this.app.yuzey(id); return y && y.ref === kesitRef(g) ? otele(kesitDuzlemi(g), y.d ?? 0) : this.app.duzlem(id); }
-  private tutulan = (f: Yuz): Tutulan => ({ ref: f.key, ad: f.ad, tab: f.d, d: 0, ...(f.en !== undefined ? { en: f.en } : {}) });
+  private tutulan = (f0: Yuz): Tutulan => { const f = (f0.ser && this.mod?.bul.get(f0.ser)) || f0; return ({ ref: f.key, ad: f.ad, tab: f.d, d: 0, ...(f.en !== undefined ? { en: f.en } : {}) }); };
   private zemin = (d = 0): Tutulan => ({ ref: 'zemin', ad: 'Zemin', tab: ZEMIN, d });
   /** Plan değişince tutulan yüzey yeni yerine gider; nesnesi silindiyse bırakılır */
   private kilitTaze() { const f = (y: Tutulan | null) => { if (!y || y.ref === 'zemin' || y.ref.startsWith('s:')) return y; const n = bugunkuYuz(this.mod, { ref: y.ref, ...y.tab }); return n ? { ...y, ref: n.key, tab: n.d, ...(n.en !== undefined ? { en: n.en } : {}) } : null; }; this.kilit = f(this.kilit); this.son = f(this.son); if (this.secili && !this.app.hepsi.some((e) => e.id === this.secili)) this.secili = this.duzelt = null; }
@@ -164,7 +165,7 @@ export class UcEditor {
   /** Kalemin altındaki yüzey ve üstündeki yeri. Kilit varsa hep odur; yoksa ilk değen yüz, hiçbiri yoksa zemin. */
   private altinda(s: XY, kilitli = true): { y: Tutulan; d: Duzlem; p: XY; t: number } | null {
     const { o, y } = this.K.isin(s), ver = (k: Tutulan) => { const d = this.duz(k), h = isinKes(o, y, d); return h && { y: k, d, p: h.p, t: h.t }; }; if (this.ayd) return ver(this.ayd.y); if (kilitli && this.kilit) return ver(this.kilit); if (kilitli && this.surer(s)) { const k = ver(this.suren!.y), b = k && this.yuzKutusu(k.y); if (k && (!b || boxHit(boxGrow(b, 5), [...k.p, ...k.p]))) return k; }
-    const h = this.mod && isabet(this.mod, o, y); if (h) { const w = V.art(o, y, h.t), n = h.yuz; if (this.son && !this.son.d) { const d = this.duz(this.son); if (Math.abs(uzaklik(d, w)) < 0.4 && ayniDuzlem(d, n.d)) return ver(this.son); } return ver(this.tutulan(n)); }
+    const h = this.mod && isabet(this.mod, o, y); if (h) { const w = V.art(o, y, h.t), n = h.yuz, k = this.tutulan(n); if (this.son && !this.son.d && !k.tab.ser) { const d = this.duz(this.son); if (!d.ser && Math.abs(uzaklik(d, w)) < 0.4 && ayniDuzlem(d, n.d)) return ver(this.son); } return ver(k); }
     const z = ver(this.zemin()); return z && z.t < Math.max(6000, this.K.r * 6) ? z : null;
   }
   /** Süren çizim: az önceki çizginin dibinden başlayan yeni çizgi, önünde eşya da dursa aynı yüzeyde kalır */
@@ -173,26 +174,26 @@ export class UcEditor {
   private surdur(y: Tutulan, d: Duzlem, l: XY[]) { const a = Math.max(1, Math.ceil(l.length / 40)); this.suren = { y, at: performance.now(), n: this.app.hepsi.length, l: l.filter((_, i) => i % a === 0 || i === l.length - 1).map((p) => uzaya(d, p)) }; }
   /** Kaydırılmış ya da serbest yüzeydeki çizime dokunuldu mu */
   private asiliYuzey(s: XY, tMax: number): { y: Tutulan; t: number } | null {
-    const { o, y } = this.K.isin(s); let en: { y: Tutulan; t: number } | null = null; for (const [id, g] of this.onbellek) { const k = id && this.app.yuzey(id); if (!k || (!k.d && !cizimYuzu(k.ref) && this.mod?.bul.has(k.ref))) continue; const d = this.duzlem(id)!, h = isinKes(o, y, d); if (!h || h.t > tMax || (en && en.t < h.t)) continue; const tol = 12 / this.K.olcek(uzaya(d, h.p)); if (g.els.some((e) => hitEl(e, h.p, tol))) { const f = bugunkuYuz(this.mod, k); en = { y: { ref: f?.key ?? k.ref, ad: k.ad, tab: f?.d ?? { o: k.o, u: k.u, v: k.v }, d: k.d ?? 0, en: k.en }, t: h.t }; } } return en;
+    const { o, y } = this.K.isin(s); let en: { y: Tutulan; t: number } | null = null; for (const [id, g] of this.onbellek) { const k = id && this.app.yuzey(id); if (!k || (!k.d && !cizimYuzu(k.ref) && this.mod?.bul.has(k.ref))) continue; const d = this.duzlem(id)!, h = isinKes(o, y, d); if (!h || h.t > tMax || (en && en.t < h.t)) continue; const tol = 12 / this.K.olcek(uzaya(d, h.p)); if (g.els.some((e) => hitEl(e, h.p, tol))) { const f = bugunkuYuz(this.mod, k); en = { y: { ref: f?.key ?? k.ref, ad: k.ad, tab: f?.d ?? kayitDuzlemi(k), d: k.d ?? 0, en: k.en }, t: h.t }; } } return en;
   }
   /** Yüzeyi kilitler; null bırakır */
   tut(y: Tutulan | null, mer?: XYZ) { this.kilit = y; if (y) this.mer = mer ?? uzaya(this.duz(y), this.kon); this.kur = false; this.hover = null; this.noktalar = null; if (y) this.son = y; this.suren = null; this.haber(); }
   /** Kilitli yüzeyi baktığı yönde kaydırır */
-  kaydirYuzey(k: number) { const y = this.kilit; if (!y) return; const k0 = kesitId(y.ref); if (k0) { this.kesitKaydir(k0, k); return; } this.kilit = this.son = { ...y, d: r1(y.d + k) }; this.mer = V.art(this.mer, normal(y.tab), k); this.noktalar = null; this.haber(); }
+  kaydirYuzey(k: number) { const y = this.kilit; if (!y) return; const k0 = kesitId(y.ref); if (k0) { this.kesitKaydir(k0, k); return; } this.kilit = this.son = { ...y, d: r1(y.d + k) }; this.mer = V.art(this.mer, normalde(y.tab, this.kon), k); this.noktalar = null; this.haber(); }
   kurBasla() { this.kur = !this.kur; this.haber(); }
   private duzlemKurBitir(d: Duzlem, a: XY, b: XY) { const n = dikDuzlem(d, a, b, this.K.goz3), k = [...n.o, ...normal(n)].map((v) => Math.round(v * 100) / 100); this.kur = false; const Y = Math.abs(normal(n)[2]) > 0.99; this.tut({ ref: 's:' + k.join(','), ad: Y ? 'Yatay düzlem' : 'Düzlem', tab: n, d: 0 }); this.kon = duzleme(n, uzaya(d, [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2])); }
   private kon: XY = [0, 0];
-  private yuzKenari(y: Tutulan, d: Duzlem): Kenar[] { return this.mod && !y.d ? this.mod.kenar.filter((k) => y.ref.startsWith(k.id) && k.s !== 'cam' && Math.abs(uzaklik(d, k.a)) < 0.6 && Math.abs(uzaklik(d, k.b)) < 0.6) : []; }
+  private yuzKenari(y: Tutulan, d: Duzlem): Kenar[] { return this.mod && !y.d ? this.mod.kenar.filter((k) => y.ref.startsWith(k.id) && k.s !== 'cam' && ustunde(d, k.a, k.b)) : []; }
   private vurAd = ''; private vurMod: Model | null = null; /** ızgaranın son çizildiği yer */ private izgS: XY = [-1e9, 0];
   private vurgula() {
     if (this.ayd) { if (this.vurAd !== 'a') { this.vurAd = 'a'; this.s.vurgu([]); } this.s.izgara(null); return; }
-    const l: Parameters<Sahne['vurgu']>[0] = [], ek = (y: Tutulan, koyu: boolean) => { if (y.ref === 'zemin') return; const f = this.mod?.yuz.filter((q) => q.key === y.ref) ?? []; l.push({ yuz: y.d ? f.map((q) => ({ ...q, d: otele(q.d, y.d) })) : f, kenar: this.yuzKenari(y, otele(y.tab, y.d)), koyu }); };
+    const l: Parameters<Sahne['vurgu']>[0] = [], ek = (y: Tutulan, koyu: boolean) => { if (y.ref === 'zemin') return; const f = this.mod?.yuz.filter((q) => q.key === y.ref || q.ser === y.ref) ?? []; l.push({ yuz: y.d ? f.map((q) => ({ ...q, d: otele(q.d, y.d) })) : f, kenar: this.yuzKenari(y, otele(y.tab, y.d)), koyu }); };
     // Aynı yüzün üstünde gezinen kalem vurguyu yeniden kurmaz
     const v = this.kilit ?? (this.hover && !this.drag && !this.hareket ? this.hover.y : null), ad = v ? `${v.ref}@${v.d}${v === this.kilit}` : ''; if (ad !== this.vurAd || this.mod !== this.vurMod) { this.vurAd = ad; this.vurMod = this.mod; if (v) ek(v, v === this.kilit); this.s.vurgu(l); }
     const g = this.drag, y = this.kilit ?? (g && 'y' in g ? g.y : this.ciziyorMu ? this.hover?.y ?? null : null); if (!y || !this.app.prefs.showGrid || (this.hareket && !this.kilit) || ((this.hava || this.duzelt) && !this.kilit)) { this.s.izgara(null); return; } const d = this.duz(y), h = this.hoverS && isinKes(this.K.isin(this.hoverS).o, this.K.isin(this.hoverS).y, d); this.s.izgara(d, h ? h.p : this.kon, this.app.prefs.grid, this.app.prefs.gridTip === 'cizgi', this.yuzKutusu(y));
   }
   /** Izgara yüzün dışına taşmaz: kesik duvarda da tam boyu gösterir */
-  private yuzKutusu(y: Tutulan): Box | null { const l = y.ref === 'zemin' ? [] : this.app.model(0).yuz.filter((f) => f.key === y.ref).flatMap((f) => f.parca.flat()); return l.length ? boxOf(l) : null; }
+  private yuzKutusu(y: Tutulan): Box | null { const l = y.ref === 'zemin' ? [] : parcalari(this.app.model(0), y.ref).flat(); return l.length ? boxOf(l) : null; }
   private get ciziyorMu() { const t = this.app.prefs.tool; return this.kur || KALEMLER.includes(t) || ['cizgi', 'dikdortgen', 'olcu'].includes(t); }
 
   /* ================= bakış ================= */
@@ -216,7 +217,7 @@ export class UcEditor {
   }
   /** Uzun duvarda yalnız dokunulan odanın bölümüne bakılır: iki yandaki kesilen duvarların arası */
   private bolum(d: Duzlem): Box | null {
-    const g = this.app.gorunus?.gor; if (!g || Math.abs(normal(d)[2]) > 0.1) return null; const u = this.kon[0]; let a = -Infinity, b = Infinity; for (const k of g.parca) if (k.t === 'kesit') { const q = boxOf(k.p); if (q[2] <= u + 1) a = Math.max(a, q[2]); else if (q[0] >= u - 1) b = Math.min(b, q[0]); } return isFinite(a) && isFinite(b) && b - a > 60 ? [a - 25, -25, b + 25, this.app.katH + 25] : null;
+    const g = this.app.gorunus?.gor; if (!g || d.ser || Math.abs(normal(d)[2]) > 0.1) return null; const u = this.kon[0]; let a = -Infinity, b = Infinity; for (const k of g.parca) if (k.t === 'kesit') { const q = boxOf(k.p); if (q[2] <= u + 1) a = Math.max(a, q[2]); else if (q[0] >= u - 1) b = Math.min(b, q[0]); } return isFinite(a) && isFinite(b) && b - a > 60 ? [a - 25, -25, b + 25, this.app.katH + 25] : null;
   }
   /** Karşıdan bakıştan 3B'ye döner */
   don() { const id = this.app.kagit; if (!id) return; const d = this.app.duzlem(id), c = { ...this.ed.cam }, ref = this.app.yuzey(id)?.ref ?? ''; if (this.kilit && cizimYuzu(ref) && !(kesitId(ref) && this.app.kesitAcikMi(kesitId(ref)!))) this.kilit = this.son = null; this.anim = -1; this.app.kagitAc(null); this.anim = 0; const s = this.sakla; this.goster(true); if (!d) { this.yeniSayfa(); this.ask(); return; } const b = this.K.karsi(d, c.x, c.y, c.z); this.K.goz = false; this.K.koy(b); this.K.kes = Math.max(3, b.r - this.onu(ref)); this.K.goz = !!s?.goz; this.kareHemen(); this.animate(s?.d ?? this.sigar(-Math.PI / 2 + 0.52, 0.72), 460, { kes: [Math.max(3, b.r - this.onu(ref)), 0] }); this.app.changed(); }
@@ -264,14 +265,18 @@ export class UcEditor {
   private yol(c: CanvasRenderingContext2D, l: XYZ[], kapa = false) { c.beginPath(); let ilk = true; for (const p of kapa ? [...l, l[0]] : l) { const s = this.K.ekran(p); if (!s) { ilk = true; continue; } if (ilk) c.moveTo(...s); else c.lineTo(...s); ilk = false; } }
   private etiket(c: CanvasRenderingContext2D, s: XY, t: string) { c.font = "500 13px 'IBM Plex Mono', monospace"; const w = c.measureText(t).width + 16, x = Math.min(Math.max(6, s[0] + 16), this.K.w - w - 6), y = Math.max(8, s[1] - 38); c.fillStyle = '#1E2530'; c.beginPath(); c.roundRect(x, y, w, 26, 7); c.fill(); c.fillStyle = '#fff'; c.textBaseline = 'middle'; c.fillText(t, x + 8, y + 13.5); }
   /** Seçili alanın ya da kütlenin çekme kolu */
-  private kol(): { e: Area; o: XYZ; n: XYZ; uc: XYZ } | null { const e = this.secili && !this.app.readonly ? this.app.hepsi.find((x) => x.id === this.secili) : undefined; if (e?.k !== 'area') return null; const d = e.yz ? this.duzlem(e.yz) : ZEMIN; if (!d) return null; const p = e.p.reduce((a, q) => [a[0] + q[0] / e.p.length, a[1] + q[1] / e.p.length] as XY, [0, 0] as XY), n = normal(d), o = uzaya(d, p), h = this.drag?.t === 'cek' ? this.drag.h : e.h ?? 0; return { e, o, n, uc: V.art(o, n, h) }; }
+  private kol(): { e: Cekilir; o: XYZ; n: XYZ; uc: XYZ; l: XY[] } | null { const e = this.secili && !this.app.readonly ? this.app.hepsi.find((x) => x.id === this.secili) : undefined; if (!e || !cekilir(e)) return null; const d = e.yz ? this.duzlem(e.yz) : ZEMIN; if (!d || d.ser || aydMi(this.app.yuzey(e.yz)?.ref ?? '')) return null; const l = tabani(e), p = e.k === 'area' ? e.p.reduce((a, q) => [a[0] + q[0] / e.p.length, a[1] + q[1] / e.p.length] as XY, [0, 0] as XY) : ortasi(l), n = normal(d), o = uzaya(d, p), h = this.drag?.t === 'cek' ? this.drag.h : e.h ?? 0; return { e, o, n, uc: V.art(o, n, h), l }; }
+  /** Seçili çizim yüzeyinden dışarı çekilebilir mi: düz bir yüzeydeyse evet */
+  get cekilirMi() { return !!this.kol(); }
+  /** Çizgiyi kat boyu perdeye çevirir; duvara çizilmişse bir metre dışarı çeker */
+  perdeYap(e: Cekilir) { const d = e.yz ? this.duzlem(e.yz) : ZEMIN; if (d) this.boyVer(e, Math.abs(normal(d)[2]) > 0.7 ? this.app.katH : 100); }
   private paintL() {
     const c = this.lc, D = this.D, g = this.drag, K = this.K, kol = this.anim || this.ayd ? null : this.kol(), z = this.app.prefs.tool === 'silgi' && !this.app.prefs.silNesne && this.hoverS; c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, this.l.width, this.l.height); const kes = this.anim || this.ayd ? [] : this.kesitKollari(), yon = this.anim || this.ayd ? null : this.yonKollari(), dolu = !!(kol || z || kes.length || yon || this.kilitCerceve() || (!this.anim && !this.ayd && this.hatVar()) || (g && g.t !== 'dondur' && g.t !== 'kaydir') || this.snapAt); this.l.style.visibility = dolu ? '' : 'hidden'; if (!dolu) return; c.setTransform(D, 0, 0, D, 0, 0); c.lineCap = c.lineJoin = 'round';
-    const d = g && 'd' in g ? g.d : null; if (g?.t === 'ciz' && g.duz) { c.strokeStyle = murekkep(g.col, this.tema); c.lineWidth = g.w * g.z; this.yol(c, g.duz.map((p) => uzaya(g.d, p))); c.stroke(); }
-    if (g?.t === 'sekil' && d) { const b = g.k === 'dikdortgen', l: XY[] = b ? [g.a, [g.b[0], g.a[1]], g.b, [g.a[0], g.b[1]]] : [g.a, g.b], S = K.ekran(uzaya(d, g.b)); c.strokeStyle = g.k === 'kur' || g.k === 'olcu' ? MAVI : murekkep(this.app.prefs.col, this.tema); c.lineWidth = g.k === 'cizgi' ? Math.max(1, this.app.prefs.w.cizgi) : 1.8; if (g.k === 'kur') c.setLineDash([7, 5]); this.yol(c, l.map((p) => uzaya(d, p)), b); if (b) { c.save(); c.globalAlpha = 0.13; c.fillStyle = c.strokeStyle as string; c.fill(); c.restore(); } c.stroke(); c.setLineDash([]); const dv = Math.abs(d.v[2]) > 0.9; if (S && g.moved && !this.ayd) this.etiket(c, S, b ? `${Math.round(Math.abs(g.b[0] - g.a[0]))} × ${Math.round(Math.abs(g.b[1] - g.a[1]))}` : `${mt(dist(g.a, g.b))}${dv ? ` · kot ${Math.round(g.b[1])}` : ''}`); }
+    const d = g && 'd' in g ? g.d : null; if (g?.t === 'ciz' && g.duz) { c.strokeStyle = murekkep(g.col, this.tema); c.lineWidth = g.w * g.z; this.yol(c, uzayYolu(g.d, g.duz)); c.stroke(); }
+    if (g?.t === 'sekil' && d) { const b = g.k === 'dikdortgen', l: XY[] = b ? [g.a, [g.b[0], g.a[1]], g.b, [g.a[0], g.b[1]]] : [g.a, g.b], S = K.ekran(uzaya(d, g.b)); c.strokeStyle = g.k === 'kur' || g.k === 'olcu' ? MAVI : murekkep(this.app.prefs.col, this.tema); c.lineWidth = g.k === 'cizgi' ? Math.max(1, this.app.prefs.w.cizgi) : 1.8; if (g.k === 'kur') c.setLineDash([7, 5]); this.yol(c, uzayYolu(d, l, b)); if (b) { c.save(); c.globalAlpha = 0.13; c.fillStyle = c.strokeStyle as string; c.fill(); c.restore(); } c.stroke(); c.setLineDash([]); const dv = Math.abs(d.v[2]) > 0.9; if (S && g.moved && !this.ayd) this.etiket(c, S, b ? `${Math.round(Math.abs(g.b[0] - g.a[0]))} × ${Math.round(Math.abs(g.b[1] - g.a[1]))}` : `${mt(dist(g.a, g.b))}${dv ? ` · kot ${Math.round(g.b[1])}` : ''}`); }
     this.paintKesit(c, kes); if (yon) this.paintYon(c, yon); if (!this.anim && !this.ayd) this.paintHat(c);
     if (kol) {
-      const h = g?.t === 'cek' ? g.h : null, d0 = kol.e.yz ? this.app.duzlem(kol.e.yz)! : ZEMIN, alt = kol.e.p.map((p) => uzaya(d0, p)); c.strokeStyle = MAVI; c.lineWidth = 1.8; if (h !== null) { const ust = alt.map((p) => V.art(p, kol.n, h)); this.yol(c, alt, true); c.stroke(); this.yol(c, ust, true); c.fillStyle = 'rgba(37,99,235,.1)'; c.fill(); c.stroke(); alt.forEach((p, i) => { this.yol(c, [p, ust[i]]); c.stroke(); }); } else { this.yol(c, alt.map((p) => V.art(p, kol.n, kol.e.h ?? 0)), true); c.stroke(); }
+      const h = g?.t === 'cek' ? g.h : null, d0 = kol.e.yz ? this.app.duzlem(kol.e.yz)! : ZEMIN, alt = kol.l.map((p) => uzaya(d0, p)); c.strokeStyle = MAVI; c.lineWidth = 1.8; if (h !== null) { const ust = alt.map((p) => V.art(p, kol.n, h)); c.fillStyle = 'rgba(37,99,235,.1)'; if (kol.e.k === 'area') { this.yol(c, alt); c.stroke(); this.yol(c, ust); c.fill(); c.stroke(); alt.forEach((p, i) => { this.yol(c, [p, ust[i]]); c.stroke(); }); } else { for (let i = 1; i < alt.length; i++) { this.yol(c, [alt[i - 1], alt[i], ust[i], ust[i - 1]], true); c.fill(); } this.yol(c, alt); c.stroke(); this.yol(c, ust); c.stroke(); for (const i of [0, alt.length - 1]) { this.yol(c, [alt[i], ust[i]]); c.stroke(); } } } else { this.yol(c, alt.map((p) => V.art(p, kol.n, kol.e.h ?? 0))); if (kol.e.k !== 'area' && !kol.e.h) { c.save(); c.globalAlpha = 0.32; c.lineWidth = Math.max(2, kol.e.w * K.olcek(kol.o)) + 5; c.stroke(); c.restore(); } else c.stroke(); }
       const u = K.ekran(kol.uc), v = this.kolUcu(kol); if (u && v) { c.beginPath(); c.moveTo(...u); c.lineTo(...v); c.stroke(); c.fillStyle = MAVI; c.beginPath(); c.arc(...v, 8, 0, 7); c.fill(); const a = Math.atan2(v[1] - u[1], v[0] - u[0]); c.strokeStyle = '#fff'; c.beginPath(); for (const q of [-1, 1]) { c.moveTo(v[0] + 3.5 * Math.cos(a), v[1] + 3.5 * Math.sin(a)); c.lineTo(v[0] + 3.5 * Math.cos(a + (q * 2.3)), v[1] + 3.5 * Math.sin(a + (q * 2.3))); } c.stroke(); if (h !== null) this.etiket(c, v, `${Math.round(h)} cm`); }
     }
     if (this.snapAt && d) { const s = K.ekran(uzaya(d, this.snapAt)); if (s) { c.strokeStyle = MAVI; c.lineWidth = 2; c.strokeRect(s[0] - 5, s[1] - 5, 10, 10); } }
@@ -299,7 +304,7 @@ export class UcEditor {
   }
   private kesitKoy(k: Pick<Kesit, 'o' | 'n'>) { const id = this.app.kesitYaz({ ...k, ad: kesitHarfi(this.app.kesitler) }); if (!id) return ''; this.app.kesitAc(id, true); this.kesitOl(); return id; }
   /** Tutulan yüzeyden keser */
-  buradanKes() { const y = this.kilit; if (!y) return; const d = this.duz(y), n = normal(d); this.kilit = this.son = null; this.kesitKoy({ o: d.o, n: n.map((v) => Math.round(v * 1e5) / 1e5) as XYZ }); }
+  buradanKes() { const y = this.kilit; if (!y) return; const d = yerel(this.duz(y), this.kon), n = V.bir(normal(d)); this.kilit = this.son = null; this.kesitKoy({ o: d.o, n: n.map((v) => Math.round(v * 1e5) / 1e5) as XYZ }); }
   /** Pasta dilimi: birbirine dik iki kesit bize bakan köşeyi açar */
   pasta() {
     const { app } = this, m = app.model(0), a = anaYon(m), say = (['x', 'y'] as Eksen[]).map((e) => { const n = eksenYonu(e, a), l = app.kesitler.filter((k) => !k.bim && !k.gor && Math.abs(V.ic(k.n, n)) > 0.999); return l.find((k) => app.kesitAcikMi(k.id)) ?? l.find((k) => !['boy', 'en'].includes(k.id)) ?? null; }), e = this.K.e;
@@ -458,7 +463,7 @@ export class UcEditor {
   }
   /** Çizginin kalınlığı bu ölçekle sayılır: aydıngerde kâğıttaki kalem kadar */ private ince = (z: number) => (this.ayd ? z : Math.max(z, INCE));
   private uzakta(g: { d: Duzlem }, s: XY): { p: XY; t: number } | null { const { o, y } = this.K.isin(s); return isinKes(o, y, g.d); }
-  private nokta(g: Extract<Drag, { t: 'ciz' }>, s: XY, e: PointerEvent, yol = 0) { const h = this.uzakta(g, s); if (!h || h.t > g.uzak) return; const q: PP = { x: h.p[0], y: h.p[1], p: g.bs.oku(e.pressure, e.timeStamp, yol), e: g.pen ? this.ed.yatik(e) : 0 }, k = g.cz.pts.at(-1); if (this.kurTuval(this.mc, g.d, k ? [(k.x + q.x) / 2, (k.y + q.y) / 2] : h.p)) g.cz.ekle(this.mc, q); this.sonS = s; }
+  private nokta(g: Extract<Drag, { t: 'ciz' }>, s: XY, e: PointerEvent, yol = 0) { const h = this.uzakta(g, s); if (!h || h.t > g.uzak) return; if (g.d.ser) { const l = g.cz.pts.at(-1); if (l && dist([l.x, l.y], h.p) * g.z > 60 + 14 * dist(s, this.sonS)) return; } const q: PP = { x: h.p[0], y: h.p[1], p: g.bs.oku(e.pressure, e.timeStamp, yol), e: g.pen ? this.ed.yatik(e) : 0 }, k = g.cz.pts.at(-1); if (this.kurTuval(this.mc, g.d, k ? [(k.x + q.x) / 2, (k.y + q.y) / 2] : h.p)) g.cz.ekle(this.mc, q); this.sonS = s; }
   private sonS: XY = [0, 0];
   /** Işının düşey ya da yatay bir eksene en yakın yeri: kolu çekerken boy */
   private eksende(s: XY, o: XYZ, n: XYZ) { const { o: O, y } = this.K.isin(s), w = V.cik(o, O), b = V.ic(n, y), c = 1 - b * b; return c < 1e-4 ? 0 : (V.ic(y, w) * b - V.ic(n, w)) / c; }
@@ -485,7 +490,7 @@ export class UcEditor {
       case 'hat': { const b = this.ucBul(s, false); g.moved ||= dist(s, g.from) > 5; if (b) { this.snapAt = null; g.b = this.havaYakala(b, e.altKey); g.d = g.b.d; } this.dL = true; this.ask(); return; }
       case 'sil': this.sil(g.last, s); g.last = s; this.dL = true; this.ask(); return;
       case 'kesit': case 'yon': this.kolCek(g, s); return;
-      case 'cek': { const G = this.app.prefs.grid || 1, h = this.eksende(s, g.o, g.n) - g.s0; g.h = Math.max(-600, Math.min(2000, Math.round(h / G) * G)); this.dL = true; this.ask(); }
+      case 'cek': { const G = this.app.prefs.grid || 1, h = this.eksende(s, g.o, g.n) - g.s0; g.h = Math.max(g.e.k !== 'area' && !g.e.yz ? 0 : -600, Math.min(2000, Math.round(h / G) * G)); this.dL = true; this.ask(); }
     }
   }
   /** Çizginin sonunda bekleyince düz çizgiye döner */
@@ -511,7 +516,7 @@ export class UcEditor {
     this.dC = !this.asili; this.ask();
   }
   /** Alanın yüzeyden çıkma boyu; 0 düz alan */
-  boyVer(e: Area, h: number) { if (h === (e.h ?? 0)) return; this.suren = null; const { h: _h, ...o } = e; this.app.commit([(h ? { ...o, h } : o) as any]); this.app.changed(); }
+  boyVer(e: Cekilir, h: number) { if (e.k !== 'area' && !e.yz) h = Math.max(0, h); if (h === (e.h ?? 0)) return; this.suren = null; const { h: _h, ...o } = e; this.app.commit([(h ? { ...o, h } : o) as any]); this.app.changed(); }
   /** Dokunuş: kütle ya da alan seçilir, yüzey kilitlenir; boşa ya da aynı yüzeye dokununca bırakılır */
   private dokun(s: XY) {
     const an = performance.now(), cift = this.ciftD && an - this.ciftD.t < 380 && dist(this.ciftD.s, s) < 26 ? this.ciftD : null; this.ciftD = cift ? null : { s, t: an }; if (cift && this.ciftDokun(s)) return; if (this.ayd) return;
@@ -519,8 +524,9 @@ export class UcEditor {
     { const q = this.hatAlti(s, (h?.t ?? Infinity) + 4, 11, (e) => app.editable(e)); if (q) { this.secili = this.secili === q.id ? null : q.id; this.duzelt = null; this.kilit = null; this.haber(); return; } } this.duzelt = null;
     if (!as && h?.yuz.s === 'kutle') { const id = nesnesi(h.yuz.key).slice(2); if (this.secili !== id) { this.secili = id; this.kilit = null; this.haber(); return; } this.secili = null; this.tut(this.tutulan(h.yuz)); return; }
     const a = as ? this.duzVer(as.y, s) : this.altinda(s, false); if (this.K.goz && !as && a?.y.ref === 'zemin') { const w = uzaya(ZEMIN, a.p), g = this.K.goz3, d = this.K.durus; this.animate({ ...d, t: [d.t[0] + w[0] - g[0], d.t[1] + w[1] - g[1], d.t[2]] }, 420, { son: () => this.K.yere() }); return; }
-    if (a) { const id = this.yid(a.y), tol = 10 / this.K.olcek(uzaya(a.d, a.p)), e = [...app.gorunen()].reverse().find((x) => x.k === 'area' && !x.h && (x.yz ?? null) === id && app.editable(x) && hitEl(x, a.p, tol)); if (e && this.secili !== e.id) { this.secili = e.id; this.kilit = null; this.haber(); return; } this.kon = a.p; }
-    this.secili = null; const ayni = a && this.kilit && this.kilit.ref === a.y.ref && this.kilit.d === a.y.d, icinde = a && (h || as || app.plan().length || this.app.base); this.tut((ayni && !app.prefs.yon) || !a || !icinde || (!h && !as) ? null : a.y);
+    const ayni = a && this.kilit && this.kilit.ref === a.y.ref && this.kilit.d === a.y.d, tutulur = a && (h || as);
+    if (a) { const id = this.yid(a.y), tol = 10 / this.K.olcek(uzaya(a.d, a.p)), e = [...app.gorunen()].reverse().find((x) => x.k === 'area' && !x.h && (x.yz ?? null) === id && app.editable(x) && hitEl(x, a.p, tol)) ?? (a.y.ref === 'hava' || (/* kalemdeyken ilk dokunuş yüzeyi tutar, ikincisi üstündeki çizgiyi seçer */ app.prefs.tool !== 'sec' && tutulur && !ayni) ? undefined : [...app.gorunen()].reverse().find((x) => (x.k === 'line' || x.k === 'stroke') && (x.yz ?? null) === id && app.editable(x) && hitEl(x, a.p, tol))); if (e && this.secili !== e.id) { this.secili = e.id; this.kilit = null; this.haber(); return; } this.kon = a.p; }
+    this.secili = null; this.tut((ayni && !app.prefs.yon) || !a || !tutulur ? null : a.y);
   }
   private duzVer(k: Tutulan, s: XY) { const d = this.duz(k), h = this.uzakta({ d }, s); return h && { y: k, d, p: h.p, t: h.t }; }
 
@@ -533,7 +539,7 @@ export class UcEditor {
     const liste = [...this.onbellek].filter(([id]) => !this.ayd || id === this.ayd.id).map(([id, k]) => ({ id, d: id ? app.duzlem(id) : ZEMIN, els: k.els })); let en: { e: El; t: number } | null = null;
     for (const { id, d } of liste) {
       if (!d) continue; const q = isinKes(o, y, d); if (!q || q.t > tM) continue; const p = this.uzakta({ d }, a)?.p ?? q.p, z = this.K.olcek(uzaya(d, q.p)), r = app.prefs.w.silgi / 2 / z;
-      for (const e of app.gorunen()) { if ((e.yz ?? '') !== id || e.k === 'hat' || (e.k === 'furn' && !(nesne && e.yz)) || e.k === 'wall' || e.k === 'img' || (e.k === 'area' && e.h) || !kap(e)) continue; if (nesne) { if (!g.hit.has(e.id) && hitEl(e, q.p, g.tol / z) && (e.k !== 'area' || !inPoly(q.p, e.p)) && (!en || q.t <= en.t)) en = { e, t: q.t }; continue; } const cur = g.hit.has(e.id) ? g.hit.get(e.id)! : [e], n = cur && silgiBol(cur, p, q.p, r); if (n) { g.hit.set(e.id, n.length ? n : null); degisti = true; } }
+      for (const e of app.gorunen()) { if ((e.yz ?? '') !== id || e.k === 'hat' || (e.k === 'furn' && !(nesne && e.yz)) || e.k === 'wall' || e.k === 'img' || govdeli(e) || !kap(e)) continue; if (nesne) { if (!g.hit.has(e.id) && hitEl(e, q.p, g.tol / z) && (e.k !== 'area' || !inPoly(q.p, e.p)) && (!en || q.t <= en.t)) en = { e, t: q.t }; continue; } const cur = g.hit.has(e.id) ? g.hit.get(e.id)! : [e], n = cur && silgiBol(cur, p, q.p, r); if (n) { g.hit.set(e.id, n.length ? n : null); degisti = true; } }
     }
     if (!this.ayd) { if (nesne) { const q = en ? null : this.hatAlti(b, tM, g.tol, (e) => kap(e) && !g.hit.has(e.id)); if (q) { g.hit.set(q.id, null); degisti = true; } } else { const G = this.K.goz3, r = app.prefs.w.silgi / 2; for (const e of app.gorunen()) if (e.k === 'hat' && kap(e)) { const cur = (g.hit.has(e.id) ? g.hit.get(e.id) ?? [] : [e]).filter(hatMi); let ch = false; const n = cur.flatMap((q): Hat[] => { const l = hatNok(q), m = Math.max(0.5, r / 2 / this.K.olcek(l[l.length >> 1])), k = hatBol(q, m, (w) => { const v = this.K.ekran(w); return !!v && closestOnSeg(v, a, b).d < r && V.boy(V.cik(w, G)) < tM + 2; }); if (k) ch = true; return k ?? [q]; }); if (ch) { g.hit.set(e.id, n.length ? n : null); degisti = true; } } } }
     if (en) { g.hit.set(en.e.id, null); degisti = true; } if (degisti && !this.silT) this.silT = setTimeout(() => { this.silT = undefined; this.dY = true; this.ask(); }, 40); this.dL = true; this.ask();

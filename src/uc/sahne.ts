@@ -63,7 +63,7 @@ export class Sahne {
 
   model(m: Model, B: Box, h: number) {
     const org: XYZ = [Math.round((B[0] + B[2]) / 2), Math.round((B[1] + B[3]) / 2), 0]; if (org[0] !== this.org[0] || org[1] !== this.org[1]) { this.org = org; this.birakHepsi(); }
-    this.bosalt(this.maket); const b = boyalar(this.t), dolu: { y: Yuz; r: Color }[] = [], cam: { y: Yuz; r: Color }[] = []; for (const y of m.yuz) if (!y.gizli) (y.s === 'cam' ? cam : dolu).push({ y, r: y.renk && /^#[0-9a-f]{6}$/i.test(y.renk) ? kar(this.t.koyu ? '#2A3039' : this.t.bg, y.renk, 0.3) : b[y.s] });
+    this.bosalt(this.maket); const b = boyalar(this.t), dolu: { y: Yuz; r: Color }[] = [], cam: { y: Yuz; r: Color }[] = []; for (const y of m.yuz) if (!y.gizli) (y.s === 'cam' ? cam : dolu).push({ y, r: y.renk && /^#[0-9a-f]{6}$/i.test(y.renk) ? kar(this.t.koyu ? '#2A3039' : this.t.bg, y.renk, /* perdenin üstüne aynı renkle çizilince de okunsun */ y.ser && m.bul.get(y.ser)?.d.ser?.iki ? 0.13 : 0.3) : b[y.s] });
     const g = new Mesh(this.ucgen(dolu), new MeshLambertMaterial({ vertexColors: true, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 2, side: FrontSide, shadowSide: FrontSide })); g.castShadow = g.receiveShadow = true; this.maket.add(g);
     if (cam.length) { const c = new Mesh(this.ucgen(cam), new MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.22, depthWrite: false, side: DoubleSide })); c.renderOrder = 4; this.maket.add(c); }
     const kalin = (s: Sinif) => s === 'duvar' || s === 'kutle', K1 = m.kenar.filter((k) => kalin(k.s)), K2 = m.kenar.filter((k) => !kalin(k.s) && k.s !== 'tavan'), K3 = m.kenar.filter((k) => k.s === 'tavan'); if (K1.length) this.maket.add(this.cizgi(K1, this.t.ink, 1.5, 4)); if (K2.length) this.maket.add(this.cizgi(K2, this.t.koyu ? this.t.soft : '#6F6F6A', 0.9, 0.8));
@@ -139,7 +139,8 @@ export class Sahne {
   }
   /** Boyu değişmeyen nitelik yerinde yenilenir: her karede yeni tampon açılmaz */
   private nitelik(g: BufferGeometry, ad: string, v: number[], n: number) { const a = g.getAttribute(ad) as BufferAttribute | undefined; if (a && a.array.length === v.length) { a.set(v); a.needsUpdate = true; } else g.setAttribute(ad, new BufferAttribute(new Float32Array(v), n)); }
-  private yerlestir(r: Resim, d: Duzlem) { const [a, b, c, e] = r.kutu, p = [[a, b], [c, b], [c, e], [a, b], [c, e], [a, e]].flatMap((q) => this.yer(uzaya(d, q as XY))), g = r.mesh.geometry; this.nitelik(g, 'position', p, 3); if (!g.getAttribute('uv')) g.setAttribute('uv', new BufferAttribute(new Float32Array([0, 0, 1, 0, 1, 1, 0, 0, 1, 1, 0, 1]), 2)); }
+  private yerlestir(r: Resim, d: Duzlem) { const [a, b, c, e] = r.kutu, g0 = r.mesh.geometry; if (d.ser) { /* eğri kâğıt dilim dilim serilir */ const U = [a, ...d.ser.L.filter((u) => u > a + 0.01 && u < c - 0.01), c], P: number[] = [], T: number[] = []; for (let i = 1; i < U.length; i++) for (const [u, v] of [[U[i - 1], b], [U[i], b], [U[i], e], [U[i - 1], b], [U[i], e], [U[i - 1], e]]) { /* dilimin kendi ucu: sınırda komşu dilime kaymaz */ P.push(...this.yer(uzaya(d, [u, v]))); T.push((u - a) / (c - a), (v - b) / (e - b)); } this.nitelik(g0, 'position', P, 3); this.nitelik(g0, 'uv', T, 2); return; }
+    const p = [[a, b], [c, b], [c, e], [a, b], [c, e], [a, e]].flatMap((q) => this.yer(uzaya(d, q as XY))), g = r.mesh.geometry; this.nitelik(g, 'position', p, 3); if (!g.getAttribute('uv')) g.setAttribute('uv', new BufferAttribute(new Float32Array([0, 0, 1, 0, 1, 1, 0, 0, 1, 1, 0, 1]), 2)); }
   /**
    * Resimlerin çözünürlüğünü bakışa uydurur. Genel resim bütün yüzeyi kaplar; yakından bakınca yalnız görünen bölüm ayrıca keskin çizilir.
    * hareket: kamera sürerken yeni resim yapılmaz, genel resim gösterilir.
@@ -169,7 +170,7 @@ export class Sahne {
       if (kenar.length) { const s = this.cizgi(kenar, MAVI, koyu ? 2.4 : 1.4, 0, { transparent: true, opacity: koyu ? 1 : 0.6, depthTest: false }); s.renderOrder = 5; this.vurguG.add(s); } }
   }
   izgara(d: Duzlem | null, mer: XY = [0, 0], adim = 5, cizgi = false, B: Box | null = null) {
-    const m = this.nokta; m.visible = !!d; if (!d) return; const z = Math.max(60, this.K.derinlik(uzaya(d, mer))), px = this.K.F / z, ad = izgaraAdimi(adim, px, 13) || 100, y = Math.min(1500, (0.36 * Math.min(this.K.w, this.K.h)) / px), q = [[-y, -y], [y, -y], [y, y], [-y, -y], [y, y], [-y, y]].map(([a, b]): XY => { const q: XY = [mer[0] + a, mer[1] + b]; return B ? [Math.min(B[2], Math.max(B[0], q[0])), Math.min(B[3], Math.max(B[1], q[1]))] : q; });
+    const m = this.nokta; m.visible = !!d; if (!d) return; const z = Math.max(60, this.K.derinlik(uzaya(d, mer))), px = this.K.F / z, ad = izgaraAdimi(adim, px, 13) || 100, y = Math.min(1500, (0.36 * Math.min(this.K.w, this.K.h)) / px), kis = (v: number, i: 0 | 1) => (B ? Math.min(B[i + 2], Math.max(B[i], v)) : v), x0 = kis(mer[0] - y, 0), x1 = kis(mer[0] + y, 0), y0 = kis(mer[1] - y, 1), y1 = kis(mer[1] + y, 1), X = [x0, ...(d.ser?.L.filter((u) => u > x0 + 0.01 && u < x1 - 0.01) ?? []), x1], q = X.slice(1).flatMap((b, i): XY[] => { const a = X[i]; return [[a, y0], [b, y0], [b, y1], [a, y0], [b, y1], [a, y1]]; });
     this.nitelik(m.geometry, 'position', q.flatMap((a) => this.yer(uzaya(d, a))), 3); this.nitelik(m.geometry, 'uv2', q.flat(), 2); const u = m.material.uniforms; u.ad.value = ad; u.yar.value = y; u.cizgi.value = cizgi ? 1 : 0; (u.mer.value as Vector2).set(...mer);
   }
 

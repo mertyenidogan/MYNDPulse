@@ -198,10 +198,10 @@ export function writeDxf(els: El[]): string {
   g(0, 'SECTION'); g(2, 'TABLES'); g(0, 'TABLE'); g(2, 'LAYER'); g(70, Object.keys(LAY).length);
   for (const [n, c] of Object.values(LAY)) { g(0, 'LAYER'); g(2, n); g(70, 0); g(62, c); g(6, 'CONTINUOUS'); }
   g(0, 'ENDTAB'); g(0, 'ENDSEC'); g(0, 'SECTION'); g(2, 'ENTITIES');
-  const poly = (l: string, p: XY[], cl: boolean) => {
+  const poly = (l: string, p: XY[], cl: boolean, /** perde yüksekliği: çizginin kalınlığı (39) */ h = 0) => {
     if (p.length < 2) return;
-    if (p.length === 2 && !cl) { g(0, 'LINE'); g(8, l); g(10, p[0][0]); g(20, p[0][1]); g(30, 0); g(11, p[1][0]); g(21, p[1][1]); g(31, 0); return; }
-    g(0, 'POLYLINE'); g(8, l); g(66, 1); g(10, 0); g(20, 0); g(30, 0); g(70, cl ? 1 : 0);
+    if (p.length === 2 && !cl) { g(0, 'LINE'); g(8, l); if (h) g(39, h); g(10, p[0][0]); g(20, p[0][1]); g(30, 0); g(11, p[1][0]); g(21, p[1][1]); g(31, 0); return; }
+    g(0, 'POLYLINE'); g(8, l); if (h) g(39, h); g(66, 1); g(10, 0); g(20, 0); g(30, 0); g(70, cl ? 1 : 0);
     for (const q of p) { g(0, 'VERTEX'); g(8, l); g(10, q[0]); g(20, q[1]); g(30, 0); }
     g(0, 'SEQEND'); g(8, l);
   };
@@ -215,9 +215,9 @@ export function writeDxf(els: El[]): string {
     } else if (e.k === 'wall') {
       const a = offsetPath(e.p, e.t / 2, !!e.closed), b = offsetPath(e.p, -e.t / 2, !!e.closed);
       if (e.closed) { poly(l, a, true); poly(l, b, true); } else poly(l, [...a, ...b.reverse()], true);
-    } else if (e.k === 'line') poly(l, e.p, !!e.closed);
+    } else if (e.k === 'line') poly(l, e.p, !!e.closed, e.h);
     else if (e.k === 'area') { poly(l, e.p, true); if (e.name) text(l, e.p[0], 15, e.name); }
-    else if (e.k === 'stroke') poly(l, simplify(unpackStroke(e.p, e.u).map((q) => [q.x, q.y]), 0.4), false);
+    else if (e.k === 'stroke') poly(l, simplify(unpackStroke(e.p, e.u).map((q) => [q.x, q.y]), 0.4), false, e.h);
     else if (e.k === 'hat') poly3(l, hatNok(e));
     else if (e.k === 'note') text(l, e.at, e.s || 15, e.t);
     else if (e.k === 'dim') {

@@ -5,11 +5,12 @@
 import type { BaseModel, BSolid, Box, BWall, XY, XYZ } from './types';
 import { boxOf, boxUnion, dist, NOBOX, rot } from './geom';
 import { ccw, duzleme, duzlemKur, normal, uzaya, V, type Duzlem, type Kati, type Kenar, type Sinif, type Yuz } from './hacim';
+import { zincirle } from './serit';
 import { kirp } from './kesit';
 
 /** Kesilince içi dolan gövde: üçgenlerin köşeleri dokuzar dokuzar */
 export interface Govde { id: string; s: Sinif; koyu: boolean; u: Float64Array; b: [XYZ, XYZ] }
-export interface GovdeModel { yuz: Yuz[]; kenar: Kenar[]; govde: Govde[]; kati: Kati[]; kutu: Box; /** plan kâğıdıyla aynı düzlemdeki döşeme */ zemin: XY[][] }
+export interface GovdeModel { yuz: Yuz[]; kenar: Kenar[]; govde: Govde[]; kati: Kati[]; kutu: Box; /** plan kâğıdıyla aynı düzlemdeki döşeme */ zemin: XY[][]; /** kavisli yüzlerin kâğıtları */ serit: Yuz[] }
 /** Bütün katların üst üste durduğu pafta */
 export const BINA = 'bina';
 export const binaMi = (b: Pick<BaseModel, 'level'> | null | undefined) => b?.level.guid === BINA;
@@ -107,11 +108,11 @@ function cerceve(n: XYZ, p: XYZ[]): Duzlem {
 const yonAdi = (n: XYZ) => (n[2] > 0.9995 ? 'ust' : n[2] < -0.9995 ? 'alt' : 'y' + ((Math.round((Math.atan2(n[1], n[0]) * 180) / Math.PI) + 360) % 360) + (Math.abs(n[2]) < 0.01 ? '' : 'e' + Math.round((Math.asin(n[2]) * 180) / Math.PI)));
 
 interface Yuzlu { h: Ham; id: string; s: Sinif; koyu: boolean; /** yalnız alttan görünür */ tavan: boolean; yuz: Yuz[] }
-interface Kurulu { walls: BWall[]; tamH: number; bina: boolean; l: Yuzlu[]; kesik: Map<number, GovdeModel>; kati: Kati[]; kutu: Box }
+interface Kurulu { serit: Yuz[]; walls: BWall[]; tamH: number; bina: boolean; l: Yuzlu[]; kesik: Map<number, GovdeModel>; kati: Kati[]; kutu: Box }
 const hazir = new WeakMap<BSolid[], Kurulu>();
 
 function kur(S: BSolid[], walls: BWall[], tamH: number, bina: boolean): Kurulu {
-  const W = new Map(walls.map((w) => [w.guid, w])), nes = new Map<string, Ham[]>(), l: Yuzlu[] = [], kati: Kati[] = []; let kutu: Box = NOBOX; for (const g of S) { const h = duzler(g); if (!h.duz.length) continue; const a = nes.get(g.guid); if (a) a.push(h); else nes.set(g.guid, [h]); }
+  const W = new Map(walls.map((w) => [w.guid, w])), nes = new Map<string, Ham[]>(), l: Yuzlu[] = [], kati: Kati[] = [], serit: Yuz[] = []; let kutu: Box = NOBOX; for (const g of S) { const h = duzler(g); if (!h.duz.length) continue; const a = nes.get(g.guid); if (a) a.push(h); else nes.set(g.guid, [h]); }
   for (const [guid, hs] of nes) {
     const id = 'b:' + guid, w = W.get(guid), L = w ? dist(w.a, w.b) : 0, D = new Map<Duz, { key: string; d: Duzlem; en?: number }>();
     // Duvarın iki ana yüzü gövdeden gelse de adını ve eksenini korur: çizim yerinde kalır
@@ -123,12 +124,13 @@ function kur(S: BSolid[], walls: BWall[], tamH: number, bina: boolean): Kurulu {
         let { key, d, en } = D.get(q) ?? { key: '', d: null as Duzlem | null, en: undefined }; if (!d) { const y = yonAdi(q.n), k = sira.get(y) ?? 0; sira.set(y, k + 1); key = on + y + (k ? '.' + k : ''); d = cerceve(q.n, q.p.flat()); if (w && y === 'ust' && !k && !g.part) d = { o: [w.a[0], w.a[1], d.o[2]], u: [(w.b[0] - w.a[0]) / L, (w.b[1] - w.a[1]) / L, 0], v: [-(w.b[1] - w.a[1]) / L, (w.b[0] - w.a[0]) / L, 0] }; }
         const D0 = d; yuz.push({ key, ad, s: YATAY.has(g.kind) && q.n[2] > 0.9995 ? 'zemin' : YATAY.has(g.kind) && q.n[2] < -0.5 ? 'tavan' : s, d, parca: birlestir(q.p.map((t) => ccw(t.map((r) => duzleme(D0, r))))), ...(en !== undefined ? { en } : {}), ...(s === 'cam' ? { bos: 1 as const } : {}) });
       }
+      if (s === 'duvar' && yuz.length > 4) serit.push(...zincirle(yuz, (i) => `${on}ser${i}`));
       l.push({ h, id, s, koyu: TASIYICI.has(g.kind), tavan, yuz });
       // Plandaki karşılığı olmayan duvarın ayak izi: ana doğrultu ve dış görünüşler bundan bulunur
       if (g.kind === 'wall' && !w) { const y = h.duz.filter((q) => Math.abs(q.n[2]) < 0.01).sort((a, b) => b.alan - a.alan)[0]; if (y) { const a = Math.atan2(y.n[0], -y.n[1]), p: XY[] = []; for (let i = 0; i < h.u.length; i += 3) p.push(rot([h.u[i], h.u[i + 1]], (-a * 180) / Math.PI)); const b = boxOf(p); kati.push({ p: ccw(([[b[0], b[1]], [b[2], b[1]], [b[2], b[3]], [b[0], b[3]]] as XY[]).map((q) => rot(q, (a * 180) / Math.PI))), z0: h.b[0][2], z1: h.b[1][2], s: 'duvar', gv: 1 }); } }
     }
   }
-  return { walls, tamH, bina, l, kesik: new Map(), kati, kutu };
+  return { serit, walls, tamH, bina, l, kesik: new Map(), kati, kutu };
 }
 
 /** H: duvarların kesildiği yükseklik; Infinity kesmez */
@@ -144,7 +146,7 @@ export function govdeModeli(S: BSolid[], walls: BWall[], tamH: number, H: number
     }
     if (h.b[1][2] > H + 0.05 && s !== 'cam') { const d = duzlemKur(ust, [0, 0, H]), parca = govdeIzi(G, d, ust, H).map(ccw); if (parca.length) { const y: Yuz = { key: id + '|ust', ad: h.g.name || AD[h.g.kind], s: koyu ? 'kesit' : s, d, parca, bos: 1 }; yuz.push(y); F.push({ y, id, g, koyu }); } }
   });
-  const m: GovdeModel = { yuz, kenar: [...kenarlar(F), ...kenarlar(T).map((e) => ({ ...e, s: 'tavan' as const }))], govde, kati: k.kati, kutu: k.kutu, zemin }; k.kesik.set(H, m); return m;
+  const m: GovdeModel = { yuz, kenar: [...kenarlar(F), ...kenarlar(T).map((e) => ({ ...e, s: 'tavan' as const }))], govde, kati: k.kati, kutu: k.kutu, zemin, serit: k.serit }; k.kesik.set(H, m); return m;
 }
 
 /* ---- bütün yapı ---- */

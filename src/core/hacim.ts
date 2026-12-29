@@ -5,7 +5,7 @@
  * Her yüzün bir anahtarı ve kendi (u,v) düzlemi vardır. Yüzeye çizilen eskiz bu düzlemde, cm olarak saklanır;
  * duvar taşınınca, BIM yeni sürümde duvarı kaydırınca ya da masa dönünce çizim onunla gider.
  */
-import type { Area, BaseModel, El, Furn, Kam, Wall, XY, XYZ, Yuzey } from './types';
+import type { Area, BaseModel, El, Furn, Kam, Line, Stroke, Wall, XY, XYZ, Yuzey } from './types';
 import type { Degen } from './aydinger';
 import { boxGrow, boxHit, boxOf, boxOk, boxUnion, dist, inPoly, NOBOX, rad, rot } from './geom';
 import type { Box } from './types';
@@ -13,9 +13,12 @@ import { basamaklar } from './merdiven';
 import { eskizNesne, tohum, type EskizTur, type Iz } from './siluet';
 import { figurBoyu, item } from './tefris';
 import { binaMi, govdeModeli, type Govde } from './govde';
+import { perdeDuzlemi, perdeMi, ustunde, zincirle } from './serit';
 
-/** o başlangıç, u sağa, v yukarı; u × v yüzün baktığı yöndür */
-export interface Duzlem { o: XYZ; u: XYZ; v: XYZ }
+/** Eğri boyunca açılan kâğıt. q: taban çizgisi, v yönüne dik; L: her noktanın kâğıttaki u'su */
+export interface Serit { q: XYZ[]; L: number[]; /** iki yüzüne de çizilir: perde */ iki?: 1 }
+/** o başlangıç, u sağa, v yukarı; u × v yüzün baktığı yöndür. ser varsa kâğıt düz değildir: u taban çizgisi boyunca ölçülür. */
+export interface Duzlem { o: XYZ; u: XYZ; v: XYZ; ser?: Serit }
 export type Sinif = 'duvar' | 'kesit' | 'zemin' | 'tavan' | 'tefris' | 'yumusak' | 'kapi' | 'cam' | 'merdiven' | 'kutle';
 export interface Yuz {
   key: string; ad: string; d: Duzlem; s: Sinif;
@@ -24,6 +27,7 @@ export interface Yuz {
   /** yalnız kalemin tutunması için: pencerenin içi de duvar yüzüdür */ gizli?: 1;
   /** kalem buna tutunmaz */ bos?: 1;
   /** duvar yüzünün eksen boyu */ en?: number;
+  /** eğri bir yüzün dilimi: kâğıdı bu anahtardaki yüzdür */ ser?: string;
 }
 export interface Kenar { a: XYZ; b: XYZ; s: Sinif; /** nesnenin anahtarı */ id: string }
 /** Düşey prizma; görünüş çiziminde kullanılır */
@@ -42,15 +46,36 @@ export const V = {
   bir: (a: XYZ): XYZ => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; },
 };
 export const normal = (d: Duzlem): XYZ => V.dis(d.u, d.v);
-export const uzaya = (d: Duzlem, p: XY): XYZ => [d.o[0] + d.u[0] * p[0] + d.v[0] * p[1], d.o[1] + d.u[1] * p[0] + d.v[1] * p[1], d.o[2] + d.u[2] * p[0] + d.v[2] * p[1]];
-export const duzleme = (d: Duzlem, p: XYZ): XY => { const q = V.cik(p, d.o); return [V.ic(q, d.u), V.ic(q, d.v)]; };
+/** u'nun düştüğü dilim */
+const dilimi = (s: Serit, u: number) => { let a = 0, b = s.L.length - 2; while (a < b) { const m = (a + b + 1) >> 1; if (s.L[m] <= u) a = m; else b = m - 1; } return a; };
+const dilim = (d: Duzlem, i: number): Duzlem => { const { q, L } = d.ser!, a = q[i], b = q[i + 1], k = 1 / (L[i + 1] - L[i]), u: XYZ = [(b[0] - a[0]) * k, (b[1] - a[1]) * k, (b[2] - a[2]) * k]; return { o: [a[0] - u[0] * L[i], a[1] - u[1] * L[i], a[2] - u[2] * L[i]], u, v: d.v }; };
+/** Noktanın değdiği yerdeki düz parça; koordinatı kâğıdınkiyle aynıdır */
+export const yerel = (d: Duzlem, p: XY): Duzlem => (d.ser ? dilim(d, dilimi(d.ser, p[0])) : d);
+/** Noktada yüzün baktığı yön */
+export const normalde = (d: Duzlem, p: XY): XYZ => (d.ser ? V.bir(normal(yerel(d, p))) : normal(d));
+/** Taban çizgisinden kâğıt; v taban çizgisine dik, birim */
+export function seritKur(q0: XYZ[], v: XYZ, iki = false): Duzlem { const q = q0.filter((p, i) => !i || V.boy(V.cik(p, q0[i - 1])) > 0.02), L = [0]; for (let i = 1; i < q.length; i++) L.push(L[i - 1] + V.boy(V.cik(q[i], q[i - 1]))); const k = V.cik(q.at(-1)!, q[0]); return { o: q[0], u: V.bir(V.boy(k) > 1 ? k : V.cik(q[1], q[0])), v, ser: { q, L, ...(iki ? { iki: 1 as const } : {}) } }; }
+/** Kaydedilen yüzeyin çizildiği andaki düzlemi */
+export const kayitDuzlemi = (y: Pick<Yuzey, 'o' | 'u' | 'v' | 'ser'>): Duzlem => { if (y.ser && y.ser.q.length > 5) { const q: XYZ[] = []; for (let i = 0; i + 2 < y.ser.q.length; i += 3) q.push([y.ser.q[i], y.ser.q[i + 1], y.ser.q[i + 2]]); return seritKur(q, y.v, !!y.ser.iki); } return { o: y.o, u: y.u, v: y.v }; };
+export const uzaya = (d0: Duzlem, p: XY): XYZ => { const d = d0.ser ? yerel(d0, p) : d0; return [d.o[0] + d.u[0] * p[0] + d.v[0] * p[1], d.o[1] + d.u[1] * p[0] + d.v[1] * p[1], d.o[2] + d.u[2] * p[0] + d.v[2] * p[1]]; };
+export const duzleme = (d: Duzlem, p: XYZ): XY => { const w = V.cik(p, d.o); return d.ser ? [ayagi(d.ser, V.art(p, d.v, -V.ic(w, d.v))), V.ic(w, d.v)] : [V.ic(w, d.u), V.ic(w, d.v)]; };
+/** Taban çizgisinin en yakın yeri; iki uçta çizgi kendi doğrultusunda uzar */
+function ayagi({ q, L }: Serit, w: XYZ): number {
+  const n = q.length - 1; let en = Infinity, u = 0; for (let i = 0; i < n; i++) { const a = q[i], x = q[i + 1][0] - a[0], y = q[i + 1][1] - a[1], z = q[i + 1][2] - a[2], t = ((w[0] - a[0]) * x + (w[1] - a[1]) * y + (w[2] - a[2]) * z) / (x * x + y * y + z * z), k = Math.min(1, Math.max(0, t)), d = (a[0] + x * k - w[0]) ** 2 + (a[1] + y * k - w[1]) ** 2 + (a[2] + z * k - w[2]) ** 2; if (d < en - 1e-9) { en = d; u = L[i] + ((!i && t < 0) || (i === n - 1 && t > 1) ? t : k) * (L[i + 1] - L[i]); } } return u;
+}
 /** Noktanın düzleme uzaklığı; yüzün baktığı yönde artı */
-export const uzaklik = (d: Duzlem, p: XYZ) => V.ic(V.cik(p, d.o), normal(d));
-export const otele = (d: Duzlem, k: number): Duzlem => (k ? { ...d, o: V.art(d.o, normal(d), k) } : d);
+export const uzaklik = (d: Duzlem, p: XYZ) => { if (!d.ser) return V.ic(V.cik(p, d.o), normal(d)); const q = duzleme(d, p), w = V.cik(p, uzaya(d, q)), l = V.boy(w); return V.ic(w, normalde(d, q)) < 0 ? -l : l; };
+export const otele = (d: Duzlem, k: number): Duzlem => (!k ? d : d.ser ? seritOtele(d, k) : { ...d, o: V.art(d.o, normal(d), k) });
+/** Eğri kâğıt her yerinden kendi baktığı yöne kayar; kâğıttaki koordinat değişmez */
+function seritOtele(d: Duzlem, k: number): Duzlem { const { q, L } = d.ser!, n = q.length - 1, N = Array.from({ length: n }, (_, i) => V.bir(normal(dilim(d, i)))), kap = V.boy(V.cik(q[0], q[n])) < 0.5, l = q.map((p, i): XYZ => { const a = i ? N[i - 1] : kap ? N[n - 1] : N[0], b = i < n ? N[i] : kap ? N[0] : N[n - 1], m = V.bir(V.art(a, b)); return V.art(p, m, k / Math.max(0.4, V.ic(m, b))); }); return { ...d, o: l[0], ser: { ...d.ser!, q: l, L } }; }
 export const ZEMIN: Duzlem = { o: [0, 0, 0], u: [1, 0, 0], v: [0, 1, 0] };
-export const ayniDuzlem = (a: Duzlem, b: Duzlem) => V.ic(normal(a), normal(b)) > 0.9999 && Math.abs(uzaklik(a, b.o)) < 0.5;
+export const ayniDuzlem = (a: Duzlem, b: Duzlem): boolean => a.ser || b.ser ? !!a.ser && !!b.ser && a.ser.q.length === b.ser.q.length && a.ser.q.every((p, i) => V.boy(V.cik(p, b.ser!.q[i])) < 0.5) : V.ic(normal(a), normal(b)) > 0.9999 && Math.abs(uzaklik(a, b.o)) < 0.5;
 /** Işının düzlemi kestiği yer; t < 0 ya da paralelse null */
-export function isinKes(o: XYZ, y: XYZ, d: Duzlem): { t: number; p: XY } | null { const n = normal(d), c = V.ic(n, y); if (Math.abs(c) < 1e-6) return null; const t = V.ic(V.cik(d.o, o), n) / c; return t > 0 ? { t, p: duzleme(d, V.art(o, y, t)) } : null; }
+export function isinKes(o: XYZ, y: XYZ, d: Duzlem): { t: number; p: XY } | null { if (d.ser) return seritKes(o, y, d); const n = normal(d), c = V.ic(n, y); if (Math.abs(c) < 1e-6) return null; const t = V.ic(V.cik(d.o, o), n) / c; return t > 0 ? { t, p: duzleme(d, V.art(o, y, t)) } : null; }
+/** Eğri kâğıtta ışına dönük ilk dilim; hiçbiri dönük değilse arkadan değdiği yer. Çizgi ucu geçince kâğıt üç metre kadar düz uzar. */
+function seritKes(o: XYZ, y: XYZ, d: Duzlem): { t: number; p: XY } | null {
+  const { L, iki } = d.ser!, n = L.length - 1; type H = { t: number; p: XY } | null; let on = null as H, arka = null as H, uc = null as H; for (let i = 0; i < n; i++) { const k = dilim(d, i), m = normal(k), c = V.ic(m, y); if (Math.abs(c) < 1e-6) continue; const t = V.ic(V.cik(k.o, o), m) / c; if (t <= 0) continue; const w = V.cik(V.art(o, y, t), k.o), u = V.ic(w, k.u) / V.ic(k.u, k.u), h = { t, p: [u, V.ic(w, d.v)] as XY }; if (u >= L[i] - 1e-6 && u <= L[i + 1] + 1e-6) { if (c < 0 || iki) { if (!on || t < on.t) on = h; } else if (!arka || t < arka.t) arka = h; } else if (((!i && u < 0 && u > -300) || (i === n - 1 && u > L[n] && u < L[n] + 300)) && (!uc || t < uc.t)) uc = h; } return on ?? arka ?? uc;
+}
 /**
  * Verilen yöne bakan düzlemin alışılmış yerleşimi: duvarda u sağa, v yukarı ve v = 0 zemindir (yükseklik doğrudan okunur);
  * yatay yüzde plan yönü, tavanda alttan bakış. yon: yatay yüzde u'nun yönü (dönmüş masanın üstü masayla döner).
@@ -63,7 +88,7 @@ export function duzlemKur(n: XYZ, o: XYZ, yon: XY = [1, 0]): Duzlem {
 
 /** Yüzeyin üstündeki a→b çizgisinden geçen, o yüzeye dik düzlem; göze bakan yüzü önde. Eğik çizgide düzlem de eğiktir. */
 export function dikDuzlem(d: Duzlem, a: XY, b: XY, goz: XYZ): Duzlem {
-  const A = uzaya(d, a), y = V.bir(V.cik(uzaya(d, b), A)); let n = V.bir(V.dis(y, normal(d))); if (V.ic(n, V.cik(goz, A)) < 0) n = V.art([0, 0, 0], n, -1); if (Math.abs(n[2]) < 1e-3) return duzlemKur([n[0], n[1], 0], A);
+  const A = uzaya(d, a), y = V.bir(V.cik(uzaya(d, b), A)); let n = V.bir(V.dis(y, normalde(d, [(a[0] + b[0]) / 2, 0]))); if (V.ic(n, V.cik(goz, A)) < 0) n = V.art([0, 0, 0], n, -1); if (Math.abs(n[2]) < 1e-3) return duzlemKur([n[0], n[1], 0], A);
   if (Math.abs(n[2]) > 0.999) { const l = Math.hypot(y[0], y[1]) || 1; return duzlemKur([0, 0, Math.sign(n[2])], A, [y[0] / l, y[1] / l]); } const u = V.bir(V.dis([0, 0, 1], n)); return { o: A, u, v: V.dis(n, u) };
 }
 
@@ -216,9 +241,23 @@ export function modelKur(base: BaseModel | null, els: El[], ay: ModelAyar): Mode
   }
   for (const s of base?.stairs ?? []) { const p = s.outline; if (p.length < 3 || gv('b:' + s.guid)) continue; for (let i = 0; i < p.length; i++) ciz([...p[i], 0], [...p[(i + 1) % p.length], 0], 'merdiven', 'b:' + s.guid); bimMerdiven(s, tamH).forEach((b, i) => prizma(`b:${s.guid}|b${i}`, 'Merdiven', b.p, Math.max(0, b.z - 24), b.z, 'merdiven', { o: p[0], yon: [1, 0] })); }
 
-  const bul = new Map<string, Yuz>(); for (const y of yuz) if (!bul.has(y.key)) bul.set(y.key, y); const m: Model = { yuz, kenar, kati, ...(G ? { govde: G.govde } : {}), figur, h: tamH, kutu: G?.kutu ?? NOBOX, bul };
+  /* --- perdeler: yüksekliği olan çizgiler --- */
+  const yz = new Map([...(ay.yuzeyler ?? [])].map((y) => [y.id, y])), serit: Yuz[] = [...(G?.serit ?? [])], perdeler: { e: Line | Stroke; y?: Yuzey }[] = []; for (const e of els) if (perdeMi(e)) { const y = e.yz ? yz.get(e.yz) : undefined; if (!e.yz) perde(e, ZEMIN); else if (y) perdeler.push({ e, y }); }
+  function perde(e: Line | Stroke, d0: Duzlem) {
+    const D = perdeDuzlemi(e, d0), id = 'e:' + e.id, key = id + '|ser', o = { renk: e.col, ser: key }; if (!D) return; const { q, L } = D.ser!, h = ay.kes && D.v[2] > 0.99 ? Math.min(Math.abs(e.h!), H - q[0][2]) : Math.abs(e.h!); if (h <= 0) return; const n = q.length - 1, U = (p: XYZ): XYZ => V.art(p, D!.v, h), dik = Math.abs(D.v[2]) > 0.99, kap = V.boy(V.cik(q[0], q[n])) < 0.5; let once: XYZ | null = kap ? V.bir(V.cik(q[n], q[n - 1])) : null;
+    for (let i = 0; i < n; i++) {
+      const a = q[i], b = q[i + 1], l = L[i + 1] - L[i], u = V.bir(V.cik(b, a)), p: XY[] = [[0, 0], [l, 0], [l, h], [0, h]]; ekle(`${id}|o${i}`, 'Perde', 'kutle', { o: a, u, v: D.v }, [p], o); ekle(`${id}|a${i}`, 'Perde', 'kutle', { o: b, u: V.art([0, 0, 0], u, -1), v: D.v }, [p], o);
+      ciz(a, b, 'kutle', id); ciz(U(a), U(b), 'kutle', id); if (!once || V.ic(once, u) < 0.81) ciz(a, U(a), 'kutle', id); once = u; if (dik) { const x = u[1] * 0.5, y = -u[0] * 0.5; kati.push({ p: ccw([[a[0] + x, a[1] + y], [b[0] + x, b[1] + y], [b[0] - x, b[1] - y], [a[0] - x, a[1] - y]]), z0: Math.min(a[2], U(a)[2]), z1: Math.max(a[2], U(a)[2]), s: 'kutle' }); }
+    }
+    if (!kap) ciz(q[n], U(q[n]), 'kutle', id); serit.push({ key, ad: 'Perde', s: 'kutle', d: D, parca: L.slice(1).map((l, i): XY[] => [[L[i], 0], [l, 0], [l, h], [L[i], h]]), renk: e.col });
+  }
+  /* --- yuvarlak kolon: dilimleri tek kâğıttır --- */
+  for (const k of kolon) if (!gv(k.id) && k.p.length > 8) serit.push(...zincirle(yuz.filter((y) => y.key.startsWith(k.id + '|')), (i) => `${k.id}|ser${i}`));
+
+  const bul = new Map<string, Yuz>(); for (const y of serit) bul.set(y.key, y); for (const y of yuz) if (!bul.has(y.key)) bul.set(y.key, y); const m: Model = { yuz, kenar, kati, ...(G ? { govde: G.govde } : {}), figur, h: tamH, kutu: G?.kutu ?? NOBOX, bul };
   /* --- kütleler: yüksekliği olan alanlar; duvara çizilmiş alan duvardan dışarı çıkar --- */
-  const yz = new Map([...(ay.yuzeyler ?? [])].map((y) => [y.id, y])); for (const e of els) if (e.k === 'area' && e.h && e.p.length > 2) { const y = e.yz ? yz.get(e.yz) : undefined; if (e.yz && !y) continue; kutle(e, y ? yuzeyDuzlemi(m, y) : ZEMIN); }
+  for (const e of els) if (e.k === 'area' && e.h && e.p.length > 2) { const y = e.yz ? yz.get(e.yz) : undefined; if (e.yz && !y) continue; const d = y ? yuzeyDuzlemi(m, y) : ZEMIN; if (d.ser) continue; const n0 = yuz.length; kutle(e, d); if (e.p.length > 4) for (const s of zincirle(yuz.slice(n0), (i) => `e:${e.id}|ser${i}`)) bul.set(s.key, s); }
+  const ns = serit.length; for (const { e, y } of perdeler) perde(e, yuzeyDuzlemi(m, y!)); for (const y of serit.slice(ns)) bul.set(y.key, y);
   function kutle(e: Area, d: Duzlem) {
     const n = normal(d), p = ccw(e.p), h = e.h!, ters = h < 0, id = 'e:' + e.id, ad = e.name || 'Kütle', o = { renk: e.col }; if (Math.abs(n[2]) > 0.99 && n[2] > 0 && !ters) { const z = d.o[2]; prizma(id, ad, p.map((q) => { const w = uzaya(d, q); return [w[0], w[1]] as XY; }), z, z + h, 'kutle', { o: [d.o[0], d.o[1]], yon: [d.u[0], d.u[1]] }, o); return; }
     const alt = p.map((q) => uzaya(d, q)), ust = alt.map((q) => V.art(q, n, h)), D = otele(d, h), yuzu = (k: string, l: XYZ[], y: XYZ) => { const b = duzlemKur(y, y[2] > 0.7 || y[2] < -0.7 ? l[0] : l.reduce((a, q) => (V.ic(q, V.dis([0, 0, 1], y)) < V.ic(a, V.dis([0, 0, 1], y)) ? q : a)), [Math.abs(d.u[2]) < 0.5 ? d.u[0] : 1, Math.abs(d.u[2]) < 0.5 ? d.u[1] : 0]); ekle(`${id}|${k}`, ad, 'kutle', b, [ccw(l.map((q) => duzleme(b, q)))], o); };
@@ -268,7 +307,7 @@ export function bugunkuYuz(m: Model | null, y: Pick<Yuzey, 'ref' | 'o' | 'u' | '
  * duvarın boyu da değiştiyse çizim iki ucun ortak kayması kadar gider: yalnız uzayan duvarda yerinde durur, taşınıp uzayanla taşınır.
  */
 export function yuzeyDuzlemi(m: Model | null, y: Yuzey): Duzlem {
-  const ilk: Duzlem = { o: y.o, u: y.u, v: y.v }, f = bugunkuYuz(m, y); if (!f) return otele(ilk, y.d ?? 0);
+  const ilk = kayitDuzlemi(y), f = bugunkuYuz(m, y); if (!f) return otele(ilk, y.d ?? 0);
   if (f.en !== undefined && y.en !== undefined && Math.abs(f.en - y.en) > 0.5 && V.ic(normal(f.d), normal(ilk)) > 0.9999) { const s = -duzleme(f.d, ilk.o)[0], e = s + f.en - y.en, k = s * e <= 0 ? 0 : Math.abs(s) < Math.abs(e) ? s : e; return otele({ ...f.d, o: uzaya(f.d, [k - s, 0]) }, y.d ?? 0); }
   return otele(f.d, y.d ?? 0);
 }
@@ -302,6 +341,13 @@ export function gorunusCiz(m: Model, d: Duzlem, on: number, arka: number): { par
   if (cizgi.length && Math.abs(n[2]) < 0.01) { const x = cizgi.flat().map((p) => p[0]); cizgi.push([[Math.min(...x) - 60, 0], [Math.max(...x) + 60, 0]]); }
   return { parca: parca.sort((a, b) => a.q - b.q).map(({ q: _q, ...p }) => p), cizgi };
 }
+/** Eğri yüzeyin açılmış hâli: kendi kenarları ve boşlukları, düz kâğıtta */
+export function acilim(m: Model, d: Duzlem): { parca: GorunusParca[]; cizgi: [XY, XY][] } {
+  const cizgi: [XY, XY][] = [], n = d.ser!.L.at(-1)!, s = d.ser!, kap = V.boy(V.cik(s.q[0], s.q.at(-1)!)) < 0.5; for (const e of m.kenar) if (e.s !== 'cam' && ustunde(d, e.a, e.b)) { let a = duzleme(d, e.a), b = duzleme(d, e.b); /* kapanan kâğıtta ek yeri iki uçta birden okunur */ if (kap && Math.abs(a[0] - b[0]) > n / 2) { if (a[0] < b[0]) a = [a[0] + n, a[1]]; else b = [b[0] + n, b[1]]; } if (dist(a, b) > 0.1) cizgi.push([a, b]); }
+  if (Math.abs(d.v[2]) > 0.99) cizgi.push([[-60, -d.o[2]], [n + 60, -d.o[2]]]); return { parca: [], cizgi };
+}
+/** Yüzün düzlemindeki dolu parçalar; eğri yüzde açılmış kâğıtta */
+export const parcalari = (m: Model, key: string): XY[][] => { const f = m.bul.get(key); return f?.d.ser ? f.parca : m.yuz.filter((y) => y.key === key).flatMap((y) => y.parca); };
 export const modelKutusu = (m: Model): Box => (boxOk(m.kutu) ? m.kutu : [-300, -200, 300, 200]);
 
 /* ---- dokunma ---- */
@@ -324,7 +370,7 @@ const YON: [string, XY][] = [['+X', [1, 0]], ['+Y', [0, 1]], ['-X', [-1, 0]], ['
 export function yuzeyOzetleri(m: Model | null, yuz: Iterable<Yuzey>, els: El[], oda: (p: XY) => string): YuzeyOzet[] {
   const l = [...yuz], out: YuzeyOzet[] = []; let L = 6; while (L < 24 && new Set(l.map((y) => y.id.slice(0, L))).size < l.length) L += 2;
   for (const y of l) {
-    const e = els.filter((x) => x.yz === y.id); if (!e.length) continue; const d = yuzeyDuzlemi(m, y), n = normal(d), f = bugunkuYuz(m, y), [kim, ...kalan] = (f?.key ?? y.ref).split('|'), q = e.map((x) => (x.k === 'stroke' ? [x.p[0] / (x.u ?? 10), x.p[1] / (x.u ?? 10)] : 'p' in x ? x.p[0] : x.k === 'dim' ? x.a : x.at) as XY)[0], w = V.art(uzaya(d, q), n, 25);
+    const e = els.filter((x) => x.yz === y.id); if (!e.length) continue; const d = yuzeyDuzlemi(m, y), f = bugunkuYuz(m, y), [kim, ...kalan] = (f?.key ?? y.ref).split('|'), q = e.map((x) => (x.k === 'stroke' ? [x.p[0] / (x.u ?? 10), x.p[1] / (x.u ?? 10)] : 'p' in x ? x.p[0] : x.k === 'dim' ? x.a : x.at) as XY)[0], n = normalde(d, q), w = V.art(uzaya(d, q), n, 25);
     out.push({ no: y.id.slice(0, L), id: y.id, ad: y.ad, ...(kim.startsWith('b:') ? { guid: kim.slice(2) } : kim.startsWith('k:b.') ? { guid: kim.slice(4).replace(/~$/, '') } : kim.startsWith('e:') ? { nesne: kim.slice(2) } : {}), yuz: kalan.join('|') || (kim.startsWith('s:') ? 'serbest' : kim.startsWith('k:') ? 'kesit' : kim.startsWith('g:') ? 'görünüş' : kim.startsWith('a:') ? 'bakış' : kim), ...(f || kim === 'zemin' || kim.startsWith('s:') || kim.startsWith('a:') ? {} : { kopuk: 1 as const }), kay: y.d ?? 0, mekan: y.kam ? '' : oda([w[0], w[1]]), ...(y.kam ? { kam: y.kam } : {}), bak: n[2] > 0.7 ? 'yukarı' : n[2] < -0.7 ? 'aşağı' : 'planda ' + YON.reduce((a, b) => (b[1][0] * n[0] + b[1][1] * n[1] > a[1][0] * n[0] + a[1][1] * n[1] ? b : a))[0], d, els: e });
   }
   return out;

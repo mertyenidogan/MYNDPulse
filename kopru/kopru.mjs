@@ -24,7 +24,9 @@ import { dirname, isAbsolute, join, normalize } from 'node:path';
 const SURUM = 2, KAPI = Number(process.env.MYND_KOPRU_KAPI ?? 47826), WIN = process.platform === 'win32', AYAR = process.env.MYND_KOPRU_AYAR ?? join(homedir(), '.mynd-kopru.json'), EN_COK = 30e6, SURE = 15 * 60_000;
 
 const ayarOku = () => { try { const j = JSON.parse(readFileSync(AYAR, 'utf8')); return j && typeof j === 'object' ? j : {}; } catch { return {}; /* ilk çalıştırma */ } };
-const ayarYaz = (o) => writeFileSync(AYAR, JSON.stringify({ ...ayarOku(), ...o }), { mode: 0o600 });
+/** Yarım dosya hiç görünmez: yanına yazılır, tek hamlede yerine geçer. Dosyayı o an başka program tutuyorsa (Windows) doğrudan yazılır. */
+const saglamYaz = (yol, veri, o) => { const g = `${yol}.${process.pid}.yaz`; writeFileSync(g, veri, o); try { renameSync(g, yol); } catch { rmSync(g, { force: true }); writeFileSync(yol, veri, o); } };
+const ayarYaz = (o) => saglamYaz(AYAR, JSON.stringify({ ...ayarOku(), ...o }), { mode: 0o600 });
 
 /* ---- bağlantı kodu ---- */
 function kodOku() {
@@ -97,7 +99,7 @@ let KLASOR = '', GELEN = '', DONEN = '', CIKTI = '', klasorHata = 'Klasör açı
 /** Klasörü açar ve gerçekten yazılabildiğine bakar; yeri MYND BIM'in okuduğu dosyaya yazar */
 function klasorAc(yol) {
   for (const b of BOLUM) mkdirSync(join(yol, b), { recursive: true }); const d = join(yol, 'cikti', `.deneme.${process.pid}`); writeFileSync(d, ''); rmSync(d);
-  KLASOR = yol; [GELEN, DONEN, CIKTI] = BOLUM.map((b) => join(yol, b)); klasorHata = ''; writeFileSync(IZ, JSON.stringify({ klasor: KLASOR, gelen: GELEN, donen: DONEN, cikti: CIKTI }, null, 2));
+  KLASOR = yol; [GELEN, DONEN, CIKTI] = BOLUM.map((b) => join(yol, b)); klasorHata = ''; saglamYaz(IZ, JSON.stringify({ klasor: KLASOR, gelen: GELEN, donen: DONEN, cikti: CIKTI }, null, 2));
 }
 const HATA = { EACCES: 'yazma izni yok', EPERM: 'yazma izni yok', EROFS: 'yazma izni yok', ENOENT: 'sürücü ya da klasör yok', ENOTDIR: 'bu ad bir dosya', EEXIST: 'bu ad bir dosya', ENOSPC: 'disk dolu' }, neden = (e) => HATA[e.code] ?? e.code ?? e.message;
 /** Ayardaki klasör o an yoksa (çıkarılmış disk) başka yere yazılmaz: söylenir, takılınca yeniden denenir */
