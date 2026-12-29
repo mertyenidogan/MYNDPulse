@@ -9,7 +9,7 @@ const html = `<!DOCTYPE html>
 <head>
 <meta charset="utf-8">
 <title>MYND Eskiz</title>
-<meta name="claude:search" content="Mimari eskiz programı: plan altlığı üzerinde kalem, duvar, ölçü, not ve tefriş; öneri ve revizyon, BIM ve DXF aktarımı, Claude ve ChatGPT ile yerleşim önerisi. Tablet, telefon ve bilgisayarda eşitlenir.">
+<meta name="claude:search" content="Mimari eskiz programı: plan ve 3B yapı üzerinde kalem, duvar, ölçü, not ve tefriş; kesit, görünüş, güneş ve gölge; öneri ve revizyon, BIM ve DXF aktarımı, Claude ile yerleşim önerisi. Tablet, telefon ve bilgisayarda eşitlenir.">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <style>${C}</style>
 </head>
