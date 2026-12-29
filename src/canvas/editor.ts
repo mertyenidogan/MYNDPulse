@@ -3,6 +3,7 @@ import type { App } from '../app';
 import type { Area, Box, Dim, El, Furn, Img, Line, Note, Stroke, Wall, XY } from '../core/types';
 import { area, boxGrow, boxHit, boxOf, boxOk, boxUnion, closestOnSeg, dist, girme, inPoly, m2, mt, normDeg, ortho, packStroke, pathDist, pathLen, r1, rad, rot, segHit, snapGrid, thinStroke, type PP } from '../core/geom';
 import { boyaOturt, boyYazi, iz } from '../core/aile';
+import { donNokta, donustur, dugumCek, dugumEkle, dugumle, dugumluCizgi, dugumSil, kutuKose, yumusat, type Donusum, type Dugumlu } from '../core/donusum';
 import { merdivenBilgi, merdivenCek, merdivenPlan } from '../core/merdiven';
 import { item } from '../core/tefris';
 import { snapIntoWall, snapToWall, wallAxes } from '../core/base';
@@ -11,14 +12,18 @@ import { dimPts, drawBase, drawDim, drawEl, drawEls, drawFurn, drawGrid, elBox, 
 import { CanliCizgi, BasincOku, ortu, uc, type Mod } from './murekkep';
 
 const MAVI = '#2563EB', UYARI = '#D7262B', /** uç tuvalinin kenarı, piksel */ UC = 200;
-type Handle = { t: 'don' | 'kose' | 'uc' | 'olcu'; i: number; p: XY };
+/** ara: iki noktanın ortası, çekince yeni nokta olur */
+type Handle = { t: 'don' | 'kose' | 'uc' | 'olcu' | 'ara'; i: number; p: XY };
+/** Çoklu seçimin ortak kutusu */
+interface Grup { els: El[]; b: Box }
 type Drag =
   | { t: 'ciz'; id: number; cz: CanliCizgi; tahmin: PP[]; bs: BasincOku; m: Stroke['m']; col: string; w: number; pen: boolean; at: number; hold?: ReturnType<typeof setTimeout>; duz?: [XY, XY]; from: XY }
   | { t: 'sekil'; id: number; k: 'cizgi' | 'dikdortgen' | 'olcu' | 'kalibre'; a: XY; b: XY; moved: boolean }
   | { t: 'tasi'; id: number; from: XY; els: El[]; now: El[]; moved: boolean; esik: number; tek?: string; yeni?: boolean; /** Shift ya da Ctrl basılı: dokunuş seçime ekler ya da çıkarır, sürükleyiş kopyalar */ ek?: boolean }
-  | { t: 'tutamac'; id: number; h: Handle; e: El; now: El }
+  | { t: 'tutamac'; id: number; h: Handle; e: El; now: El; /** çekilen hâlin başlangıcı: yeni nokta eklenmiş olabilir */ b: El; s0?: Dugumlu; from: XY; moved: boolean; esik: number }
+  | { t: 'grup'; id: number; kip: 'olcek' | 'don'; g: Grup; d: Donusum; bas: XY; /** sabit kalan köşe ve ilk tutulan köşe */ c0: XY; k0: XY; moved: boolean; /** S tuşu: düğme basılı değilken fareyi izler */ tus?: boolean }
   | { t: 'sil'; id: number; last: XY; hit: Map<string, El[] | null>; /** nesne silgisi: silinecekler */ nesne?: El[]; bas: XY; tol: number }
-  | { t: 'kement'; id: number; pts: XY[]; rect: boolean; add: boolean }
+  | { t: 'kement'; id: number; pts: XY[]; rect: boolean; add: boolean; /** üstünde başladığı nesne: çizmeden kaldırınca o seçilir */ tek?: string }
   | { t: 'kaydir'; id: number; last: XY; from: XY; tap?: boolean; /** parmak bu kadar gitmeden tuval kıpırdamaz */ esik?: number }
   | { t: 'koy'; id: number };
 /** Öbür cihaza canlı gösterilen: imleç ve çizilmekte olan çizgi */
@@ -100,7 +105,9 @@ export class Editor {
   private hedef(from: XY | undefined, w: XY, alt = false): XY { const p = this.snap(w, from, alt); if (!from || !this.girdi) return p; const P = this.app.prefs; return this.boy(from, this.snapAt ? p : alt ? w : P.dik ? ortho(from, w, 180, 90) : P.snap ? ortho(from, w, 7) : w); }
   /** true: tuş uzunluk olarak alındı */
   yaz(k: string): boolean {
-    const g = this.drag, P = this.poly, s = g?.t === 'sekil' && (g.k === 'cizgi' || g.k === 'olcu') ? g : null; if (!P && !s) return false;
+    const g = this.drag, P = this.poly, s = g?.t === 'sekil' && (g.k === 'cizgi' || g.k === 'olcu') ? g : null;
+    if (g?.t === 'grup' && g.tus) { if (k === 'Enter') { this.grupBitir(g); return true; } if (k === 'Backspace') this.girdi = this.girdi.slice(0, -1); else if (/^[0-9]$/.test(k)) this.girdi = (this.girdi + k).slice(0, 4); else return false; const n = +this.girdi; if (n > 0) this.grupVer(g, { c: g.c0, k: Math.max(0.02, n / 100) }); else if (this.hover) this.grupSur(g, this.hover); this.redrawLive(); return true; }
+    if (!P && !s) return false;
     if (k === 'Enter') { if (!this.girdi) return false; if (P) { if (dist(P.cur, P.p.at(-1)!) > 0.5) P.p.push(P.cur); this.girdi = ''; this.app.changed(); } this.redrawLive(); return true; }
     if (k === 'Backspace') { if (!this.girdi) return false; this.girdi = this.girdi.slice(0, -1); } else if (/^[0-9]$/.test(k) || ((k === ',' || k === '.') && this.girdi && !/[.,]/.test(this.girdi))) this.girdi = (this.girdi + k).slice(0, 7); else return false;
     const w = this.hover; if (P) { const f = P.p.at(-1)!; P.cur = this.hedef(f, w ?? P.cur); } else if (s) s.b = this.hedef(s.a, w ?? s.b); this.redrawLive(); return true;
@@ -145,7 +152,7 @@ export class Editor {
     }
     this.yenidenMurekkep();
   }
-  private hidden(): Set<string> { const g = this.drag; if (g?.t === 'tasi' && g.moved) return new Set(g.els.map((e) => e.id)); if (g?.t === 'tutamac') return new Set([g.e.id]); if (g?.t === 'sil') return new Set(g.hit.keys()); return new Set(); }
+  private hidden(): Set<string> { const g = this.drag; if (g?.t === 'tasi' && g.moved) return new Set(g.els.map((e) => e.id)); if (g?.t === 'tutamac') return new Set([g.e.id]); if (g?.t === 'grup' && g.moved) return new Set(g.g.els.map((e) => e.id)); if (g?.t === 'sil') return new Set(g.hit.keys()); return new Set(); }
 
   private renk(g: Extract<Drag, { t: 'ciz' }>) { return uc(g.m).carp ? g.col : murekkep(g.col, KAGIT[this.app.prefs.paper]); }
   /** Kalemin yatıklığı: 48° altında ucun yanı değmeye başlar, 20°’de tam yan */
@@ -175,7 +182,7 @@ export class Editor {
     const dolu = !!(this.poly || app.sel.size || this.snapAt || this.peers.length || (this.ghostFurn && app.place) || (app.prefs.tool === 'silgi' && this.hover) || (g && (g.t === 'ciz' ? g.duz : g.t !== 'kaydir'))), gor = dolu ? '' : 'hidden'; if (this.l.style.visibility !== gor) this.l.style.visibility = gor; if (!dolu) { if (g?.t === 'ciz') this.paintU(); return; }
     c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, this.l.width, this.l.height); cam.apply(c, this.dpr); c.globalAlpha = 1;
     if (g?.t === 'ciz') { if (g.duz) { c.strokeStyle = this.renk(g); c.lineWidth = g.w; c.lineCap = 'round'; c.beginPath(); c.moveTo(...g.duz[0]); c.lineTo(...g.duz[1]); c.stroke(); } else this.paintU(); }
-    if (g?.t === 'tasi' && g.moved) for (const e of g.now) drawEl(d, e); if (g?.t === 'tutamac') drawEl(d, g.now); if (g?.t === 'sil') for (const l of g.hit.values()) if (l) for (const e of l) drawEl(d, e);
+    if (g?.t === 'tasi' && g.moved) for (const e of g.now) drawEl(d, e); if (g?.t === 'grup' && g.moved) this.grupCiz(d, g); if (g?.t === 'tutamac') drawEl(d, g.now); if (g?.t === 'sil') for (const l of g.hit.values()) if (l) for (const e of l) drawEl(d, e);
     if (g?.t === 'sil' && g.nesne) for (const e of g.nesne) { c.save(); c.globalAlpha = 0.35; drawEl(d, e); c.restore(); this.silIsareti(d, e); }
     if (app.prefs.tool === 'silgi' && app.prefs.silNesne && this.hover && !g) { const e = this.pickSil(this.hover, 7 / z); if (e) this.silIsareti(d, e); }
     if (g?.t === 'sekil') this.shape(d, g); if (this.poly) this.drawPoly(d);
@@ -204,14 +211,77 @@ export class Editor {
   }
   private selection(d: Draw) {
     const sel = this.selEls(); if (!sel.length) return; const { c, z } = d; c.strokeStyle = MAVI; c.lineWidth = 1.6 / z;
+    if (this.drag?.t === 'grup') { this.grupKutu(d); return; }
     if (sel.length === 1) {
       const e = sel[0]; if (e.k === 'furn') this.kontrol(d, e); if (e.k === 'furn' || e.k === 'img') { const q = e.k === 'furn' ? furnCorners(e) : imgCorners(e); c.strokeStyle = MAVI; c.lineWidth = 1.6 / z; c.beginPath(); q.forEach((p, i) => (i ? c.lineTo(...p) : c.moveTo(...p))); c.closePath(); c.stroke(); }
-      else if (e.k === 'line' || e.k === 'wall' || e.k === 'area') { c.beginPath(); e.p.forEach((p, i) => (i ? c.lineTo(...p) : c.moveTo(...p))); if (e.k === 'area' || e.closed) c.closePath(); c.stroke(); } else this.boxRect(c, elBox(e), z);
+      else if (e.k === 'line' || e.k === 'wall' || e.k === 'area') { c.beginPath(); e.p.forEach((p, i) => (i ? c.lineTo(...p) : c.moveTo(...p))); if (e.k === 'area' || e.closed) c.closePath(); c.stroke(); } else if (e.k === 'stroke') { c.save(); c.globalAlpha = 0.3; c.lineCap = c.lineJoin = 'round'; c.lineWidth = e.w + 4 / z; c.stroke(this.izYolu(e)); c.restore(); } else this.boxRect(c, elBox(e), z);
       if (this.drag?.t === 'tasi' && this.drag.moved) return;
-      for (const h of this.handles(e)) { c.beginPath(); if (h.t === 'don') { const t = this.rotBase(e); c.moveTo(...t); c.lineTo(...h.p); c.stroke(); c.beginPath(); c.arc(...h.p, 7.5 / z, 0, 7); c.fillStyle = MAVI; } else { c.arc(...h.p, 6 / z, 0, 7); c.fillStyle = '#fff'; } c.fill(); c.stroke(); }
+      const sn = this.noktaSec?.id === e.id ? this.noktaSec.i : -1; for (const h of this.handles(e)) { c.beginPath(); if (h.t === 'ara') { c.arc(...h.p, 3.4 / z, 0, 7); c.save(); c.globalAlpha = 0.75; c.fillStyle = '#fff'; c.fill(); c.lineWidth = 1.1 / z; c.stroke(); c.restore(); continue; } if (h.t === 'uc' && h.i === sn) { c.arc(...h.p, 7 / z, 0, 7); c.fillStyle = MAVI; c.fill(); c.strokeStyle = '#fff'; c.stroke(); c.strokeStyle = MAVI; continue; } if (h.t === 'don') { const t = this.rotBase(e); c.moveTo(...t); c.lineTo(...h.p); c.stroke(); c.beginPath(); c.arc(...h.p, 7.5 / z, 0, 7); c.fillStyle = MAVI; } else { c.arc(...h.p, 6 / z, 0, 7); c.fillStyle = '#fff'; } c.fill(); c.stroke(); }
       if (this.drag?.t === 'tutamac') { const n = this.drag.now; if (n.k === 'furn') this.label(d, this.drag.h.p, this.drag.h.t === 'don' ? `${Math.round(normDeg(n.r))}°` : n.mer ? `${merdivenBilgi(n.f, n.mer).yazi} · kol ${Math.round(n.mer.g)}` : `${/kişi$/.test(boyYazi(n, [])) ? boyYazi(n, []) + ' · ' : ''}${Math.round(n.w)} × ${Math.round(n.d)} cm`); else if (n.k === 'line' || n.k === 'wall') this.label(d, this.drag.h.p, mt(pathLen(n.p, !!n.closed))); else if (n.k === 'area') this.label(d, this.drag.h.p, m2(area(n.p))); else if (n.k === 'dim') this.label(d, this.drag.h.p, mt(dist(n.a, n.b))); }
-    } else { c.setLineDash([5 / z, 3 / z]); for (const e of sel) this.boxRect(c, elBox(e), z); c.setLineDash([]); }
+    } else {
+      // Seçilen çizgiler kendi izinden mavi parlar; öbür nesneler kutusuyla
+      c.save(); c.lineCap = c.lineJoin = 'round'; for (const e of sel) if (e.k === 'stroke' || e.k === 'line') { c.globalAlpha = 0.34; c.lineWidth = e.w + 4 / z; c.stroke(this.izYolu(e)); } c.restore();
+      c.lineWidth = 1.2 / z; c.setLineDash([5 / z, 3 / z]); for (const e of sel) if (e.k !== 'stroke' && e.k !== 'line') this.boxRect(c, elBox(e), z); c.setLineDash([]);
+    }
+    this.grupKutu(d);
   }
+  private izler = new WeakMap<El, Path2D>();
+  private izYolu(e: Stroke | Line) { let p = this.izler.get(e); if (!p) { p = new Path2D(); (e.k === 'line' ? e.p : strokePts(e).map((q) => [q.x, q.y] as XY)).forEach((q, i) => (i ? p!.lineTo(...q) : p!.moveTo(...q))); if (e.k === 'line' && e.closed) p.closePath(); this.izler.set(e, p); } return p; }
+
+  /* ---- ortak kutu: büyütme ve döndürme ---- */
+  /** Birden çok nesne ya da tek bir kalem çizgisi köşelerinden büyür, altındaki tutamaçtan döner */
+  private grup(hepsi = false): Grup | null {
+    const { app } = this; if (app.readonly || !app.sel.size) return null; const els = app.els.filter((e) => app.sel.has(e.id) && app.editable(e)); if (!els.length || (!hepsi && els.length === 1 && (els[0].k !== 'stroke' || this.nok?.id === els[0].id))) return null;
+    const b = els.length === 1 && els[0].k === 'furn' ? boxOf([[els[0].at[0], els[0].at[1]]]) : elsBox(els); return boxOk(b) ? { els, b } : null;
+  }
+  private grupTut(g: Grup): Handle[] { const p = 7 / this.cam.z, b = boxGrow(g.b, p); return [...kutuKose(b).map((q, i): Handle => ({ t: 'kose', i, p: q })), { t: 'don', i: 0, p: [(b[0] + b[2]) / 2, b[1] - 26 / this.cam.z] }]; }
+  private grupKutu(d: Draw) {
+    const { c, z } = d, D = this.drag, s = D?.t === 'grup' ? D : null, g = s?.g ?? (D && D.t !== 'kaydir' ? null : this.grup()); if (!g) return; const f = donNokta(s?.d ?? { c: [0, 0] }), H = this.grupTut(g), q = H.slice(0, 4).map((h) => f(h.p)), don = f(H[4].p), alt = f([H[4].p[0], H[0].p[1]]);
+    c.save(); c.strokeStyle = MAVI; c.lineWidth = 1.4 / z; c.beginPath(); q.forEach((p, i) => (i ? c.lineTo(...p) : c.moveTo(...p))); c.closePath(); c.moveTo(...alt); c.lineTo(...don); c.stroke(); for (const p of q) { c.beginPath(); c.arc(...p, 6 / z, 0, 7); c.fillStyle = '#fff'; c.fill(); c.stroke(); } c.beginPath(); c.arc(...don, 7.5 / z, 0, 7); c.fillStyle = MAVI; c.fill(); c.restore();
+    if (s) { const k = s.d.k ?? 1, b = g.b; this.label(d, s.kip === 'don' ? don : s.tus ? this.hover ?? q[2] : q[(kutuKose(b).findIndex((p) => dist(p, s.k0) < 0.01) + 4) % 4], s.kip === 'don' ? `${Math.round(s.d.a ?? 0)}°` : `%${this.girdi || Math.round(k * 100)} · ${mt((b[2] - b[0]) * k)} × ${mt((b[3] - b[1]) * k)}`, !!this.girdi); }
+  }
+  /** Sürerken çizgiler yeniden kurulmaz, tuvalin ölçeği değişir */
+  private grupCiz(d: Draw, g: Extract<Drag, { t: 'grup' }>) {
+    const { c } = d, o = g.d, k = o.k ?? 1, [x, y] = rot([k, 0], o.a ?? 0), D = { ...d, z: d.z * k }; for (const e of g.g.els) { if (e.k !== 'stroke' && e.k !== 'line' && e.k !== 'img') { drawEl(d, donustur(e, o)); continue; } c.save(); c.translate(...o.c); c.transform(x, y, -y, x, 0, 0); c.translate(-o.c[0], -o.c[1]); drawEl(D, e); c.restore(); }
+  }
+  private grupBasla(id: number, kip: 'olcek' | 'don', g: Grup, bas: XY, c0: XY, k0: XY, tus = false): Extract<Drag, { t: 'grup' }> { this.girdi = ''; const d = { t: 'grup' as const, id, kip, g, d: { c: c0, k: 1, a: 0 }, bas, c0, k0, moved: false, tus }; this.drag = d; return d; }
+  private grupSur(g: Extract<Drag, { t: 'grup' }>, w: XY, shift = false, alt = false) {
+    if (g.kip === 'don') { const A = (p: XY) => (Math.atan2(p[1] - g.c0[1], p[0] - g.c0[0]) * 180) / Math.PI; let a = ((A(w) - A(g.bas) + 540) % 360) - 180; const n = Math.round(a / 15) * 15; if (!alt && (shift || Math.abs(a - n) < 3)) a = n; this.grupVer(g, { c: g.c0, a: r1(a) }); return; }
+    if (this.girdi) return; const orta: XY = [(g.g.b[0] + g.g.b[2]) / 2, (g.g.b[1] + g.g.b[3]) / 2], c = alt && !g.tus ? orta : g.c0; let k: number;
+    if (g.tus) { const r = dist(g.bas, c); k = 1 + (dist(w, c) - r) / Math.max(r, 60 / this.cam.z); } else { const u: XY = [g.k0[0] - c[0], g.k0[1] - c[1]], v: XY = [g.k0[0] + w[0] - g.bas[0] - c[0], g.k0[1] + w[1] - g.bas[1] - c[1]], L = u[0] ** 2 + u[1] ** 2; k = L > 1e-6 ? (u[0] * v[0] + u[1] * v[1]) / L : 1; }
+    this.grupVer(g, { c, k: oranla(k, shift ? 0.1 : 0.01) });
+  }
+  private grupVer(g: Extract<Drag, { t: 'grup' }>, d: Donusum) { g.d = d; if (!g.moved && ((d.k ?? 1) !== 1 || d.a)) { g.moved = true; this.hasarla(elsBox(g.g.els)); } this.redrawLive(); this.onOlcek?.(d.k ?? 1); }
+  private grupBitir(g: Extract<Drag, { t: 'grup' }>) { this.girdi = ''; this.gizliydi(g); if (this.drag === g) this.drag = null; this.donusumYaz(g.g.els, g.d); this.onOlcek?.(1); this.redrawLive(); }
+  private donusumYaz(els: El[], d: Donusum) { if ((d.k ?? 1) === 1 && !d.a && !d.ayna) return; this.app.commit(els.map((e) => donustur(e, d)).filter((n, i) => JSON.stringify(n) !== JSON.stringify(els[i])) as any); }
+  /** Büyütme sürerken yüzdeyi çubuğa bildirir */ onOlcek: ((k: number) => void) | null = null;
+  private ortasi(g: Grup): XY { return [(g.b[0] + g.b[2]) / 2, (g.b[1] + g.b[3]) / 2]; }
+  /** Seçimi ortasından büyütür, döndürür ya da aynalar; tek adımda geri alınır */
+  donusum(d: Omit<Donusum, 'c'>) { const g = this.grup(true); if (!g) return; if (this.drag?.t === 'grup') this.vazgec(); this.donusumYaz(g.els, { ...d, c: this.ortasi(g) }); this.redrawLive(); }
+  /** Çubuktaki yüzdeden ya da S tuşuyla canlı büyütme. imlec: fare seçimden uzaklaştıkça büyür, tıklayınca biter */
+  olcekBasla(imlec = false): boolean { if (this.drag || this.poly) return false; const g = this.grup(true); if (!g) return false; const c = this.ortasi(g); this.grupBasla(-1, 'olcek', g, this.hover ?? c, c, c, imlec); this.redrawLive(); return true; }
+  olcekVer(k: number) { const g = this.drag; if (g?.t === 'grup') this.grupVer(g, { c: g.c0, k: oranla(k, 0.01) }); }
+  olcekBitir() { const g = this.drag; if (g?.t === 'grup') this.grupBitir(g); }
+  /** Süren büyütmeyi, sonra nokta düzenlemeyi bırakır; bırakacak bir şey yoksa false */
+  vazgec(): boolean { const g = this.drag; if (g?.t === 'grup') { this.girdi = ''; this.cancelDrag(); this.onOlcek?.(1); return true; } if (this.noktaSec) { this.noktaSec = null; this.app.changed('ustte'); return true; } if (this.nok) { this.nok = null; this.app.changed('ustte'); return true; } return false; }
+
+  /* ---- noktadan düzenleme ---- */
+  /** Noktalarından düzenlenen serbest çizgi */ private nok: { id: string; e: Stroke; s: Dugumlu } | null = null; /** seçili nokta: Sil onu siler */ private nSec: { id: string; i: number } | null = null;
+  get noktaSec() { const s = this.nSec; return s && this.app.sel.size === 1 && this.app.sel.has(s.id) ? s : null; } set noktaSec(v) { this.nSec = v; }
+  /** Bu çizginin noktaları açık mı */
+  get noktali() { const n = this.nok; return !!n && this.app.sel.size === 1 && this.app.sel.has(n.id); }
+  /** Serbest çizgide noktaları açar ya da kapatır */
+  noktaAc(v = !this.noktali) { const e = this.app.sel.size === 1 ? this.app.els.find((x) => this.app.sel.has(x.id)) : undefined; this.nSec = null; this.nok = v && e?.k === 'stroke' && this.app.editable(e) ? { id: e.id, e, s: dugumle(strokePts(e), 5 / this.cam.z) } : null; this.app.changed('ustte'); }
+  private dugum(e: Stroke): Dugumlu | null { const n = this.nok; if (!n || n.id !== e.id) return null; if (n.e !== e && this.drag?.t !== 'tutamac') { n.e = e; n.s = dugumle(strokePts(e), 5 / this.cam.z); this.nSec = null; } return n.s; }
+  /** Düzenlenen çizgiyi yazar; düğümler yerinde kalır */
+  private nokYaz(e: Stroke, s: Dugumlu) { this.app.commit([dugumluCizgi(e, s) as any]); const y = this.app.els.find((x) => x.id === e.id); this.nok = y?.k === 'stroke' ? { id: y.id, e: y, s } : null; }
+  /** Seçili noktayı siler. false: seçili nokta yok */
+  noktaSil(): boolean {
+    const s = this.noktaSec, e = s && this.app.els.find((x) => x.id === s.id); if (!s || !e || !this.app.editable(e)) return false; const az = () => { this.app.toast('Bu çizginin daha az noktası olamaz.'); return true; };
+    if (e.k === 'stroke') { const d = this.dugum(e); if (!d) return false; const y = dugumSil(d, s.i); if (!y) return az(); this.nSec = null; this.nokYaz(e, y); } else if (e.k === 'line' || e.k === 'wall' || e.k === 'area') { if (e.p.length <= (e.k === 'area' || e.closed ? 3 : 2)) return az(); this.nSec = null; this.app.commit([{ ...e, p: e.p.filter((_, i) => i !== s.i) } as any]); } else return false; this.app.changed('ustte'); return true;
+  }
+  /** Çizginin el titremesini alır */
+  yumusat() { const e = this.nok && this.app.els.find((x) => x.id === this.nok!.id); if (e?.k !== 'stroke') return; const s = this.dugum(e); if (s) { this.nokYaz(e, yumusat(s, 6)); this.app.changed('ustte'); } }
   private boxRect(c: CanvasRenderingContext2D, b: [number, number, number, number], z: number) { const p = 4 / z; c.strokeRect(b[0] - p, b[1] - p, b[2] - b[0] + 2 * p, b[3] - b[1] + 2 * p); }
   /** Kullanım payı ve çakışma uyarısı */
   private kontrol(d: Draw, e: Furn) {
@@ -229,7 +299,10 @@ export class Editor {
   private handles(e: El): Handle[] {
     if (this.app.readonly || !this.app.editable(e)) return []; const z = this.cam.z;
     if (e.k === 'furn' || e.k === 'img') { const c = e.k === 'furn' ? furnCorners(e) : imgCorners(e), h = e.k === 'furn' ? e.d : e.h, q = rot([0, -h / 2 - 30 / z], e.r), out: Handle[] = [{ t: 'don', i: 0, p: [e.at[0] + q[0], e.at[1] + q[1]] }]; if (!(e.k === 'furn' && item(e.f)?.sabit)) c.forEach((p, i) => out.push({ t: 'kose', i, p })); return out; }
-    if (e.k === 'line' || e.k === 'wall' || e.k === 'area') return e.p.length <= 60 ? e.p.map((p, i) => ({ t: 'uc' as const, i, p })) : []; if (e.k === 'dim') { const [a, b] = dimPts(e); return [{ t: 'uc', i: 0, p: e.a }, { t: 'uc', i: 1, p: e.b }, { t: 'olcu', i: 0, p: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2] }]; } return [];
+    if (e.k === 'stroke') { const s = this.dugum(e); return s ? s.n.map((k, i) => ({ t: 'uc' as const, i, p: [s.pts[k].x, s.pts[k].y] as XY })) : []; }
+    if (e.k === 'line' || e.k === 'wall' || e.k === 'area') {
+      if (e.p.length > 60) return []; const out: Handle[] = e.p.map((p, i) => ({ t: 'uc' as const, i, p })), n = e.p.length, kapa = e.k === 'area' || !!e.closed; if (this.drag?.t !== 'tutamac') for (let i = 0; i < (kapa ? n : n - 1); i++) { const a = e.p[i], b = e.p[(i + 1) % n]; if (dist(a, b) * z > 46) out.push({ t: 'ara', i, p: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2] }); } return out;
+    } if (e.k === 'dim') { const [a, b] = dimPts(e); return [{ t: 'uc', i: 0, p: e.a }, { t: 'uc', i: 1, p: e.b }, { t: 'olcu', i: 0, p: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2] }]; } return [];
   }
 
   /* ================= yakalama ================= */
@@ -277,6 +350,7 @@ export class Editor {
       if (this.touches.size === 1) this.tap = { n: 1, t, son: t, moved: false, bas: new Map(), cam: [this.cam.x, this.cam.y, this.cam.z] }; else if (this.tap) { this.tap.n = Math.max(this.tap.n, this.touches.size); this.tap.son = t; } this.tap?.bas.set(e.pointerId, s);
       if (this.touches.size >= 2) { const g = this.drag; if (g && !(g.t === 'ciz' && g.cz.pts.length > 25 && performance.now() - g.at > 350)) this.cancelDrag(); if (!this.drag) { const [a, b] = [...this.touches.values()]; this.pinch = { d: dist(a, b), c: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2] }; } return; }
     } else { try { this.ust.setPointerCapture(e.pointerId); } catch { /* bitti */ } }
+    if (this.drag?.t === 'grup' && this.drag.tus) { if (e.button === 2) this.vazgec(); else this.grupBitir(this.drag); return; }
     if (this.drag) return;
     const pan = e.button === 1 || this.space || (e.pointerType === 'mouse' && e.button === 2) || this.app.prefs.tool === 'el'; if (pan) { this.drag = { t: 'kaydir', id: e.pointerId, last: s, from: s }; return; }
     const barrel = e.pointerType === 'pen' && (e.button === 5 || e.button === 2 || (e.buttons & 34) !== 0), tool = barrel ? 'silgi' : this.app.prefs.tool, finger = e.pointerType === 'touch';
@@ -296,12 +370,19 @@ export class Editor {
       case 'not': { if (!this.canDraw('notlar')) return; this.drag = { t: 'koy', id }; break; }
       case 'tefris': { if (!this.canDraw('tefris')) return; this.preview(w); this.drag = { t: 'koy', id }; break; }
       case 'sec': {
-        const one = app.sel.size === 1 ? this.selEls()[0] : undefined, rr = (finger ? 22 : 13) / this.cam.z; if (one) { const hs = this.handles(one).filter((h) => dist(h.p, w) < rr).sort((a, b) => dist(a.p, w) - dist(b.p, w)); if (hs[0]) { this.drag = { t: 'tutamac', id, h: hs[0], e: one, now: one }; this.hasarla(elBox(one)); break; } }
+        const one = app.sel.size === 1 ? this.selEls()[0] : undefined, rr = (finger ? 22 : 13) / this.cam.z; if (one) {
+          // Köşe ile ara nokta yan yanaysa köşe tutulur
+          const hs = this.handles(one).filter((h) => dist(h.p, w) < rr).sort((a, b) => dist(a.p, w) + (a.t === 'ara' ? rr / 2 : 0) - dist(b.p, w) - (b.t === 'ara' ? rr / 2 : 0)); let h = hs[0], b: El = one; const s0 = one.k === 'stroke' ? this.dugum(one) ?? undefined : undefined;
+          if (h?.t === 'ara') { const p = (one as Line).p; h = { t: 'uc', i: h.i + 1, p: h.p }; b = { ...one, p: [...p.slice(0, h.i), [r1(h.p[0]), r1(h.p[1])], ...p.slice(h.i)] } as El; }
+          else if (!h && s0 && one.k === 'stroke' && hitEl(one, w, rr * 0.7)) { const y = dugumEkle(s0, w), q = y.s.pts[y.s.n[y.i]]; this.nok!.s = y.s; h = { t: 'uc', i: y.i, p: [q.x, q.y] }; this.drag = { t: 'tutamac', id, h, e: one, now: one, b: one, s0: y.s, from: w, moved: false, esik: (finger ? 9 : 4) / this.cam.z }; this.hasarla(elBox(one)); break; }
+          if (h) { this.drag = { t: 'tutamac', id, h, e: one, now: b, b, s0, from: w, moved: false, esik: (finger ? 9 : 4) / this.cam.z }; this.hasarla(elBox(one)); break; }
+        }
+        const gr = this.grup(), gh = gr && this.grupTut(gr).filter((h) => dist(h.p, w) < rr).sort((a, b) => dist(a.p, w) - dist(b.p, w))[0]; if (gr && gh) { const K = kutuKose(gr.b), c = this.ortasi(gr); this.grupBasla(id, gh.t === 'don' ? 'don' : 'olcek', gr, w, gh.t === 'don' ? c : K[(gh.i + 2) % 4], gh.t === 'don' ? c : K[gh.i]); break; }
         const hit = this.pick(w, (finger ? 14 : 7) / this.cam.z), on = hit && app.sel.has(hit.id) ? hit : null, esik = finger ? 9 : 4;
         const ek = e.shiftKey || e.ctrlKey || e.metaKey;
-        if (hit && (ek || on || !finger)) { if (!on && !ek) app.sel = new Set([hit.id]); const els = (ek && !on ? [hit] : this.selEls()).filter((x) => app.editable(x)); app.changed('ustte'); this.drag = { t: 'tasi', id, from: w, els, now: els, moved: false, esik: esik / this.cam.z, tek: hit.id, ek }; break; }
-        if (finger) { this.drag = { t: 'kaydir', id, last: s, from: s, tap: true, esik: 9 }; break; }
-        this.drag = { t: 'kement', id, pts: [w], rect: e.pointerType === 'mouse', add: e.shiftKey }; if (!e.shiftKey) { app.sel = new Set(); app.changed('ustte'); } break;
+        /* Kementte seçili olmayan nesnenin üstünden de çizilir; taşımak için önce dokunulur */ const kem = P.kement && !on && !ek && (!finger || !this.penSeen); if (hit && !kem && (ek || on || !finger)) { if (!on && !ek) app.sel = new Set([hit.id]); const els = (ek && !on ? [hit] : this.selEls()).filter((x) => app.editable(x)); app.changed('ustte'); this.drag = { t: 'tasi', id, from: w, els, now: els, moved: false, esik: esik / this.cam.z, tek: hit.id, ek }; break; }
+        if (finger && !kem) { this.drag = { t: 'kaydir', id, last: s, from: s, tap: true, esik: 9 }; break; }
+        this.drag = { t: 'kement', id, pts: [w], rect: P.kement === e.altKey, add: e.shiftKey, ...(hit ? { tek: hit.id } : {}) }; if (!e.shiftKey) { app.sel = new Set(); app.changed('ustte'); } break;
       }
     }
     this.redrawLive();
@@ -321,7 +402,7 @@ export class Editor {
       this.touches.set(e.pointerId, s); const T = this.tap, bas = T?.bas.get(e.pointerId), ilk = !!T && !T.moved && !!bas && dist(s, bas) > 14; if (T && ilk) T.moved = true;
       if (this.pinch && this.touches.size >= 2) { const [a, b] = [...this.touches.values()], d = dist(a, b), c: XY = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]; if (ilk) this.pinch = { d, c }; else if (!T || T.moved) { this.cam.pan(c[0] - this.pinch.c[0], c[1] - this.pinch.c[1]); if (this.pinch.d > 1) this.cam.zoomAt(c, d / this.pinch.d); this.pinch = { d, c }; this.camChanged(); } return; }
     }
-    this.hover = w; if (e.pointerType === 'mouse') this.onImlec?.(w); const g = this.drag;
+    this.hover = w; if (e.pointerType === 'mouse') this.onImlec?.(w); const g = this.drag; if (g?.t === 'grup' && g.tus) { this.grupSur(g, w, e.shiftKey, e.altKey); return; }
     if (!g) { if (e.pointerType !== 'touch') { const t = this.app.prefs.tool; if (this.poly) { const f = this.poly.p.at(-1); this.poly.cur = this.hedef(f, w, e.altKey); } else if (this.app.place) this.preview(w); else if (['cizgi', 'duvar', 'alan', 'dikdortgen', 'olcu', 'kalibre'].includes(t)) this.snap(w, undefined, e.altKey); else { const vardi = this.snapAt; this.snapAt = null; if (t !== 'silgi' && t !== 'sec' && !vardi) { this.cursor(w); this.onLive?.(() => ({ at: w })); return; } } this.cursor(w); this.onLive?.(() => ({ at: w })); this.redrawLive(); } return; }
     if (g.id !== e.pointerId) return;
     switch (g.t) {
@@ -344,7 +425,8 @@ export class Editor {
         if (!g.moved) { if (dist(w, g.from) < g.esik) return; if (!g.els.length) { this.app.toast('Seçili nesnenin katmanı kilitli.'); this.drag = null; return; } g.moved = true; if (g.ek && !this.app.sel.has(g.tek!)) this.app.sel = new Set([g.tek!]); this.hasarla(elsBox(g.els)); } if (!g.yeni && (e.altKey || e.shiftKey || e.ctrlKey || e.metaKey)) this.kopya(g); let dx = w[0] - g.from[0], dy = w[1] - g.from[1]; const one = g.els.length === 1 ? g.els[0] : null;
         if (one?.k === 'furn') g.now = [this.snapFurn(one, [one.at[0] + dx, one.at[1] + dy])]; else { const G = this.app.prefs.grid; if (G) { dx = Math.round(dx / G) * G; dy = Math.round(dy / G) * G; } g.now = g.els.map((x) => tasi(x, dx, dy)); } this.onLive?.(() => ({ at: w })); break;
       }
-      case 'tutamac': { const o = g.now; g.now = this.pull(g.e, g.h, w, e.shiftKey, e.altKey); if (g.now.k === 'furn' && g.e.k === 'furn' && g.h.t !== 'don') { g.now = boyaOturt(g.e, g.now); if (g.now.f !== (o as Furn).f) this.tik?.(); } } g.h = { ...g.h, p: this.handles(g.now).find((h) => h.t === g.h.t && h.i === g.h.i)?.p ?? w }; break;
+      case 'grup': this.grupSur(g, w, e.shiftKey, e.altKey); return;
+      case 'tutamac': { if (!g.moved) { if (dist(w, g.from) < g.esik) return; g.moved = true; } if (g.s0 && g.e.k === 'stroke') { const s = dugumCek(g.s0, g.h.i, [w[0] + g.h.p[0] - g.from[0], w[1] + g.h.p[1] - g.from[1]]); this.nok!.s = s; g.now = dugumluCizgi(g.e, s); break; } const o = g.now; g.now = this.pull(g.b, g.h, w, e.shiftKey, e.altKey); if (g.now.k === 'furn' && g.e.k === 'furn' && g.h.t !== 'don') { g.now = boyaOturt(g.e, g.now); if (g.now.f !== (o as Furn).f) this.tik?.(); } } g.h = { ...g.h, p: this.handles(g.now).find((h) => h.t === g.h.t && h.i === g.h.i)?.p ?? w }; break;
     }
     this.redrawLive();
   }
@@ -368,7 +450,7 @@ export class Editor {
     if (cancel && g.t !== 'ciz') { this.ghostFurn = null; this.redrawLive(); return; }
     switch (g.t) {
       case 'ciz': clearTimeout(g.hold); if (g.duz) { this.dirtyL = true; this.ask(); if (dist(...g.duz) > 1) app.add((ortu(g.m) < 1 || uc(g.m).kuru ? { k: 'stroke', L: this.app.cizKat, m: g.m, col: g.col, w: g.w, p: packStroke(g.duz.map(([x, y]) => ({ x, y, p: 0.5 }))), ...this.dokusu(g.cz) } : { k: 'line', L: this.app.cizKat, col: g.col, w: g.w, p: g.duz }) as any); } else if (!cancel || g.cz.pts.length > 12) this.finishStroke(g); else this.isle(), this.yenidenMurekkep(); this.onLive?.(() => ({ at: w })); this.snapAt = null; this.cizBitti(); return;
-      case 'kaydir': if (g.tap) { const h = this.pick(w, 14 / this.cam.z); app.sel = new Set(h ? [h.id] : []); this.tapSel(h, w); app.changed('ustte'); } break;
+      case 'kaydir': if (g.tap) { const h = this.pick(w, 14 / this.cam.z); if (!h) this.disarda(w, 'sec', 14); app.sel = new Set(h ? [h.id] : []); this.tapSel(h, w); app.changed('ustte'); } break;
       case 'sekil': {
         if (!g.moved) break; if (g.k === 'cizgi') app.add({ k: 'line', L: this.app.cizKat, col: app.prefs.col, w: r1(app.prefs.w.cizgi / this.cam.z), p: [g.a, g.b], ...(app.prefs.dash ? { dash: 1 } : {}) } as any); else if (g.k === 'dikdortgen') { if (Math.abs(g.a[0] - g.b[0]) > 0.5 && Math.abs(g.a[1] - g.b[1]) > 0.5) app.add({ k: 'area', L: this.app.cizKat, col: app.prefs.col, name: '', p: rectPts(g.a, g.b) } as any); }
         else if (g.k === 'olcu') app.add({ k: 'dim', L: 'yapi', a: g.a, b: g.b, off: 0 } as any); else { this.kalibre?.(g.a, g.b); } break;
@@ -377,10 +459,14 @@ export class Editor {
         if (this.poly) { const P = this.poly, q = P.cur, dt = performance.now() - this.lastTap.t, dbl = dt < 350 && dist(this.lastTap.p, s) < 18; this.lastTap = { t: performance.now(), p: s }; const close = P.p.length > 2 && dist(q, P.p[0]) * this.cam.z < 14; if (close || dbl) { this.bitir(close); break; } if (dist(q, P.p.at(-1)!) > 0.5) P.p.push(q); this.girdi = ''; app.changed(); }
         else if (app.place) this.placeAt(w); else if (app.prefs.tool === 'not') { app.edit = { at: this.snap(w), t: '' }; app.changed('ustte'); } break;
       }
-      case 'sil': { if (g.nesne && !g.hit.size && dist(s, g.bas) < 9) this.silDokun(w, g); const recs: any[] = []; for (const [id, l] of g.hit) { const o = app.els.find((x) => x.id === id); if (!o) continue; recs.push({ id, k: o.k, x: 1 }); l?.forEach((n) => recs.push(n)); } app.commit(recs); break; }
-      case 'kement': { const hit = this.lasso(g); app.sel = new Set(g.add ? [...app.sel, ...hit] : hit); app.changed('ustte'); break; }
+      case 'sil': { if (!g.hit.size && dist(s, g.bas) < 9 && !this.disarda(w, 'sil', g.tol) && g.nesne) this.silDokun(w, g); const recs: any[] = []; for (const [id, l] of g.hit) { const o = app.els.find((x) => x.id === id); if (!o) continue; recs.push({ id, k: o.k, x: 1 }); l?.forEach((n) => recs.push(n)); } app.commit(recs); break; }
+      case 'kement': { if (dist(g.pts[0], g.pts.at(-1)!) * this.cam.z < 5 && pathLen(g.pts) * this.cam.z < 14) { const h = g.tek ? app.els.find((x) => x.id === g.tek) : undefined; app.sel = new Set([...(g.add ? app.sel : []), ...(h ? [h.id] : [])]); if (h) this.tapSel(h, w); else this.disarda(w, 'sec', 14); app.changed('ustte'); break; } const hit = this.lasso(g); app.sel = new Set(g.add ? [...app.sel, ...hit] : hit); app.changed('ustte'); break; }
       case 'tasi': if (g.moved) { const ch = g.now.filter((n, i) => g.yeni || JSON.stringify(n) !== JSON.stringify(g.els[i])); app.commit(ch as any); if (g.yeni) { app.sel = new Set(ch.map((x) => x.id)); app.changed('ustte'); } } else if (g.ek) { const n = new Set(app.sel); if (!n.delete(g.tek!)) n.add(g.tek!); app.sel = n; app.changed('ustte'); } else { const h = app.els.find((x) => x.id === g.tek); if (app.sel.size > 1 && h) app.sel = new Set([h.id]); this.tapSel(h ?? null, w); app.changed('ustte'); } break;
-      case 'tutamac': if (JSON.stringify(g.now) !== JSON.stringify(g.e)) app.commit([g.now as any]); break;
+      case 'grup': this.grupBitir(g); return;
+      case 'tutamac': {
+        const nokta = g.h.t === 'uc' && g.e.k !== 'dim', ayni = this.nSec?.id === g.e.id && this.nSec.i === g.h.i; if (g.s0 && g.e.k === 'stroke') { if (g.moved) this.nokYaz(g.e, this.nok!.s); } else if (JSON.stringify(g.now) !== JSON.stringify(g.e)) app.commit([g.now as any]);
+        if (nokta) { this.nSec = !g.moved && ayni ? null : { id: g.e.id, i: g.h.i }; app.changed('ustte'); } break;
+      }
     }
     this.snapAt = null; this.redrawLive();
   }
@@ -398,14 +484,14 @@ export class Editor {
     const e = this.app.addStroke({ k: 'stroke', L: this.app.cizKat, m: g.m, col: g.col, w: g.w, p: packStroke(p, u), ...(u === 10 ? {} : { u }), ...this.dokusu(cz) } as any); cz.uc(this.mc); if (e) this.asili.push(e); if (ortu(g.m) < 1) this.isle();
   }
   /** Sürüklenirken plandan kaldırılan nesnelerin yeri yenilenir */
-  private gizliydi(g: Drag) { if (g.t === 'tasi' && g.moved) this.hasarla(elsBox(g.els)); else if (g.t === 'tutamac') this.hasarla(elBox(g.e)); else if (g.t === 'sil' && g.hit.size) this.hasarla(elsBox(this.app.els.filter((e) => g.hit.has(e.id)))); }
+  private gizliydi(g: Drag) { if (g.t === 'tasi' && g.moved) this.hasarla(elsBox(g.els)); else if (g.t === 'tutamac') this.hasarla(elBox(g.e)); else if (g.t === 'grup' && g.moved) this.hasarla(elsBox(g.g.els)); else if (g.t === 'sil' && g.hit.size) this.hasarla(elsBox(this.app.els.filter((e) => g.hit.has(e.id)))); }
   /** Açık duvar ya da alanı tamamlar */
   bitir(close = false) {
     this.girdi = '';
     const P = this.poly; this.poly = null; if (P) { const p = dedupe(P.p); if (P.k === 'duvar' && p.length > 1) this.app.add({ k: 'wall', L: 'yapi', t: this.app.prefs.wallT, p, ...(close && p.length > 2 ? { closed: 1 } : {}) } as any); else if (P.k === 'alan' && p.length > 2) { const id = this.app.add({ k: 'area', L: this.app.cizKat, col: this.app.prefs.col, name: '', p } as any); const e = this.app.els.find((x) => x.id === id); if (e) this.openText(e); } } this.snapAt = null; this.app.changed('ustte');
   }
   polyGeri() { if (!this.poly) return false; this.poly.p.pop(); if (!this.poly.p.length) this.poly = null; this.app.changed('ustte'); return true; }
-  private cancelDrag() { const g = this.drag; this.drag = null; if (g?.t === 'ciz') { clearTimeout(g.hold); this.isle(); this.murekkepSil(); this.cizBitti(); this.dirtyL = true; } else if (g) this.gizliydi(g); this.snapAt = null; if (g?.t === 'koy' && this.poly?.p.length === 1) this.poly = null; if (this.app.place) this.ghostFurn = null; this.redrawLive(); }
+  private cancelDrag() { const g = this.drag; this.drag = null; if (g?.t === 'ciz') { clearTimeout(g.hold); this.isle(); this.murekkepSil(); this.cizBitti(); this.dirtyL = true; } else if (g) this.gizliydi(g); if (g?.t === 'tutamac' && g.s0 && this.nok) this.nok.s = g.s0; this.snapAt = null; if (g?.t === 'koy' && this.poly?.p.length === 1) this.poly = null; if (this.app.place) this.ghostFurn = null; this.redrawLive(); }
   cancel() { this.girdi = ''; this.cancelDrag(); this.poly = null; this.ghostFurn = null; this.touches.clear(); this.pinch = null; this.snapAt = null; }
 
   /* ---- tefriş koyma ---- */
@@ -419,13 +505,15 @@ export class Editor {
   dragFrom(id: string, ev: { clientX: number; clientY: number }, end: 'surukle' | 'birak' | 'iptal') { if (this._uyku) { this.ucDus?.(id, ev, end); return; } this.yerOlc(); const r = this.host.getBoundingClientRect(), s = this.pos(ev), ic = this.ust.contains(document.elementFromPoint(ev.clientX, ev.clientY)) && s[0] >= 0 && s[1] >= 0 && s[0] <= r.width && s[1] <= r.height; if (this.app.readonly) return; this.app.place = id; if (end === 'iptal' || (end === 'birak' && !ic)) { this.app.place = null; this.ghostFurn = null; } else if (end === 'birak') this.placeAt(this.cam.toWorld(s), id); else if (ic) this.preview(this.cam.toWorld(s)); else this.ghostFurn = null; this.redrawLive(); }
 
   /* ---- seçim ve silme ---- */
-  private pick(p: XY, tol: number): El | null { const v = this.app.visible(); let alan: El | null = null; for (let i = v.length - 1; i >= 0; i--) { const e = v[i]; if (!this.app.editable(e) || !hitEl(e, p, tol)) continue; if (e.k === 'area' || e.k === 'img') { alan ??= pathHit(e, p, tol) ? e : alan ?? e; if (e.k === 'area' && pathHit(e, p, tol)) return e; continue; } return e; } return alan; }
+  private pick(p: XY, tol: number, kap = this.app.kapsam('sec')): El | null { const v = this.app.visible(); let alan: El | null = null; for (let i = v.length - 1; i >= 0; i--) { const e = v[i]; if (!kap(e) || !hitEl(e, p, tol)) continue; if (e.k === 'area' || e.k === 'img') { alan ??= pathHit(e, p, tol) ? e : alan ?? e; if (e.k === 'area' && pathHit(e, p, tol)) return e; continue; } return e; } return alan; }
   private lasso(g: Extract<Drag, { t: 'kement' }>): string[] {
     const q = g.rect ? rectPts(g.pts[0], g.pts.at(-1)!) : g.pts; if (q.length < 3) return []; const bx = boxOf(q); if ((bx[2] - bx[0]) * this.cam.z < 5 && (bx[3] - bx[1]) * this.cam.z < 5) return [];
-    return this.app.visible().filter((e) => { if (!this.app.editable(e) || e.k === 'img') return false; const b = elBox(e); if (!boxHit(b, bx)) return false; const pts = e.k === 'stroke' ? strokePts(e).map((v) => [v.x, v.y] as XY) : e.k === 'furn' ? [...furnCorners(e), e.at] : e.k === 'dim' ? [e.a, e.b] : e.k === 'note' ? [e.at] : (e as Wall | Area | Line).p; const n = pts.filter((v) => inPoly(v, q)).length; return e.k === 'stroke' ? n > pts.length * 0.5 : e.k === 'furn' ? inPoly(e.at, q) : n > 0; }).map((e) => e.id);
+    const kap = this.app.kapsam('sec'); return this.app.visible().filter((e) => { if (!kap(e) || e.k === 'img') return false; const b = elBox(e); if (!boxHit(b, bx)) return false; const pts = e.k === 'stroke' ? strokePts(e).map((v) => [v.x, v.y] as XY) : e.k === 'furn' ? [...furnCorners(e), e.at] : e.k === 'dim' ? [e.a, e.b] : e.k === 'note' ? [e.at] : (e as Wall | Area | Line).p; const n = pts.filter((v) => inPoly(v, q)).length; return e.k === 'stroke' ? n > pts.length * 0.5 : e.k === 'furn' ? inPoly(e.at, q) : n > 0; }).map((e) => e.id);
   }
   /** Nesne silgisinin altındaki en üst nesne. Alan yalnızca kenarından tutulur; altlık görseli silinmez. */
-  private pickSil(p: XY, tol: number, atla?: Map<string, unknown>): El | null { const v = this.app.visible(); for (let i = v.length - 1; i >= 0; i--) { const e = v[i]; if (e.k === 'img' || atla?.has(e.id) || !this.app.editable(e)) continue; if (e.k === 'area' ? boxHit(boxGrow(elBox(e), tol), [...p, ...p]) && pathHit(e, p, tol) : hitEl(e, p, tol)) return e; } return null; }
+  private pickSil(p: XY, tol: number, atla?: Map<string, unknown>, kap = this.app.kapsam('sil')): El | null { const v = this.app.visible(); for (let i = v.length - 1; i >= 0; i--) { const e = v[i]; if (e.k === 'img' || atla?.has(e.id) || !kap(e)) continue; if (e.k === 'area' ? boxHit(boxGrow(elBox(e), tol), [...p, ...p]) && pathHit(e, p, tol) : hitEl(e, p, tol)) return e; } return null; }
+  /** Kapsam yalnız aktif katmansa, dokunulan öbür katmandaki nesnenin neden tutulmadığını söyler */
+  private disarda(w: XY, a: 'sec' | 'sil', px: number): boolean { const P = this.app.prefs; if (!(a === 'sec' ? P.kapSec : P.kapSil)) return false; const e = a === 'sec' ? this.pick(w, px / this.cam.z, (x) => this.app.editable(x)) : this.pickSil(w, px / this.cam.z, undefined, (x) => this.app.editable(x)); if (!e || this.app.kapsam(a)(e)) return false; this.app.kapsamDisi(e, a); return true; }
   private silEkle(g: Extract<Drag, { t: 'sil' }>, e: El) { g.nesne!.push(e); g.hit.set(e.id, null); this.hasarla(elBox(e)); }
   /** Boşa dokunuş: alanın içiyse alanı siler; kilitli katman ya da altlıksa nedenini söyler */
   private silDokun(w: XY, g: Extract<Drag, { t: 'sil' }>) {
@@ -439,18 +527,18 @@ export class Editor {
   }
   /** Parça silgisi kalem çizgisini böler; çizgi, alan, ölçü ve notu bütün siler, tefriş ve duvara dokunmaz. Nesne silgisi dokunduğu her şeyi bütün siler. */
   private erase(a: XY, b: XY) {
-    const g = this.drag; if (g?.t !== 'sil') return;
-    if (g.nesne) { const n = Math.max(1, Math.ceil((dist(a, b) * this.cam.z) / 6)); for (let i = 1; i <= n; i++) { const e = this.pickSil([a[0] + ((b[0] - a[0]) * i) / n, a[1] + ((b[1] - a[1]) * i) / n], g.tol / this.cam.z, g.hit); if (e) this.silEkle(g, e); } return; }
+    const g = this.drag; if (g?.t !== 'sil') return; const kap = this.app.kapsam('sil');
+    if (g.nesne) { const n = Math.max(1, Math.ceil((dist(a, b) * this.cam.z) / 6)); for (let i = 1; i <= n; i++) { const e = this.pickSil([a[0] + ((b[0] - a[0]) * i) / n, a[1] + ((b[1] - a[1]) * i) / n], g.tol / this.cam.z, g.hit, kap); if (e) this.silEkle(g, e); } return; }
     const r = this.app.prefs.w.silgi / 2 / this.cam.z;
     for (const e0 of this.app.visible()) {
-      if (e0.k === 'furn' || e0.k === 'wall' || e0.k === 'img' || !this.app.editable(e0)) continue; const cur = g.hit.has(e0.id) ? g.hit.get(e0.id)! : [e0], next = cur && silgiBol(cur, a, b, r);
+      if (e0.k === 'furn' || e0.k === 'wall' || e0.k === 'img' || !kap(e0)) continue; const cur = g.hit.has(e0.id) ? g.hit.get(e0.id)! : [e0], next = cur && silgiBol(cur, a, b, r);
       if (next) { if (!g.hit.has(e0.id)) this.hasarla(elBox(e0)); g.hit.set(e0.id, next.length ? next : null); }
     }
   }
   private wheel(e: WheelEvent) { e.preventDefault(); const k = e.deltaMode === 1 ? 30 : 1; if (e.shiftKey && !e.ctrlKey) this.cam.pan(-(e.deltaY || e.deltaX) * k, 0); else this.cam.zoomAt(this.pos(e), Math.exp(-e.deltaY * k * (e.ctrlKey ? 0.01 : 0.0016))); this.camChanged(); }
-  private cursor(w: XY) { const t = this.app.prefs.tool; let c = 'crosshair'; if (t === 'el' || this.space) c = 'grab'; else if (t === 'silgi') c = this.app.prefs.silNesne ? 'crosshair' : 'none'; else if (t === 'sec') { const one = this.app.sel.size === 1 ? this.selEls()[0] : undefined; const h = one && this.handles(one).find((x) => dist(x.p, w) < 13 / this.cam.z); c = h ? (h.t === 'don' ? 'grab' : 'pointer') : this.pick(w, 7 / this.cam.z) ? 'move' : 'default'; } if (this.ust.style.cursor !== c) this.ust.style.cursor = c; }
+  private cursor(w: XY) { const t = this.app.prefs.tool; let c = 'crosshair'; if (t === 'el' || this.space) c = 'grab'; else if (t === 'silgi') c = this.app.prefs.silNesne ? 'crosshair' : 'none'; else if (t === 'sec') { const one = this.app.sel.size === 1 ? this.selEls()[0] : undefined, gr = this.grup(), yak = (x: Handle) => dist(x.p, w) < 13 / this.cam.z; const h = (one && this.handles(one).find(yak)) || (gr && this.grupTut(gr).find(yak)); c = h ? (h.t === 'don' ? 'grab' : gr && h.t === 'kose' ? (h.i % 2 ? 'nwse-resize' : 'nesw-resize') : 'pointer') : this.pick(w, 7 / this.cam.z) ? 'move' : 'default'; } if (this.ust.style.cursor !== c) this.ust.style.cursor = c; }
   /** Seçimin ekrandaki kutusu: bağlam çubuğu bunun yanına oturur */
-  selBox(): [number, number, number, number] | null { const s = this.selEls(); if (!s.length) return null; const p = s.flatMap((e) => { const b = elBox(e); return [this.cam.toScreen([b[0], b[1]]), this.cam.toScreen([b[2], b[3]])]; }); if (s.length === 1) for (const h of this.handles(s[0])) if (h.t === 'don') p.push(this.cam.toScreen(h.p)); return boxOf(p); }
+  selBox(): [number, number, number, number] | null { const s = this.selEls(); if (!s.length) return null; const p = s.flatMap((e) => { const b = elBox(e); return [this.cam.toScreen([b[0], b[1]]), this.cam.toScreen([b[2], b[3]])]; }); if (s.length === 1) for (const h of this.handles(s[0])) if (h.t === 'don') p.push(this.cam.toScreen(h.p)); const g = this.grup(); if (g) for (const h of this.grupTut(g)) p.push(this.cam.toScreen(h.p)); return boxOf(p); }
   get busy() { return !!this.drag && this.drag.t !== 'kaydir'; }
 }
 /** Silginin a'dan b'ye geçişi: kalem çizgisini böler, öbür çizimi bütün kaldırır. Hiçbirine değmediyse null. */
@@ -464,6 +552,8 @@ export function silgiBol(cur: El[], a: XY, b: XY, r: number): El[] | null {
   }
   return ch ? next : null;
 }
+/** Büyütme oranı: yüzde birlere, %100 ve %50’nin katlarına yakınken onlara oturur */
+const oranla = (k: number, adim: number) => { const y = Math.round(k * 2) / 2; return Math.min(50, Math.max(0.02, y && Math.abs(k - y) < 0.018 * Math.max(1, y) ? y : Math.round(k / adim) * adim)); };
 const altUst = (f: string) => (/^(sandalye|bar-taburesi|puf)$/.test(f) ? 1 : /^(masa|ada|tezgah|calisma|ofis-masa|toplanti|makyaj)/.test(f) ? 2 : /^(evye|ocak|bulasik)$/.test(f) ? 1 : 0);
 const pathHit = (e: El, p: XY, tol: number) => (e.k === 'area' ? pathDist(p, e.p, true) < tol : e.k === 'line' ? pathDist(p, e.p, !!e.closed) < tol + e.w / 2 : e.k === 'dim' ? closestOnSeg(p, ...dimPts(e)).d < tol : false);
 const rectPts = (a: XY, b: XY): XY[] => [[a[0], a[1]], [b[0], a[1]], [b[0], b[1]], [a[0], b[1]]];

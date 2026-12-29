@@ -299,12 +299,12 @@ export class UcEditor {
   private tefrisKoy(s: XY, id: string) { const { o, y } = this.K.isin(s), h = this.mod && isabet(this.mod, o, y), w = h ? V.art(o, y, h.t) : null, z = w ? [w[0], w[1]] as XY : isinKes(o, y, ZEMIN)?.p; if (z) this.ed.placeAt(z, id); this.app.sel = new Set(); this.haber(); }
   /** Silgi her yüzeyde çalışır; önünde gövde duran çizgiye ulaşmaz */
   private sil(a: XY, b: XY) {
-    const g = this.drag; if (g?.t !== 'sil') return; const { app } = this, { o, y } = this.K.isin(b), h = this.mod && isabet(this.mod, o, y), tM = (h?.t ?? Infinity) + 3, nesne = app.prefs.silNesne; let degisti = false;
-    if (nesne && h?.yuz.s === 'kutle') { const id = nesnesi(h.yuz.key).slice(2), e = app.hepsi.find((x) => x.id === id); if (e && app.editable(e) && !g.hit.has(id)) { g.hit.set(id, null); degisti = true; } }
+    const g = this.drag; if (g?.t !== 'sil') return; const { app } = this, { o, y } = this.K.isin(b), h = this.mod && isabet(this.mod, o, y), tM = (h?.t ?? Infinity) + 3, nesne = app.prefs.silNesne, kap = app.kapsam('sil'); let degisti = false;
+    if (nesne && h?.yuz.s === 'kutle') { const id = nesnesi(h.yuz.key).slice(2), e = app.hepsi.find((x) => x.id === id); if (e && kap(e) && !g.hit.has(id)) { g.hit.set(id, null); degisti = true; } }
     const liste = [...this.onbellek].map(([id, k]) => ({ id, d: id ? app.duzlem(id) : ZEMIN, els: k.els })); let en: { e: El; t: number } | null = null;
     for (const { id, d } of liste) {
       if (!d) continue; const q = isinKes(o, y, d); if (!q || q.t > tM) continue; const p = this.uzakta({ d }, a)?.p ?? q.p, z = this.K.olcek(uzaya(d, q.p)), r = app.prefs.w.silgi / 2 / z;
-      for (const e of app.gorunen()) { if ((e.yz ?? '') !== id || e.k === 'furn' || e.k === 'wall' || e.k === 'img' || (e.k === 'area' && e.h) || !app.editable(e)) continue; if (nesne) { if (!g.hit.has(e.id) && hitEl(e, q.p, g.tol / z) && (e.k !== 'area' || !inPoly(q.p, e.p)) && (!en || q.t <= en.t)) en = { e, t: q.t }; continue; } const cur = g.hit.has(e.id) ? g.hit.get(e.id)! : [e], n = cur && silgiBol(cur, p, q.p, r); if (n) { g.hit.set(e.id, n.length ? n : null); degisti = true; } }
+      for (const e of app.gorunen()) { if ((e.yz ?? '') !== id || (e.k === 'furn' && !(nesne && e.yz)) || e.k === 'wall' || e.k === 'img' || (e.k === 'area' && e.h) || !kap(e)) continue; if (nesne) { if (!g.hit.has(e.id) && hitEl(e, q.p, g.tol / z) && (e.k !== 'area' || !inPoly(q.p, e.p)) && (!en || q.t <= en.t)) en = { e, t: q.t }; continue; } const cur = g.hit.has(e.id) ? g.hit.get(e.id)! : [e], n = cur && silgiBol(cur, p, q.p, r); if (n) { g.hit.set(e.id, n.length ? n : null); degisti = true; } }
     }
     if (en) { g.hit.set(en.e.id, null); degisti = true; } if (degisti && !this.silT) this.silT = setTimeout(() => { this.silT = undefined; this.dY = true; this.ask(); }, 40); this.dL = true; this.ask();
   }

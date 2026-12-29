@@ -51,6 +51,21 @@ function ucArac(c) {
 }
 
 const T = {
+  /** Kapsam, kement, ölçek ve çizgi noktaları */
+  async duzenle(b) {
+    const c = await Cihaz.ac(b, 'bilgisayar', PC); await c.ornek(); const { p } = c, sel = () => c.ev(() => [...__mynd.app.sel]), dalga = Array.from({ length: 40 }, (_, i) => [100 + i * 6, 250 + Math.sin(i / 5) * 40]), kutu = (id) => c.ev((id) => { const e = __mynd.app.els.find((x) => x.id === id), x = [], y = []; for (let a = 0, b = 0, i = 0; i < e.p.length; i += 3) { a = i ? a + e.p[i] : e.p[0]; b = i ? b + e.p[i + 1] : e.p[1]; x.push(a / (e.u ?? 10)); y.push(b / (e.u ?? 10)); } return [Math.min(...x), Math.min(...y), Math.max(...x), Math.max(...y)]; }, id);
+    await c.tus('k'); await c.fare(...dalga); await c.fare([120, 150], [200, 180], [260, 120], [330, 190]); await p.waitForTimeout(450); const [s1, s2] = (await c.els("e.k==='stroke'")).map((e) => e.id); assert.ok(s1 && s2);
+    // Kement: yalnız içine aldığı seçilir; kapsam aktif katmana inince tefriş dışarıda kalır
+    await c.yay('sec', 'Kement'); await c.tus('Escape'); const hal = [[20, 340], [420, 345], [430, 60], [60, 70], [15, 330]]; await c.fare(...hal); const hepsi = await sel(); assert.ok(hepsi.includes(s1) && hepsi.includes(s2) && hepsi.length > 2, 'kement bütün katmanlardan alır'); await c.ss('duzenle-1-kement');
+    await c.tus('l'); let k = await sel(); assert.deepEqual(k.sort(), [s1, s2].sort(), 'kapsam açılınca öbür katman seçimden düşer'); await c.tus('Escape'); await c.fare(...hal); k = await sel(); assert.deepEqual(k.sort(), [s1, s2].sort(), 'tek katman: yalnız aktif katman seçilir');
+    // Ölçek: S ile sürüp yüzde yazılır, merkez yerinde kalır, bir kez geri alınır
+    const b0 = await kutu(s1); await c.tus('s'); await p.keyboard.type('150'); await c.tus('Enter'); await p.waitForTimeout(80); const b1 = await kutu(s1); assert.ok(Math.abs((b1[2] - b1[0]) / (b0[2] - b0[0]) - 1.5) < 0.01, 'yüzde 150 büyür'); await c.ss('duzenle-2-olcek'); await c.tus('Control+z'); assert.deepEqual(await kutu(s1), b0, 'ölçek geri alınır'); await c.tus('l');
+    // Noktalar: çekince çizgi bozulur, silince azalır
+    await c.tus('v'); await c.ev((id) => { __mynd.app.sel = new Set([id]); __mynd.app.changed('ustte'); }, s1); await c.tus('Enter'); const N = () => c.ev(() => { const e = __mynd.ed; return e.handles(e.selEls()[0]).map((x) => x.p); }), n0 = await N(); assert.ok(n0.length >= 4 && n0.length < 14, 'az sayıda düğüm: ' + n0.length); await c.fare(n0[2], [n0[2][0] + 20, n0[2][1] + 60]); const n1 = await N(); assert.ok(Math.abs(n1[2][1] - n0[2][1] - 60) < 8, 'nokta çekilir'); await c.ss('duzenle-3-nokta');
+    await c.tus('Delete'); assert.equal((await N()).length, n1.length - 1, 'nokta silinir'); assert.equal((await c.say()).stroke, 2, 'çizgi durur'); await c.tus('Escape'); await c.tus('Escape');
+    // Silgi kapsamı: aktif katman eskiz iken tefriş silinmez, uyarı bütün katmanları açar
+    const f0 = (await c.say()).furn; await c.tus('e'); await c.yay('silgi', 'Nesne sil'); await c.tus('Escape'); if (!(await c.ev(() => __mynd.app.prefs.kapSil))) await c.tus('l'); const [f] = await c.els("e.k==='furn' && e.f.startsWith('yatak')"); await c.fare(f.at, [f.at[0] + 4, f.at[1]]); assert.equal((await c.say()).furn, f0, 'başka katman silinmez'); await p.click('text=Bütün katmanlar'); await c.fare(f.at, [f.at[0] + 4, f.at[1]]); assert.equal((await c.say()).furn, f0 - 1, 'bütün katmanlar açılınca silinir'); await c.bitir();
+  },
   async cizim(b) {
     const c = await Cihaz.ac(b, 'tablet', TAB); await c.ornek(); const { p } = c; assert.equal((await c.say()).furn, 26); await c.ss('tablet-1-plan');
     await p.waitForTimeout(400); const s0 = await c.ev(() => ({ ...__mynd.ed.sayac })); await c.imlec('pen', kalemle(60, 330)); assert.equal((await c.say()).stroke, 1, 'kalem çizer');

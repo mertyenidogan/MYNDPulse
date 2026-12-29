@@ -57,6 +57,7 @@ export function Anahtarlar() {
     ['ALTLIK', 'Altlık planına yapış', 'F4', p.snapBase && p.snap, () => a.setPrefs(p.snap ? { snapBase: !p.snapBase } : { snap: true, snapBase: true }), !a.altlik],
     ['DİK', 'Yalnız yatay ve düşey çiz', 'F8', p.dik, () => a.setPrefs({ dik: !p.dik })],
   ];
+  const kapA = p.tool === 'sec' && !a.place ? 'sec' : p.tool === 'silgi' ? 'sil' : null; if (kapA) T.push(['TEK KATMAN', kapA === 'sec' ? 'Yalnız aktif katmandan seç' : 'Yalnız aktif katmandan sil', 'L', kapA === 'sec' ? p.kapSec : p.kapSil, () => a.kapsamDegis(kapA)]);
   const U = a.uc && !a.kagit ? ui.uc : null, uc3 = <button type="button" class="ank uc-d" aria-pressed={a.uc} disabled={!a.prop} data-ad={a.uc ? 'Plana dön  3' : '3B çiz  3'} aria-label="3B görünüm" onClick={() => { titre(); a.uzay(); }}>3B<i /></button>;
   const B: [string, string, boolean, () => void][] = U ? [['İZO', 'Kuşbakışı', U.bakis === 'izo', () => U.bak('izo')], ['ÜST', 'Tam üstten', U.bakis === 'ust', () => U.bak('ust')], ['GÖZ', 'Göz hizası, 160 cm', U.bakis === 'goz', () => U.bak('goz')], ['DUVAR', 'Duvarlar tam boy', p.tamDuvar || U.bakis === 'goz', () => U.duvarBoy()]] : [];
   if (U) T.splice(2, 1); if (a.kagit) T.splice(2, 1, ['GÖRÜNÜŞ', 'Çevresini göster', '', p.baseGor, () => a.setPrefs({ baseGor: !p.baseGor }, 'icerik')]);
