@@ -49,7 +49,7 @@ hr { border: 0; border-top: 1px solid var(--ince); margin: 6px 0; }
 .surukle .panel, .surukle .dok { opacity: .15; pointer-events: none; }
 
 /* ---- üst ---- */
-.ust { position: absolute; top: calc(12px + env(safe-area-inset-top)); left: calc(12px + env(safe-area-inset-left)); right: calc(12px + env(safe-area-inset-right)); display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: 12px; align-items: start; pointer-events: none; z-index: 5; }
+.ust { position: absolute; top: calc(12px + env(safe-area-inset-top)); left: calc(12px + env(safe-area-inset-left)); right: calc(12px + env(safe-area-inset-right)); display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: 12px; align-items: start; pointer-events: none; z-index: 10; }
 .ust > * { pointer-events: auto; } .ust-sol { display: flex; justify-self: start; min-width: 0; max-width: 100%; } .ust-sag { display: flex; gap: 8px; justify-self: end; grid-column: 3; }
 .logo { display: inline-flex; height: var(--lh); } .logo svg { height: 100%; width: auto; display: block; }
 .marka { height: 48px; padding: 0 13px; background: #111; color: #fff; border: 1px solid #111; border-radius: var(--r) 0 0 var(--r); display: inline-flex; align-items: center; flex: none; }
