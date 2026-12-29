@@ -40,6 +40,8 @@ Zorunlu kurallar:
 | Koordinat | Kat düzleminde x sağa, y **yukarı**. Bütün katlar aynı başlangıç noktasını kullanır. |
 | Birim | `cm`, `mm` ya da `m`; dosyanın tamamında aynı. Alan her zaman m². |
 | Açı | Derece, saat yönünün tersine. |
+| `project.north` | İsteğe bağlı. Kuzeyin plandaki yönü, `[x, y]`: `[0, 1]` yukarı, `[1, 0]` sağ. Eskizin güneş ve gölgesi bunu kullanır. |
+| `project.location` | İsteğe bağlı. `{ "lat": 41.01, "lon": 28.98, "name": "Arsa", "utcOffset": 3 }`. Kuzey ya da yer eskizde elle değiştirildiyse yeni aktarım onu ezmez. |
 | `guid` | Nesne BIM’de durdukça değişmez. Yenileme ve geri dönüş buna dayanır. |
 | Duvar | `a`–`b` eksendir. Köşe birleşimleri çözülmüş sınırı `outline` ile verebilirsin. |
 | Boşluk | `at` duvar eksenindeki orta nokta. `hinge`: `left` a ucuna, `right` b ucuna yakın kasa. `side`: a’dan b’ye bakarken sola açılan `1`, sağa açılan `-1`. `sill` bitmiş döşemeden parapet, `height` boşluğun kendi yüksekliği; 3B görünüm bunlarla açılır, yoksa tipik değer kullanılır. |

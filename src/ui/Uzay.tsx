@@ -1,8 +1,9 @@
 /** 3B'nin kartları: kesit ve görünüşler, kamera ve kayıtlı bakışlar, ayna ve tekrar. Buzlu cam; ilk ikisi tuvale dokununca kapanır. */
-import { useState } from 'preact/hooks';
+import { useRef, useState } from 'preact/hooks';
 import type { BakisSatir } from '../core/aydinger';
 import type { BakisRec } from '../core/types';
 import { EKSEN_RENK, kesitOlcu, type Eksen } from '../core/kesit';
+import { gunAdi, GUNLER, nerede, saatAdi, YERLER, type Yer } from '../core/gunes';
 import type { UcEditor } from '../uc/uc';
 import { Ikon } from './ikon';
 import { Adim } from './MerdivenAyar';
@@ -29,6 +30,25 @@ export function AciKart({ uc }: { uc: UcEditor }) {
     <div class="uz-bas"><h4>Bakışlar</h4><Dugme ad="Şu anki bakışı kaydet" on={() => void uc.bakisKaydet()}>Kaydet</Dugme><Dugme ad={uc.ayd ? 'Aydıngeri kaldır (G)' : 'Şu anki bakışın üstüne aydınger ser (G)'} cls={uc.ayd ? 'acik' : ''} on={() => uc.aydBasla()}><Ikon ad="aydinger" b={16} />Aydınger</Dugme></div>
     {liste.length ? <ul class="uz-l">{liste.map((b) => <li key={b.id} class={uc.ayd?.bakis === b.id ? 'acik' : ''}><button type="button" class="uz-ad" onClick={() => { titre(); uc.bakisGit(b); }}><b>{b.ad}</b><small>{b.goz ? 'göz hizası' : b.kesit?.length ? `${b.kesit.length} kesit` : ''}</small></button>{!a.readonly || b.cizili ? <IB ikon="aydinger" b={17} cls={b.cizili ? 'dolu' : ''} ad={b.cizili ? `${b.ad}: aydıngeri aç` : `${b.ad}: üstüne aydınger ser`} on={() => uc.bakisGit(b, true)} /> : null}{!b.oksuz && <IB ikon="kalem" b={15} ad={`${b.ad}: adını değiştir`} on={() => setAd(b)} />}<IB ikon="sil" b={16} cls="kir" ad={`${b.ad} bakışını sil`} on={() => a.bakisSil(b)} /></li>)}</ul> : <p class="uz-bos">Beğendiğin açıyı kaydet; açık kesitleriyle geri gelir. Aydınger, o açının üstüne yüzey düşünmeden çizdirir.</p>}
     {ad && <Sor ad="Bakışın adı" etiket="Ad" deger={ad.ad} kapat={() => setAd(null)} on={(v) => { const { cizili: _c, oksuz: _o, ...b } = ad as BakisSatir; a.bakisYaz({ ...b, ad: v.slice(0, 40) }); }} />}</div>;
+}
+
+/** Kuzey kadranı: ok çevrilir, 5 dereceye tutunur; Shift ile serbest */
+function Kadran({ uc }: { uc: UcEditor }) {
+  const k = uc.kuzey, r = useRef<SVGSVGElement>(null), tut = useRef<number | null>(null), ver = (e: PointerEvent, bitti: boolean) => { const b = r.current!.getBoundingClientRect(), a = (Math.atan2(e.clientX - (b.left + b.right) / 2, (b.top + b.bottom) / 2 - e.clientY) * 180) / Math.PI; uc.kuzeyVer(e.shiftKey ? a : Math.round(a / 5) * 5, bitti); };
+  return <svg ref={r} class="gn-kadran" viewBox="-44 -44 88 88" role="slider" tabIndex={0} aria-label="Kuzey yönü" aria-valuemin={0} aria-valuemax={359} aria-valuenow={Math.round(k)} aria-valuetext={`${k} derece`}
+    onPointerDown={(e) => { e.preventDefault(); e.currentTarget.focus(); e.currentTarget.setPointerCapture(e.pointerId); tut.current = e.pointerId; titre(4); ver(e, false); }} onPointerMove={(e) => { if (tut.current === e.pointerId) ver(e, false); }} onPointerUp={(e) => { if (tut.current === e.pointerId) { tut.current = null; ver(e, true); } }} onPointerCancel={() => { tut.current = null; uc.kuzeyVer(uc.kuzey); }}
+    onKeyDown={(e) => { const d = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1 }[e.key]; if (d) { e.preventDefault(); e.stopPropagation(); uc.kuzeyVer(k + d * (e.shiftKey ? 1 : 5)); } }}>
+    <circle r="42" class="z" />{Array.from({ length: 24 }, (_, i) => <line key={i} y1={i % 6 ? -38 : -35} y2="-41" transform={`rotate(${i * 15})`} />)}<g transform={`rotate(${k})`}><path d="M0-29 8 9 0 4-8 9Z" class="ok" /><path d="M0 4V-29L8 9Z" class="ok2" /><text y="24" transform={`rotate(${-k} 0 21)`}>K</text></g></svg>;
+}
+export function GunesKart({ uc }: { uc: UcEditor }) {
+  const a = useApp(), P = a.prefs, h = uc.gunesHal, y = a.yer, i = YERLER.findIndex((q) => q.ad === y.ad && q.enlem === y.enlem && q.boylam === y.boylam), yaz = (o: Partial<Yer>) => a.yerYaz({ yer: { ...y, ad: 'Arsa', ...o } }), [el, setEl] = useState(i < 0);
+  return <div class="uz-ic"><Anahtar ad="Güneş ve gölge" acik={P.gunes} on={(v) => uc.gunesAc(v)} />
+    {h ? <label class="uz-k"><span>Saat<em>{saatAdi(h.saat)}</em></span><input type="range" min={h.dog} max={h.bat} step="5" aria-label="Saat" aria-valuetext={saatAdi(h.saat)} value={h.saat} onInput={(e) => uc.gunesAyar({ saat: +e.currentTarget.value })} /><small class="gn-n"><span>{saatAdi(h.boy.dog)}</span><b>{nerede(h.az)}, {Math.round(h.yuk)}° yüksekte</b><span>{saatAdi(h.boy.bat)}</span></small></label> : <p class="uz-bos">O gün güneş doğmuyor.</p>}
+    <label class="uz-k"><span>Gün<em>{gunAdi(P.gun)}</em></span><input type="range" min="1" max="365" step="1" aria-label="Gün" aria-valuetext={gunAdi(P.gun)} value={P.gun} onInput={(e) => uc.gunesAyar({ gun: +e.currentTarget.value })} /></label>
+    <div class="uz-s">{GUNLER.map(([ad, n]) => <Dugme key={ad} ad={gunAdi(n)} cls={P.gun === n ? 'acik' : ''} on={() => uc.gunesAyar({ gun: n })}>{ad}</Dugme>)}</div>
+    <div class="gn-y"><Kadran uc={uc} /><div><Adim ad="Kuzey" v={uc.kuzey} adim={5} min={-360} max={720} birim="°" on={(v) => uc.kuzeyVer(v)} /><label class="gn-s"><span>Yer</span><select aria-label="Yer" value={el ? 'el' : String(i)} onChange={(e) => { const v = e.currentTarget.value; setEl(v === 'el'); if (v !== 'el') a.yerYaz({ yer: YERLER[+v] }); }}>{YERLER.map((q, k) => <option key={q.ad} value={String(k)}>{q.ad}</option>)}<option value="el">{i < 0 ? y.ad : 'Enlem ve boylam'}</option></select></label></div></div>
+    {el && <><Adim ad="Enlem" v={y.enlem} adim={0.1} min={-89} max={89} birim="°" on={(v) => yaz({ enlem: v })} /><Adim ad="Boylam" v={y.boylam} adim={0.1} min={-180} max={180} birim="°" on={(v) => yaz({ boylam: v })} /><Adim ad="Saat dilimi (UTC+)" v={y.dilim} adim={0.5} min={-12} max={14} on={(v) => yaz({ dilim: v })} /></>}
+    {uc.gunesEksik && <Anahtar ad="Çatı ve kesilen yer de gölge versin" acik={P.gunesTam} on={(v) => uc.gunesAyar({ gunesTam: v })} />}</div>;
 }
 
 /** Ayna ve tekrar. Bakış çevrilirken açık kalır: önizleme öbür cephede de görülür. */

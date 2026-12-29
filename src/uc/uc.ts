@@ -3,6 +3,7 @@
  * Kalem neye değerse onun üstüne çizer; dokunulan yüzey kilitlenir, paraleline kaydırılabilir, karşısına geçilebilir.
  * Canlı mürekkep 2B tuvale basılır: çizerken 3B sahne yeniden çizilmez.
  */
+import { acisi, gunBoyu, gunes } from '../core/gunes';
 import type { App } from '../app';
 import type { BakisRec, Box, El, Hat, HatUcu, Kam, Stroke, XY, XYZ } from '../core/types';
 import { ACI_AZ, bakisArasi, hatBol, hatMi, hatNok, hatYaz, havaya, ikiAci, sadeHat, type Isin } from '../core/hat';
@@ -85,7 +86,7 @@ export class UcEditor {
     if (this.dM) { this.dM = false; const m = this.kesikModel(), t = this.app.prefs.paper; if (t !== this.temaAd) { this.temaAd = t; this.s.tema(this.tema); this.mod = null; this.onbellek.clear(); this.dY = true; } if (m !== this.mod) { this.mod = m; this.s.model(m, this.kutu(), m.h); this.dY = this.dC = true; this.noktalar = null; this.kilitTaze(); } }
     { const y = !!this.mod?.figur.length && !this.K.goz && this.K.pitch > 1.15; if (y !== this.yatik) { this.yatik = y; this.s.figurGorunur = !y; this.dY = this.dC = true; } }
     if (this.dY) { this.dY = false; this.s.yaprakKoy(this.yaprakListe()); this.hatKoy(); this.dC = true; }
-    if (this.dC) { this.dC = false; this.s.tavanGorunur = this.K.goz || this.K.pitch < 0; this.vurgula(); this.s.uydur(this.hareket, this.solukId()); this.s.aydinger = this.ayd ? this.app.prefs.aydOrtu : 0; this.s.kilavuz(this.kilavuz()); this.s.ciz(); if (!this.drag || this.drag.t !== 'ciz') this.murekkepSil(); this.dL = true; }
+    this.gunesKoy(); if (this.dC) { this.dC = false; this.s.tavanGorunur = this.K.goz || this.K.pitch < 0; this.vurgula(); this.s.uydur(this.hareket, this.solukId()); this.s.aydinger = this.ayd ? this.app.prefs.aydOrtu : 0; this.s.kilavuz(this.kilavuz()); this.s.ciz(); if (!this.drag || this.drag.t !== 'ciz') this.murekkepSil(); this.dL = true; }
     if (this.dL) { this.dL = false; this.paintL(); } if (this.dU) this.paintU();
   }
   /** Sahnenin kapladığı yer */
@@ -527,13 +528,34 @@ export class UcEditor {
   get aci() { return this.K.goz || this.bakis === 'goz' ? this.app.prefs.icAci : this.app.prefs.aci; }
   aciVer(a: number) { this.aydKapat(); const f = a * this.rad; if (this.K.goz) this.app.setPrefs({ icAci: a }); else { this.app.setPrefs({ aci: a }); this.K.dis = f; } this.K.aciVer(f); this.oynadi(); }
 
+  /* ---- güneş ve gölge ---- */
+  /** kadran çevrilirken kuzey */ private kuzeyG: number | null = null; private gunesEk = '-'; private gunesTam: Model | null = null;
+  get kuzey() { return this.kuzeyG ?? this.app.kuzey; }
+  kuzeyVer(k: number, bitti = true) { if (bitti) { this.kuzeyG = null; if (acisi(k) !== this.app.kuzey) this.app.yerYaz({ kuzey: k }); } else this.kuzeyG = acisi(k); this.haber(); }
+  gunesAc(v: boolean) { this.app.setPrefs({ gunes: v }); this.haber(); }
+  gunesAyar(o: { gun?: number; saat?: number; gunesTam?: boolean }) { this.app.setPrefs({ gunes: true, ...o }); this.haber(); }
+  /** Güneşin o gün görünen saatleri ve seçili saatteki yeri; o gün doğmuyorsa null */
+  get gunesHal() { const P = this.app.prefs, [gun, dk] = this.gec ? this.gec.gun ?? [P.gun, P.saat] : [P.gun, P.saat], b = gunBoyu(this.app.yer, gun); if (!b) return null; const dog = Math.ceil((b.dog + 12) / 5) * 5, bat = Math.floor((b.bat - 12) / 5) * 5, saat = Math.min(bat, Math.max(dog, dk)); return { ...gunes(this.app.yer, this.kuzey, gun, saat), gun, saat, dog, bat, boy: b }; }
+  /** Kesik ya da çatısı görünmeyen yapıda gölge eksik kalır */
+  get gunesEksik() { return !binaMi(this.app.base) || this.app.acikKesitler.length > 0; }
+  private ic = 0; private icT = 0; private icK: { m: Model | null; p: XYZ; v: boolean } | null = null;
+  /** Göz bir çatının altındaysa tarama seyrelir: her duvar gölgededir, okunacak olan güneşin girdiği yerdir */
+  private icerdeKoy() {
+    const K = this.K, m = this.mod; let v = false; if (this.app.prefs.gunes && K.goz && m) { const p = K.goz3, k = this.icK; if (k && k.m === m && V.boy(V.cik(k.p, p)) < 25) v = k.v; else { v = !!isabet(m, p, [0, 0, 1]); this.icK = { m, p, v }; } }
+    const h = +v; if (this.ic === h) { this.icT = 0; return; } const t = performance.now(), dt = this.icT ? t - this.icT : 16; this.icT = t; this.ic = this.gec || this.resimde || Math.abs(h - this.ic) < 0.04 ? h : this.ic + (h - this.ic) * (1 - Math.exp(-dt / 60)); this.s.icerde = this.ic; this.dC = true; if (this.ic !== h) this.ask();
+  }
+  private gunesKoy() {
+    this.icerdeKoy(); const P = this.app.prefs, h = (this.gec ? !!this.gec.gun : P.gunes) ? this.gunesHal : null, tam = h && P.gunesTam && this.gunesEksik ? this.app.model(0) : null, ek = h ? [...h.s.map((v) => v.toFixed(4)), this.kuzey].join() : ''; if (ek === this.gunesEk && tam === this.gunesTam) return;
+    this.gunesEk = ek; this.gunesTam = tam; this.s.gunesVer(h && { s: h.s, kuzey: this.kuzey, tam }); this.dC = true;
+  }
+
   /* ---- kayıtlı bakışlar ---- */
-  private suAn(): Kam { const d = this.K.durus; return { t: d.t.map((v) => Math.round(v * 10) / 10) as XYZ, yaw: +d.yaw.toFixed(4), pitch: +d.pitch.toFixed(4), r: r1(d.r), fov: +(this.K.fov / this.rad).toFixed(1), ...(this.K.goz ? { goz: 1 as const } : {}), kesit: this.app.acikKesitler.map((k) => k.id), dilim: this.app.prefs.dilim ? 1 : 0, tam: this.app.prefs.tamDuvar ? 1 : 0, en: +(this.K.w / this.K.h).toFixed(3) }; }
+  private suAn(): Kam { const d = this.K.durus; return { t: d.t.map((v) => Math.round(v * 10) / 10) as XYZ, yaw: +d.yaw.toFixed(4), pitch: +d.pitch.toFixed(4), r: r1(d.r), fov: +(this.K.fov / this.rad).toFixed(1), ...(this.K.goz ? { goz: 1 as const } : {}), kesit: this.app.acikKesitler.map((k) => k.id), dilim: this.app.prefs.dilim ? 1 : 0, tam: this.app.prefs.tamDuvar ? 1 : 0, en: +(this.K.w / this.K.h).toFixed(3), ...(this.app.prefs.gunes && this.gunesHal ? { gun: [this.app.prefs.gun, this.gunesHal.saat] as [number, number] } : {}) }; }
   bakisKaydet(): string { const l = this.app.bakislar, no = Math.max(0, ...l.map((b) => +(/^Bakış (\d+)$/.exec(b.ad)?.[1] ?? 0))) + 1; return this.app.bakisYaz({ ad: 'Bakış ' + no, at: Date.now(), ...this.suAn() }); }
   /** Bakışa gider; üstünde aydınger çizimi varsa kâğıt da serilir */
   bakisGit(b0: BakisRec, ayd = this.app.aydCizili(b0.id)) {
     if (this.ayd?.bakis === b0.id) { this.aydSigdir(); return; } const b = { ...b0, ...(this.app.yuzey(this.app.aydId(b0.id))?.kam ?? {}) };
-    const { app, K } = this; this.isle(); for (const k of app.kesitler) if (app.kesitAcikMi(k.id) !== !!b.kesit?.includes(k.id)) app.kesitAc(k.id, !!b.kesit?.includes(k.id)); app.setPrefs({ dilim: !!b.dilim, tamDuvar: !!b.tam, ...(b.goz ? { icAci: b.fov } : { aci: b.fov }) }); K.goz = false; if (!b.goz) K.dis = b.fov * this.rad; this.bakis = b.goz ? 'goz' : 'izo'; this.kesitOl(); const d: Durus = { t: b.t, yaw: b.yaw, pitch: b.pitch, r: b.r, fov: b.fov * this.rad };
+    const { app, K } = this; this.isle(); for (const k of app.kesitler) if (app.kesitAcikMi(k.id) !== !!b.kesit?.includes(k.id)) app.kesitAc(k.id, !!b.kesit?.includes(k.id)); app.setPrefs({ gunes: !!b.gun, ...(b.gun ? { gun: b.gun[0], saat: b.gun[1] } : {}), dilim: !!b.dilim, tamDuvar: !!b.tam, ...(b.goz ? { icAci: b.fov } : { aci: b.fov }) }); K.goz = false; if (!b.goz) K.dis = b.fov * this.rad; this.bakis = b.goz ? 'goz' : 'izo'; this.kesitOl(); const d: Durus = { t: b.t, yaw: b.yaw, pitch: b.pitch, r: b.r, fov: b.fov * this.rad };
     this.animate(d, 620, { kesin: ayd, son: () => { if (b.goz) { K.goz = true; K.gozY = K.goz3[2]; const m = binaMi(app.base) ? app.model(0) : null, h = m && isabet(m, K.goz3, [0, 0, -1]); this.taban = h ? this.kot(K.gozY - h.t) : 0; app.setPrefs({ goz: Math.min(1200, Math.max(20, Math.round(K.gozY - this.taban))) }); this.dM = true; } if (ayd) this.aydSer(b); } });
   }
 

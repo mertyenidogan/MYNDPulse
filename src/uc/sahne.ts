@@ -13,6 +13,8 @@ import { eskizNesne, insanMi } from '../core/siluet';
 import type { Theme } from '../canvas/render';
 import { izgaraAdimi } from '../canvas/render';
 import { noktasi, type Kacis } from '../core/kacis';
+import { kuzeyYonu } from '../core/gunes';
+import { taramaDuzeni, tarali } from './golge';
 import type { Kamera } from './kamera';
 
 ColorManagement.enabled = false;
@@ -20,6 +22,8 @@ const MAVI = '#2563EB'; /** kılavuzda en çok yön */ const YON = 5;
 /** Yüzeye çizilenlerin saydam resmi */
 export interface Yaprak { id: string; d: Duzlem; /** resmin kapladığı yer, düzlemin cm'si */ kutu: Box; /** kutunun k piksel/cm ile resmi */ ciz: (c: CanvasRenderingContext2D, b: Box, k: number, /** yalnız bu bölüm */ gor?: Box) => void; /** içerik değişti mi: aynı nesneler aynı imza */ imza: unknown; /** onceki imzadan beri yalnız burası değişti */ hasar?: Box; onceki?: unknown; /** her şeyin üstünde durur: aydınger */ ustte?: boolean }
 interface Resim { mesh: Mesh<BufferGeometry, MeshBasicMaterial>; /** önünde gövde duran bölümü soluk gösterir */ arka: Mesh<BufferGeometry, MeshBasicMaterial>; doku: CanvasTexture; c: HTMLCanvasElement; k: number; kutu: Box }
+/** Güneşin yönü ve kuzey. tam: gölgeyi kesilmemiş yapı düşürür */
+export interface GunesHal { s: XYZ; kuzey: number; tam: Model | null }
 interface YaprakGL { y: Yaprak; genel: Resim | null; ince: Resim | null; hasar: Box | null }
 
 const kar = (a: string, b: string, t: number) => new Color(a).lerp(new Color(b), t);
@@ -32,6 +36,7 @@ export class Sahne {
   private gl: WebGLRenderer; private s = new Scene(); private kam = new PerspectiveCamera(); private gunes = new DirectionalLight(0xffffff, 1); private ort = new AmbientLight(0xffffff, 1);
   private maket = new Group(); private tavanC: LineSegments2 | null = null; private vurguG = new Group(); private figurG = new Group(); private figurB = new Map<string, { l: LineSegmentsGeometry; g: BufferGeometry }>(); private figurM: { l: LineMaterial; g: MeshBasicMaterial; y: MeshBasicMaterial; d: CircleGeometry } | null = null; private yapraklar = new Map<string, YaprakGL>(); private org: XYZ = [0, 0, 0]; private kose = 1000; private D = 1; private t!: Theme;
   private nokta: Mesh<BufferGeometry, ShaderMaterial>; /** aydıngerin kâğıdı: altındaki görünümü soluklaştırır */ private perde: Mesh<BufferGeometry, ShaderMaterial>; /** ufuk ve kaçışlara giden ince çizgiler */ private kac: Mesh<BufferGeometry, ShaderMaterial>; private enCok: number;
+  private gun: GunesHal | null = null; private tarama = taramaDuzeni(); /** yalnız gölge düşürenler: tavan, kesilmemiş yapı, ağaç ve insan */ private golgeG = new Group(); private figG = new Group(); private kapakG: Mesh | null = null; private yerM: Mesh<BufferGeometry, MeshLambertMaterial> | null = null; private golgeK: Model | null = null; private kuzeyG = new Group(); private sinir: [Box, number] = [[0, 0, 0, 0], 0]; private uzak = 0; private mod: Model | null = null;
   /** ölçüm */ sayac = { kare: 0, doku: 0, yama: 0, vurgu: 0 };
 
   constructor(readonly c: HTMLCanvasElement, private K: Kamera) {
@@ -51,11 +56,11 @@ export class Sahne {
         for (int i = 0; i < ${YON}; i++) { vec3 u = yon[i].xyz; float o = yon[i].w; vec3 b = abs(u.z) > .9 ? vec3(1., 0., 0.) : vec3(0., 0., 1.), t = cross(u, b); float f = atan(dot(r, b), dot(r, t)), w = max(min(fwidth(f), fwidth(fract(f / 6.2831853 + .5)) * 6.2831853), 1e-7), q = cizgi(abs(fract(f / ad + .5) - .5) * ad / w, 1.) * smoothstep(5. * D, 30. * D, ad / w) * .2 * o, d = distance(gl_FragCoord.xy, nok[i].xy);
           if (nok[i].z > .5) q = mix(q * smoothstep(6. * D, 9. * D, d), 1., cizgi(abs(d - 5. * D), 1.6) * o); if (o > 0.) { c = mix(c, renk[i], q / max(a + q - a * q, 1e-4)); a += q * (1. - a); } }
         float h = cizgi(abs(r.z) / max(fwidth(r.z), 1e-7), 1.) * .34; c = mix(c, ink, h * (1. - a) / max(a + h - a * h, 1e-4)); a += h * (1. - a); if (a < .004) discard; gl_FragColor = vec4(c, a); }` })); this.kac.visible = false; this.kac.frustumCulled = false; this.kac.renderOrder = 19.5;
-    this.s.add(this.ort, this.gunes, this.gunes.target, this.maket, this.vurguG, this.figurG, this.nokta, this.perde, this.kac);
+    this.s.add(this.ort, this.gunes, this.gunes.target, this.golgeG, this.figG, this.kuzeyG, this.maket, this.vurguG, this.figurG, this.nokta, this.perde, this.kac);
   }
   get kayip() { return this.gl.getContext().isContextLost(); }
-  boy(w: number, h: number, dpr: number) { this.D = dpr; this.gl.setPixelRatio(dpr); this.gl.setSize(w, h, false); }
-  tema(t: Theme) { this.t = t; this.s.background = new Color(t.bg); this.ort.intensity = Math.PI * (t.koyu ? 0.74 : 0.875); this.gunes.intensity = Math.PI * (t.koyu ? 0.34 : 0.2); (this.nokta.material.uniforms.renk.value as Color).set(t.koyu ? '#7F8CA0' : '#6C7A90'); (this.perde.material.uniforms.renk.value as Color).set(t.bg); }
+  boy(w: number, h: number, dpr: number) { this.D = dpr; this.tarama.pk.value = dpr; this.gl.setPixelRatio(dpr); this.gl.setSize(w, h, false); }
+  tema(t: Theme) { this.t = t; this.s.background = new Color(t.bg); this.ort.intensity = Math.PI * (t.koyu ? 0.74 : 0.875); this.gunes.intensity = Math.PI * (t.koyu ? 0.34 : 0.2); (this.nokta.material.uniforms.renk.value as Color).set(t.koyu ? '#7F8CA0' : '#6C7A90'); (this.perde.material.uniforms.renk.value as Color).set(t.bg); this.tarama.golR.value.set(t.koyu ? '#04070B' : t.ink); this.tarama.koyuK.value = t.koyu ? 0.35 : 0; }
   set aydinger(op: number) { this.perde.visible = op > 0; this.perde.material.uniforms.op.value = op; }
 
   /** Perspektif kılavuzu. op: yönün belirginliği; null kılavuzu kaldırır */
@@ -79,33 +84,59 @@ export class Sahne {
   model(m: Model, B: Box, h: number) {
     const org: XYZ = [Math.round((B[0] + B[2]) / 2), Math.round((B[1] + B[3]) / 2), 0]; if (org[0] !== this.org[0] || org[1] !== this.org[1]) { this.org = org; this.birakHepsi(); }
     this.bosalt(this.maket); const b = boyalar(this.t), dolu: { y: Yuz; r: Color }[] = [], cam: { y: Yuz; r: Color }[] = []; for (const y of m.yuz) if (!y.gizli) (y.s === 'cam' ? cam : dolu).push({ y, r: y.renk && /^#[0-9a-f]{6}$/i.test(y.renk) ? kar(this.t.koyu ? '#2A3039' : this.t.bg, y.renk, /* perdenin üstüne aynı renkle çizilince de okunsun */ y.ser && m.bul.get(y.ser)?.d.ser?.iki ? 0.13 : 0.3) : b[y.s] });
-    const g = new Mesh(this.ucgen(dolu), new MeshLambertMaterial({ vertexColors: true, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 2, side: FrontSide, shadowSide: FrontSide })); g.castShadow = g.receiveShadow = true; this.maket.add(g);
+    const g = new Mesh(this.ucgen(dolu), tarali(new MeshLambertMaterial({ vertexColors: true, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 2, side: FrontSide, shadowSide: FrontSide }), this.tarama)); this.govdeG = g; g.castShadow = g.receiveShadow = true; this.maket.add(g);
     if (cam.length) { const c = new Mesh(this.ucgen(cam), new MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.22, depthWrite: false, side: DoubleSide })); c.renderOrder = 4; this.maket.add(c); }
     const kalin = (s: Sinif) => s === 'duvar' || s === 'kutle', K1 = m.kenar.filter((k) => kalin(k.s)), K2 = m.kenar.filter((k) => !kalin(k.s) && k.s !== 'tavan'), K3 = m.kenar.filter((k) => k.s === 'tavan'); if (K1.length) this.maket.add(this.cizgi(K1, this.t.ink, 1.5, 4)); if (K2.length) this.maket.add(this.cizgi(K2, this.t.koyu ? this.t.soft : '#6F6F6A', 0.9, 0.8));
     this.tavanC = K3.length ? this.cizgi(K3, this.t.ink, 1.2, 2) : null; if (this.tavanC) this.maket.add(this.tavanC); this.figurler(m.figur);
-    // Güneş güneybatıdan: açılış bakışında ön cephe aydınlık, yan cephe bir ton koyu
-    const r = (this.kose = Math.max(200, Math.hypot(B[2] - B[0], B[3] - B[1], h) / 2 + 60)), L = this.gunes; L.position.set(-0.62 * r * 2, -0.42 * r * 2, 0.92 * r * 2); L.target.position.set(0, 0, 0); const k = L.shadow.camera; k.left = k.bottom = -r; k.right = k.top = r; k.near = 1; k.far = r * 4.6; k.updateProjectionMatrix(); L.updateMatrixWorld(); L.target.updateMatrixWorld(); this.gl.shadowMap.needsUpdate = true;
+    this.kose = Math.max(200, Math.hypot(B[2] - B[0], B[3] - B[1], h) / 2 + 60); this.sinir = [B, h]; this.mod = m; this.isik();
+  }
+
+  /* ---- güneş ---- */
+  private govdeG: Mesh | null = null;
+  gunesVer(g: GunesHal | null) { if (!!g !== !!this.gun) { const n = g && this.enCok > 2048 ? 4096 : 2048, h = this.gunes.shadow; if (h.mapSize.x !== n) { h.map?.dispose(); h.map = null; h.mapSize.set(n, n); } } this.gun = g; this.tarama.tar.value = g ? 1 : 0; if (this.mod) this.isik(); }
+  set icerde(v: number) { this.tarama.ic.value = v; }
+  /** Işığın yeri, gölgeyi düşürenler ve gölgenin düştüğü yer */
+  private isik() {
+    const g = this.gun, r = this.kose, L = this.gunes, k = L.shadow.camera; this.bosalt(this.figG); this.bosalt(this.kuzeyG); if (this.yerM) this.yerM.visible = !!g; if (!g) { this.bosalt(this.golgeG); this.golgeK = this.kapakG = null; } this.uzak = r * 3; this.gl.shadowMap.needsUpdate = true; if (this.govdeG) this.govdeG.castShadow = !g?.tam; for (const f of this.figurG.children) if (f.userData.iz) f.visible = !g;
+    if (g) { this.gunluk(g, k); return; } // Güneş kapalıyken ışık güneybatıdan: açılış bakışında ön cephe aydınlık, yan cephe bir ton koyu
+    L.shadow.bias = -0.0006; L.shadow.normalBias = 1.5; L.shadow.radius = 3; k.up.set(0, 1, 0); L.position.set(-0.62 * r * 2, -0.42 * r * 2, 0.92 * r * 2); L.target.position.set(0, 0, 0); k.left = k.bottom = -r; k.right = k.top = r; k.near = 1; k.far = r * 4.6; k.updateProjectionMatrix(); L.updateMatrixWorld(); L.target.updateMatrixWorld();
+  }
+  private gunluk(g: GunesHal, k: DirectionalLight['shadow']['camera']) {
+    const [B, h] = this.sinir, L = this.gunes, s = V.bir(g.s), si = Math.max(0.03, s[2]), W = (B[2] - B[0]) / 2 + 40, D = (B[3] - B[1]) / 2 + 40, H = Math.max(h, ...(this.mod?.figur ?? []).map((f) => f.h)) + 20, sag = V.bir(Math.abs(s[2]) > 0.999 ? [1, 0, 0] : V.dis([0, 0, 1], s)), ust = V.dis(s, sag), yar = (q: XYZ) => Math.abs(q[0]) * W + Math.abs(q[1]) * D + Math.abs(q[2]) * (H / 2), a = yar(sag), b = yar(ust), c = yar(s);
+    // Kamera yapının kutusuna oturur: gölge haritasının her noktası işe yarar
+    k.left = -a; k.right = a; k.bottom = -b; k.top = b; k.up.set(...ust); L.target.position.set(0, 0, H / 2); L.position.set(s[0] * (c + 50), s[1] * (c + 50), H / 2 + s[2] * (c + 50)); k.near = 1; k.far = 2 * c + 100 + H / si; k.updateProjectionMatrix(); L.shadow.bias = -2 / (k.far - 1); L.shadow.normalBias = 2.4; L.shadow.radius = 1.6; L.updateMatrixWorld(); L.target.updateMatrixWorld(); this.tarama.gunY.value.set(...s);
+    const boy = (H * Math.hypot(s[0], s[1])) / si, S = Math.hypot(W, D) + boy; this.uzak = Math.max(this.uzak, S + this.kose);
+    // Görünmez ama gölge düşürür
+    const at = (y: Yuz[], gor = true) => { if (!y.length) return null; const m = new Mesh(this.ucgen(y.map((q) => ({ y: q, r: new Color() }))), new MeshBasicMaterial({ colorWrite: false, depthWrite: false, side: DoubleSide })); m.castShadow = true; m.visible = gor; m.frustumCulled = false; this.golgeG.add(m); return m; };
+    /* saat kayarken gövde yeniden kurulmaz */ if (this.golgeK !== (g.tam ?? this.mod)) { this.golgeK = g.tam ?? this.mod; this.bosalt(this.golgeG); this.kapakG = null; if (g.tam) at(g.tam.yuz.filter((y) => !y.gizli && y.s !== 'cam')); else this.kapakG = at(this.mod!.yuz.filter((y) => !y.gizli && y.s === 'tavan'), this.tavanAcik); }
+    for (const f of this.mod!.figur) { const b = this.figurB.get(this.figurAd(f)); if (!b) continue; const m = new Mesh(b.g.clone(), new MeshBasicMaterial({ colorWrite: false, depthWrite: false, side: DoubleSide })); m.castShadow = true; m.frustumCulled = false; m.position.set(...this.yer(f.at)); m.rotation.z = Math.atan2(s[1], s[0]) + Math.PI / 2; this.figG.add(m); }
+    if (!this.yerM) { const y = (this.yerM = new Mesh(new BufferGeometry(), tarali(new MeshLambertMaterial({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: 1.5, polygonOffsetUnits: 4 }), this.tarama, true))); y.receiveShadow = true; y.renderOrder = 0.5; y.frustumCulled = false; this.nitelik(y.geometry, 'normal', Array.from({ length: 18 }, (_, i) => +(i % 3 === 2)), 3); this.s.add(y); }
+    this.nitelik(this.yerM.geometry, 'position', [-S, -S, 0, S, -S, 0, S, S, 0, -S, -S, 0, S, S, 0, -S, S, 0], 3);
+    // Kuzey oku yapının ön sol köşesinde, yerde durur
+    const [nx, ny] = kuzeyYonu(g.kuzey), R = Math.min(140, Math.max(32, this.kose * 0.055)), O: XY = [-W - R * 1.2, -D - R * 1.2], P = (u: number, v: number): XYZ => [this.org[0] + O[0] + (ny * u + nx * v) * R, this.org[1] + O[1] + (-nx * u + ny * v) * R, 0.4], cz = (l: [number, number][]): Kenar[] => l.slice(1).map((q, i) => ({ a: P(...l[i]), b: P(...q), s: 'duvar', id: 'kuzey' }));
+    this.kuzeyG.add(this.cizgi([...cz(Array.from({ length: 41 }, (_, i): [number, number] => [Math.cos((i * Math.PI) / 20), Math.sin((i * Math.PI) / 20)])), ...cz([[0, 1], [0.42, -0.62], [0, -0.34], [-0.42, -0.62], [0, 1], [0, -0.34]]), ...cz([[-0.2, 1.24], [-0.2, 1.8]]), ...cz([[0.22, 1.8], [-0.2, 1.48], [0.24, 1.24]])], this.t.ink, 1.3, 0));
   }
 
   /* ---- ağaç ve insan ---- */
+  private figurAd = (f: Figur) => [f.tur, Math.round(f.w), Math.round(f.h), f.s, this.t.ink].join('|');
   /** Kökü yerinde, yüzü hep bakana dönük eskizler. Çizgiler gerçek çizgidir: yaklaşınca da keskin kalır. */
   private figurler(l: Figur[]) {
     this.figurG.clear(); const v = new Set<string>(), kagit = new Color(this.t.bg), murekkep = new Color(this.t.ink);
     if (l.length) { const M = (this.figurM ??= { l: new LineMaterial({ vertexColors: true, linewidth: 1.25 }), g: new MeshBasicMaterial({ transparent: true, opacity: 0.86, side: DoubleSide, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 4 }), y: new MeshBasicMaterial({ transparent: true, opacity: 0.08, depthWrite: false, side: DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }), d: new CircleGeometry(1, 28) }); M.g.color.copy(kagit); M.y.color.copy(murekkep); }
     for (const f of l) {
-      const k = [f.tur, Math.round(f.w), Math.round(f.h), f.s, this.t.ink].join('|'); v.add(k); let b = this.figurB.get(k);
+      const k = this.figurAd(f); v.add(k); let b = this.figurB.get(k);
       if (!b) {
         const E = eskizNesne(f.tur, f.w, f.h, f.s), P: number[] = [], C: number[] = [], T: number[] = []; for (const c of E.cizgi) { const r = kagit.clone().lerp(murekkep, Math.min(1, c.o * (0.7 + 0.35 * c.w))); for (let i = 1; i < c.p.length; i++) { P.push(c.p[i - 1][0], 0, c.p[i - 1][1], c.p[i][0], 0, c.p[i][1]); C.push(r.r, r.g, r.b, r.r, r.g, r.b); } }
         for (const g of E.govde) for (const p of ucgenle(g)) for (let i = 2; i < p.length; i++) for (const q of [p[0], p[i - 1], p[i]]) T.push(q[0], 0, q[1]); const L = new LineSegmentsGeometry(); L.setPositions(P); L.setColors(C); const g = new BufferGeometry(); g.setAttribute('position', new BufferAttribute(new Float32Array(T), 3)); this.figurB.set(k, (b = { l: L, g }));
       }
-      const M = this.figurM!, yer = this.yer(f.at), g = new Group(), c = new LineSegments2(b.l, M.l), d = new Mesh(b.g, M.g), y = new Mesh(M.d, M.y), n = insanMi(f.tur) ? 0.42 : 0.36; c.frustumCulled = false; g.position.set(...yer); g.add(d, c); g.userData.at = yer; y.position.set(yer[0] + f.w * 0.06, yer[1] + f.w * 0.05, yer[2] + 0.4); y.scale.set(f.w * n, f.w * n * (insanMi(f.tur) ? 0.55 : 0.9), 1); y.renderOrder = 1; this.figurG.add(y, g);
+      const M = this.figurM!, yer = this.yer(f.at), g = new Group(), c = new LineSegments2(b.l, M.l), d = new Mesh(b.g, M.g), y = new Mesh(M.d, M.y), n = insanMi(f.tur) ? 0.42 : 0.36; c.frustumCulled = false; g.position.set(...yer); g.add(d, c); g.userData.at = yer; y.position.set(yer[0] + f.w * 0.06, yer[1] + f.w * 0.05, yer[2] + 0.4); y.scale.set(f.w * n, f.w * n * (insanMi(f.tur) ? 0.55 : 0.9), 1); y.renderOrder = 1; y.userData.iz = true; this.figurG.add(y, g);
     }
     for (const [k, b] of this.figurB) if (!v.has(k)) { b.l.dispose(); b.g.dispose(); this.figurB.delete(k); }
   }
   /** Tepeden bakınca ayakta duran resim çizgiye iner: yerine plandaki izi gösterilir */
   set figurGorunur(v: boolean) { this.figurG.visible = v; }
   /** Paftanın çatısı ve tavanı yalnız alttan bakınca durur: kuşbakışında içeriyi örtmez */
-  set tavanGorunur(v: boolean) { if (this.tavanC) this.tavanC.visible = v; }
+  set tavanGorunur(v: boolean) { if (this.tavanC) this.tavanC.visible = v; if (v !== this.tavanAcik) { this.tavanAcik = v; if (this.kapakG) { this.kapakG.visible = v; this.gl.shadowMap.needsUpdate = true; } } } private tavanAcik = false;
   private figurDon(goz: XYZ) { for (const g of this.figurG.children) { const at = g.userData.at as XYZ | undefined; if (at) g.rotation.z = Math.atan2(goz[1] - at[1], goz[0] - at[0]) + Math.PI / 2; } }
 
   /* ---- havada çizgiler ---- */
@@ -190,10 +221,10 @@ export class Sahne {
   }
 
   ciz() {
-    const K = this.K, g = this.yer(K.goz3), s = K.sag, u = K.ust, e = K.e, n = Math.max(3, K.kes, Math.min(200, K.r / 60)), k = this.kam; k.near = n; k.far = Math.max(K.r * 2, Math.hypot(g[0], g[1], g[2]) + this.kose * 3); k.fov = (Math.atan(K.h / 2 / K.F) * 360) / Math.PI; k.aspect = K.w / K.h; k.updateProjectionMatrix(); if (K.by[0] || K.by[1]) { const m = k.projectionMatrix.elements; m[8] -= (2 * K.by[0]) / K.w; m[9] += (2 * K.by[1]) / K.h; k.projectionMatrixInverse.copy(k.projectionMatrix).invert(); } this.figurDon(g);
+    const K = this.K, g = this.yer(K.goz3), s = K.sag, u = K.ust, e = K.e, n = Math.max(3, K.kes, Math.min(200, K.r / 60)), k = this.kam; k.near = n; k.far = Math.max(K.r * 2, Math.hypot(g[0], g[1], g[2]) + this.uzak); k.fov = (Math.atan(K.h / 2 / K.F) * 360) / Math.PI; k.aspect = K.w / K.h; k.updateProjectionMatrix(); if (K.by[0] || K.by[1]) { const m = k.projectionMatrix.elements; m[8] -= (2 * K.by[0]) / K.w; m[9] += (2 * K.by[1]) / K.h; k.projectionMatrixInverse.copy(k.projectionMatrix).invert(); } this.figurDon(g);
     k.matrix.copy(new Matrix4().set(s[0], u[0], e[0], g[0], s[1], u[1], e[1], g[1], s[2], u[2], e[2], g[2], 0, 0, 0, 1)); k.matrixWorld.copy(k.matrix); k.matrixWorldInverse.copy(k.matrixWorld).invert(); if (this.hatM) { const h = this.hatM.uniforms; (h.ek.value as Vector2).set(K.w * this.D, K.h * this.D); h.odak.value = K.F * this.D; h.yakin.value = n; h.az.value = 0.55 * this.D; } this.gl.render(this.s, k); this.sayac.kare++;
   }
   /** Görünümün resmi */
   resmi(): Promise<Blob | null> { this.ciz(); return new Promise((ok) => this.c.toBlob(ok, 'image/png')); }
-  yok() { this.bosalt(this.maket); this.bosalt(this.vurguG); this.birakHepsi(); this.hatlar([]); this.hatM?.dispose(); this.figurler([]); if (this.figurM) { const { l, g, y, d } = this.figurM; for (const q of [l, g, y, d]) q.dispose(); } for (const m of [this.nokta, this.perde, this.kac]) { m.geometry.dispose(); m.material.dispose(); } this.gl.dispose(); this.gl.forceContextLoss(); }
+  yok() { for (const q of [this.golgeG, this.figG, this.kuzeyG]) this.bosalt(q); this.yerM?.geometry.dispose(); this.yerM?.material.dispose(); this.bosalt(this.maket); this.bosalt(this.vurguG); this.birakHepsi(); this.hatlar([]); this.hatM?.dispose(); this.figurler([]); if (this.figurM) { const { l, g, y, d } = this.figurM; for (const q of [l, g, y, d]) q.dispose(); } for (const m of [this.nokta, this.perde, this.kac]) { m.geometry.dispose(); m.material.dispose(); } this.gl.dispose(); this.gl.forceContextLoss(); }
 }

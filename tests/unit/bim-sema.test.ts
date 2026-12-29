@@ -18,6 +18,10 @@ describe('BIM paketi şeması', () => {
     delete j.levels[0].sections; j.units = 'm'; b = parseBim(j); expect(b.levels[0].model.sections![0]).toMatchObject({ b: [0, 50000], look: [1, 0], depth: 40000 }); j.sections[0].look = [0, 1]; expect(parseBim(j).warnings[0]).toMatch(/1 kesit/); delete j.sections[0].look; expect(gecerli(j)).toBe(false);
   });
   it('gövdeli örnek yapı şemaya uyar', () => { const j = oku('ornekler/ornek-yapi.mynd-bim.json'); expect(gecerli(j), JSON.stringify(gecerli.errors)).toBe(true); expect(parseBim(j).warnings).toEqual([]); delete j.levels[0].solids[0].positions; expect(gecerli(j)).toBe(false); });
+  it('kuzey yön olarak, konum enlem ve boylam olarak gelir', () => {
+    const j = ornek(); expect(parseBim(j).project).not.toHaveProperty('kuzey'); j.project.north = [1, 1]; j.project.location = { lat: 38.42, lon: 27.14, name: 'Arsa', utcOffset: 3 }; expect(gecerli(j), JSON.stringify(gecerli.errors)).toBe(true); expect(parseBim(j).project).toMatchObject({ kuzey: 45, yer: { ad: 'Arsa', enlem: 38.42, boylam: 27.14, dilim: 3 } });
+    j.project.north = [-1, 0]; expect(parseBim(j).project.kuzey).toBe(270); for (const n of [[0, 0], 30, 'k']) { j.project.north = n; expect(parseBim(j).project).not.toHaveProperty('kuzey'); } j.project.location = { lat: 200, lon: 1 }; expect(gecerli(j)).toBe(false); expect(parseBim(j).project).not.toHaveProperty('yer');
+  });
   it('eksik ölçü şemadan geçmez', () => { const j = ornek(); delete j.levels[0].walls[0].thickness; expect(gecerli(j)).toBe(false); });
   it('mm ve m paketleri aynı plana çıkar', () => {
     const cevir = (k: number, birim: string) => { const j = ornek(); j.units = birim; const l = j.levels[0], c = (p: number[]) => p.map((v) => v * k); l.walls.forEach((w: any) => { w.a = c(w.a); w.b = c(w.b); w.thickness *= k; }); return parseBim(j).levels[0].model.walls.map((w) => [...w.a, ...w.b, w.t].map((v) => Math.round(v * 100) / 100)); };

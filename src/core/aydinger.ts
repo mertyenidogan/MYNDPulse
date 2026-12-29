@@ -13,7 +13,7 @@ export const ALCAK = 120;
 export const AYD_SINIR = 4;
 export const aydRef = (bakis: string) => 'a:' + bakis;
 export const aydMi = (ref?: string) => !!ref?.startsWith('a:');
-export const kamera = (b: Kam): Kam => ({ t: b.t, yaw: b.yaw, pitch: b.pitch, r: b.r, fov: b.fov, ...(b.goz ? { goz: 1 as const } : {}), ...(b.kesit?.length ? { kesit: b.kesit } : {}), ...(b.dilim ? { dilim: 1 as const } : {}), ...(b.tam ? { tam: 1 as const } : {}), ...(b.en ? { en: b.en } : {}) });
+export const kamera = (b: Kam): Kam => ({ t: b.t, yaw: b.yaw, pitch: b.pitch, r: b.r, fov: b.fov, ...(b.goz ? { goz: 1 as const } : {}), ...(b.kesit?.length ? { kesit: b.kesit } : {}), ...(b.dilim ? { dilim: 1 as const } : {}), ...(b.tam ? { tam: 1 as const } : {}), ...(b.en ? { en: b.en } : {}), ...(b.gun ? { gun: b.gun } : {}) });
 const yonler = (k: Kam) => { const c = Math.cos(k.pitch), e: XYZ = [c * Math.cos(k.yaw), c * Math.sin(k.yaw), Math.sin(k.pitch)], u: XYZ = [-Math.sin(k.yaw), Math.cos(k.yaw), 0]; return { e, u, v: V.dis(e, u) }; };
 export const aydDuzlemi = (k: Kam): Duzlem => { const { u, v } = yonler(k); return { o: [...k.t], u, v }; };
 /** Gözün yeri */

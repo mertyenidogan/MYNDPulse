@@ -53,8 +53,8 @@ export interface KesitRec extends Rec { k: 'kesit'; sheet: string; ad: string; o
 /** Kayıtlı 3B bakış: kamera ve o anda açık kesitler */
 export interface BakisRec extends Rec, Kam { k: 'bakis'; sheet: string; ad: string; at: number }
 /** Bakışın kamerası: t bakılan nokta, r göze uzaklık, fov düşey görüş açısı (derece), en ekranın en / boy oranı */
-export interface Kam { t: XYZ; yaw: number; pitch: number; r: number; fov: number; goz?: 1; kesit?: string[]; dilim?: 0 | 1; tam?: 0 | 1; en?: number }
-export type WsRec = Folder | Project | Sheet | BaseRec | Prop | Rev | Kopru | AiIstek | KesitRec | BakisRec;
+export interface Kam { t: XYZ; yaw: number; pitch: number; r: number; fov: number; goz?: 1; kesit?: string[]; dilim?: 0 | 1; tam?: 0 | 1; en?: number; /** açık güneşin günü ve saati (dakika) */ gun?: [number, number] }
+export type WsRec = Folder | Project | Sheet | BaseRec | Prop | Rev | Kopru | AiIstek | KesitRec | BakisRec | import('./gunes').GunesRec;
 
 /* ---- Öneri içeriği (docId = "p-<öneri>") ---- */
 interface ElBase extends Rec {

@@ -2,6 +2,7 @@
  * MYND BIM ⇄ MYND Eskiz değişim biçimi.
  * Biçimin tarifi: docs/BIM-AKTARIM.md, şema: docs/mynd-bim-exchange.schema.json
  */
+import { acisi, yerOku, type Yer } from './gunes';
 import { merdivenOzet, merdivenPlan } from './merdiven';
 import { primPath } from './dxf';
 import type { BaseModel, BAxis, BColumn, BFurn, BOpening, BPoly, BRoom, BSection, BSolid, BStair, BText, BWall, El, Furn, HatUcu, Merdiven, Note, Wall, Area, XY } from './types';
@@ -19,7 +20,7 @@ export const DELTA_FORMAT = 'mynd-eskiz-bim-delta';
 const TUR = new Set<string>(['wall', 'column', 'beam', 'slab', 'floor', 'ceiling', 'roof', 'stair', 'railing', 'door', 'window', 'glass', 'other']);
 
 export interface BimImport {
-  project: { name: string; code: string; guid?: string };
+  project: { name: string; code: string; guid?: string; /** kuzey, planın yukarısından saat yönünde derece */ kuzey?: number; yer?: Yer };
   levels: { model: BaseModel; images: { data: string; x: number; y: number; w: number; h: number }[] }[];
   warnings: string[];
 }
@@ -50,7 +51,7 @@ export function parseBim(j: unknown): BimImport {
   if (!k) throw new Error(`Birim tanınmadı: ${birim}. cm, mm ya da m olmalı.`);
   const S = (p: XY): XY => [p[0] * k, p[1] * k], SR = (p: XY[]) => p.map(S);
   const warnings: string[] = [];
-  const pr = (o.project ?? {}) as J, src = (o.source ?? {}) as J;
+  const pr = (o.project ?? {}) as J, yer = yerOku(pr.location), kz = xy(pr.north), src = (o.source ?? {}) as J;
   /** Kesit ve görünüş çizgisi: bakış yönünün yalnız hangi yana olduğu önemlidir, çizgiye dik alınır */
   const kesitler = (l: unknown, kotu: () => void): BSection[] => list(l).flatMap((q, i) => {
     const a = xy(q.a), b = xy(q.b), y = xy(q.look), L = a && b ? dist(a, b) : 0; if (!a || !b || L * k < 1) { kotu(); return []; } const n: XY = [-(b[1] - a[1]) / L, (b[0] - a[0]) / L], c = y ? n[0] * y[0] + n[1] * y[1] : 1; if (Math.abs(c) < 1e-6) { kotu(); return []; }
@@ -126,7 +127,7 @@ export function parseBim(j: unknown): BimImport {
   if (!levels.length) throw new Error('Aktarımda kat yok (levels boş).');
   if (ucgen > 400_000) warnings.push(`Yapı çok ayrıntılı (${Math.round(ucgen / 1000)} bin üçgen); 3B tablette ağırlaşabilir.`);
   const bina = butunYapi(levels.map((l) => l.model)); if (bina) { if (ortak.length) bina.sections = ortak; levels.push({ model: bina, images: [] }); }
-  return { project: { name: str(pr.name, 'Adsız proje'), code: str(pr.code), guid: str(pr.guid) || undefined }, levels, warnings };
+  return { project: { name: str(pr.name, 'Adsız proje'), code: str(pr.code), guid: str(pr.guid) || undefined, ...(kz && Math.hypot(...kz) > 1e-6 ? { kuzey: acisi((Math.atan2(kz[0], kz[1]) * 180) / Math.PI) } : {}), ...(yer ? { yer } : {}) }, levels, warnings };
 }
 
 /** BIM mobilyasını önerinin Tefriş katmanına düzenlenebilir nesne olarak açar. */

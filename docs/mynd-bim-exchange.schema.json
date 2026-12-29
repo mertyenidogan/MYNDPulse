@@ -61,6 +61,42 @@
         },
         "guid": {
           "type": "string"
+        },
+        "north": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 2,
+          "maxItems": 2,
+          "description": "Kuzeyin plandaki yönü [x, y]; [0, 1] yukarı"
+        },
+        "location": {
+          "type": "object",
+          "required": [
+            "lat",
+            "lon"
+          ],
+          "properties": {
+            "lat": {
+              "type": "number",
+              "minimum": -90,
+              "maximum": 90
+            },
+            "lon": {
+              "type": "number",
+              "minimum": -180,
+              "maximum": 180
+            },
+            "name": {
+              "type": "string"
+            },
+            "utcOffset": {
+              "type": "number",
+              "minimum": -14,
+              "maximum": 14
+            }
+          }
         }
       }
     },
