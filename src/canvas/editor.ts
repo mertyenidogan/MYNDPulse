@@ -1,0 +1,347 @@
+/** Tuval: çizim, kalem/parmak/fare girişi, seçim ve yakalama. */
+import type { App } from '../app';
+import type { Area, Dim, El, Furn, Img, Line, Note, Stroke, Wall, XY } from '../core/types';
+import { area, boxHit, boxOf, closestOnSeg, dist, inPoly, m2, mt, normDeg, ortho, packStroke, pathDist, pathLen, r1, rad, rot, segHit, snapGrid, thinStroke, type PP } from '../core/geom';
+import { item } from '../core/tefris';
+import { snapIntoWall, snapToWall } from '../core/base';
+import { Camera } from './camera';
+import { dimPts, drawBase, drawDim, drawEl, drawFurn, drawGrid, elBox, furnCorners, imgCorners, KAGIT, murekkep, strokePath, strokePts, wallPoly, type Draw } from './render';
+
+const MAVI = '#2563EB', UYARI = '#D7262B';
+type Handle = { t: 'don' | 'kose' | 'uc' | 'olcu'; i: number; p: XY };
+type Drag =
+  | { t: 'ciz'; id: number; pts: PP[]; m: Stroke['m']; col: string; w: number; pen: boolean; at: number; hold?: ReturnType<typeof setTimeout>; duz?: [XY, XY]; from: XY }
+  | { t: 'sekil'; id: number; k: 'cizgi' | 'dikdortgen' | 'olcu' | 'kalibre'; a: XY; b: XY; moved: boolean }
+  | { t: 'tasi'; id: number; from: XY; els: El[]; now: El[]; moved: boolean; esik: number; tek?: string }
+  | { t: 'tutamac'; id: number; h: Handle; e: El; now: El }
+  | { t: 'sil'; id: number; last: XY; hit: Map<string, El[] | null> }
+  | { t: 'kement'; id: number; pts: XY[]; rect: boolean; add: boolean }
+  | { t: 'kaydir'; id: number; last: XY; from: XY; tap?: boolean }
+  | { t: 'koy'; id: number };
+export interface Peer { id: string; ad: string; col: string; at?: XY; pts?: XY[]; w?: number }
+
+const move = (e: El, dx: number, dy: number): El => {
+  const m = (p: XY): XY => [r1(p[0] + dx), r1(p[1] + dy)];
+  switch (e.k) {
+    case 'stroke': return { ...e, p: [e.p[0] + Math.round(dx * 10), e.p[1] + Math.round(dy * 10), ...e.p.slice(2)] };
+    case 'line': case 'wall': case 'area': return { ...e, p: e.p.map(m) };
+    case 'dim': return { ...e, a: m(e.a), b: m(e.b) };
+    default: return { ...e, at: m(e.at) };
+  }
+};
+export function hitEl(e: El, p: XY, tol: number): boolean {
+  if (!boxHit(elBox(e), [p[0] - tol, p[1] - tol, p[0] + tol, p[1] + tol])) return false;
+  switch (e.k) {
+    case 'stroke': return pathDist(p, strokePts(e).map((q) => [q.x, q.y] as XY)) < tol + e.w / 2;
+    case 'line': return pathDist(p, e.p, !!e.closed) < tol + e.w / 2;
+    case 'wall': return pathDist(p, e.p, !!e.closed) < tol + e.t / 2;
+    case 'area': return inPoly(p, e.p) || pathDist(p, e.p, true) < tol;
+    case 'dim': { const [a, b] = dimPts(e); return closestOnSeg(p, a, b).d < tol * 1.4; }
+    case 'note': return true;
+    case 'furn': return inPoly(p, furnCorners({ ...e, w: Math.max(e.w, tol), d: Math.max(e.d, tol) }));
+    case 'img': return inPoly(p, imgCorners(e));
+  }
+}
+/** İki dönük kutu çakışıyor mu (ayırıcı eksen) */
+function obb(a: XY[], b: XY[], pay = 1.5): boolean {
+  for (const q of [a, b]) for (let i = 0; i < 2; i++) {
+    const nx = -(q[i + 1][1] - q[i][1]), ny = q[i + 1][0] - q[i][0], l = Math.hypot(nx, ny) || 1; let a0 = Infinity, a1 = -Infinity, b0 = Infinity, b1 = -Infinity;
+    for (const v of a) { const s = (v[0] * nx + v[1] * ny) / l; a0 = Math.min(a0, s); a1 = Math.max(a1, s); } for (const v of b) { const s = (v[0] * nx + v[1] * ny) / l; b0 = Math.min(b0, s); b1 = Math.max(b1, s); }
+    if (a1 - pay <= b0 || b1 - pay <= a0) return false;
+  }
+  return true;
+}
+
+export class Editor {
+  cam = new Camera(); private s: HTMLCanvasElement; private l: HTMLCanvasElement; private sc: CanvasRenderingContext2D; private lc: CanvasRenderingContext2D; private dpr = 1;
+  private dirtyS = true; private dirtyL = true; private raf = 0; private cost = 0; private drawn = { x: 0, y: 0, z: 1 }; private settle: ReturnType<typeof setTimeout> | undefined;
+  private drag: Drag | null = null; private touches = new Map<number, XY>(); private pinch: { d: number; c: XY } | null = null; private tap: { n: number; t: number; moved: boolean } | null = null;
+  private penSeen = false; private penAt = 0; private hover: XY | null = null; private snapAt: XY | null = null; private space = false; private clean: (() => void)[] = [];
+  /** tıkla tıkla çizilen duvar ve alan */
+  poly: { k: 'duvar' | 'alan'; p: XY[]; cur: XY } | null = null; ghostFurn: Furn | null = null; private lastTap = { t: 0, p: [0, 0] as XY };
+  peers: Peer[] = []; onLive: ((p: { at?: XY; pts?: XY[]; col?: string; w?: number } | null) => void) | null = null; pad: () => [number, number, number, number] = () => [24, 24, 24, 24];
+
+  constructor(private host: HTMLElement, private app: App) {
+    const mk = (n: string) => { const c = document.createElement('canvas'); c.className = n; c.setAttribute('aria-hidden', 'true'); host.append(c); return c; };
+    this.s = mk('tuval-sabit'); this.l = mk('tuval-canli'); this.sc = this.s.getContext('2d', { alpha: false })!; this.lc = this.l.getContext('2d', { desynchronized: true })!;
+    const ro = new ResizeObserver(() => this.resize()); ro.observe(host); this.clean.push(() => ro.disconnect());
+    this.clean.push(app.onCanvas((k) => { if (k === 'sayfa') { this.cancel(); this.fit(); } if (k !== 'ustte') this.dirtyS = true; this.dirtyL = true; this.ask(); }));
+    const on = (t: EventTarget, e: string, f: (x: any) => void, o?: AddEventListenerOptions) => { t.addEventListener(e, f, o); this.clean.push(() => t.removeEventListener(e, f, o)); };
+    on(this.l, 'pointerdown', (e) => this.down(e)); on(this.l, 'pointermove', (e) => this.mv(e)); on(this.l, 'pointerup', (e) => this.up(e)); on(this.l, 'pointercancel', (e) => this.up(e, true)); on(this.l, 'lostpointercapture', (e) => { if (this.drag?.id === e.pointerId || this.touches.has(e.pointerId)) this.up(e, true); });
+    on(this.l, 'pointerleave', () => { this.hover = null; this.snapAt = null; if (this.app.place) this.ghostFurn = null; this.onLive?.(null); this.redrawLive(); }); on(this.l, 'wheel', (e) => this.wheel(e), { passive: false }); on(this.l, 'contextmenu', (e) => e.preventDefault()); on(this.l, 'dblclick', (e) => this.dbl(e));
+    on(this.l, 'touchstart', (e) => e.preventDefault(), { passive: false });
+    on(window, 'keydown', (e) => { if (e.code === 'Space' && !yaziyor(e.target)) { this.space = true; if (e.target === document.body || e.target === this.l) e.preventDefault(); } }); on(window, 'keyup', (e) => { if (e.code === 'Space') this.space = false; }); on(window, 'blur', () => { this.space = false; });
+    this.resize();
+  }
+  destroy() { this.clean.forEach((f) => f()); cancelAnimationFrame(this.raf); this.s.remove(); this.l.remove(); }
+  private resize() { const r = this.host.getBoundingClientRect(); if (!r.width || !r.height) return; const first = this.cam.w === 1; this.dpr = Math.min(3, window.devicePixelRatio || 1); for (const c of [this.s, this.l]) { c.width = Math.round(r.width * this.dpr); c.height = Math.round(r.height * this.dpr); } this.cam.w = r.width; this.cam.h = r.height; if (first) this.fit(); this.dirtyS = this.dirtyL = true; this.ask(); }
+  fit() { this.cam.fit(this.app.home(), this.pad()); this.camChanged(); }
+  zoom(k: number) { this.cam.zoomAt([this.cam.w / 2, this.cam.h / 2], k); this.camChanged(); }
+  private camChanged() { this.dirtyL = true; if (this.cost > 22) { clearTimeout(this.settle); this.settle = setTimeout(() => { this.dirtyS = true; this.ask(); }, 110); const c = this.cam, d = this.drawn, k = c.z / d.z; this.s.style.transform = `translate(${(d.x - c.x) * c.z + (c.w / 2) * (1 - k)}px,${(c.y - d.y) * c.z + (c.h / 2) * (1 - k)}px) scale(${k})`; this.ask(); } else { this.dirtyS = true; this.ask(); } this.onCam?.(); }
+  onCam: (() => void) | null = null;
+  redrawLive() { this.dirtyL = true; this.ask(); }
+  private ask() { if (!this.raf) this.raf = requestAnimationFrame(() => { this.raf = 0; if (this.dirtyS) this.paintS(); if (this.dirtyL) this.paintL(); }); }
+  private mk(c: CanvasRenderingContext2D): Draw { return { c, z: this.cam.z, t: KAGIT[this.app.prefs.paper], img: (h) => this.app.image(h) }; }
+
+  /* ================= çizim ================= */
+  private paintS() {
+    this.dirtyS = false; const t0 = performance.now(), { app, sc: c, cam } = this, d = this.mk(c), v = cam.box(); this.s.style.transform = '';
+    c.setTransform(1, 0, 0, 1, 0, 0); c.globalAlpha = 1; c.fillStyle = d.t.bg; c.fillRect(0, 0, this.s.width, this.s.height); cam.apply(c, this.dpr);
+    if (app.prefs.showGrid) drawGrid(d, v); const s = app.sheet;
+    if (s?.clip && s.box) { c.save(); c.beginPath(); c.rect(s.box[0], s.box[1], s.box[2] - s.box[0], s.box[3] - s.box[1]); c.clip(); }
+    const ops = new Map(app.layers.map((l) => [l.id, l.op])), els = app.visible(), gizli = this.hidden();
+    for (const e of els) if (e.k === 'img' && !gizli.has(e.id)) { c.globalAlpha = ops.get(e.L) ?? 1; drawEl(d, e, v); } c.globalAlpha = 1;
+    if (app.base) drawBase(d, app.base, app.prefs.baseVis, v);
+    if (app.ghost) { c.save(); c.globalAlpha = 0.32; for (const e of app.ghost.els) if (e.k === 'furn') drawFurn(d, e, { col: MAVI }); else if (e.k !== 'img') drawEl(d, e, v); c.restore(); }
+    for (const e of els) if (e.k !== 'img' && !gizli.has(e.id)) { c.globalAlpha = ops.get(e.L) ?? 1; drawEl(d, e, v); } c.globalAlpha = 1;
+    if (s?.clip && s.box) { c.restore(); }
+    if (s?.box) { c.strokeStyle = d.t.faint; c.lineWidth = 1 / cam.z; c.setLineDash([10 / cam.z, 6 / cam.z]); c.strokeRect(s.box[0], s.box[1], s.box[2] - s.box[0], s.box[3] - s.box[1]); c.setLineDash([]); }
+    this.drawn = { x: cam.x, y: cam.y, z: cam.z }; this.cost = this.cost * 0.6 + (performance.now() - t0) * 0.4;
+  }
+  private hidden(): Set<string> { const g = this.drag; if (g?.t === 'tasi' && g.moved) return new Set(g.els.map((e) => e.id)); if (g?.t === 'tutamac') return new Set([g.e.id]); if (g?.t === 'sil') return new Set(g.hit.keys()); return new Set(); }
+
+  private paintL() {
+    this.dirtyL = false; const { app, lc: c, cam } = this, d = this.mk(c), g = this.drag, z = cam.z; c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, this.l.width, this.l.height); cam.apply(c, this.dpr); c.globalAlpha = 1;
+    if (g?.t === 'ciz') {
+      const col = g.m === 'fosfor' ? g.col : murekkep(g.col, d.t); c.save(); c.globalAlpha = g.m === 'fosfor' ? 0.38 : g.m === 'kursun' ? 0.72 : 1;
+      if (g.duz) { c.strokeStyle = col; c.lineWidth = g.w; c.lineCap = 'round'; c.beginPath(); c.moveTo(...g.duz[0]); c.lineTo(...g.duz[1]); c.stroke(); } else { c.fillStyle = col; c.fill(strokePath(g.pts, g.w, g.m, false)); } c.restore();
+    }
+    if (g?.t === 'tasi' && g.moved) for (const e of g.now) drawEl(d, e); if (g?.t === 'tutamac') drawEl(d, g.now); if (g?.t === 'sil') for (const l of g.hit.values()) if (l) for (const e of l) drawEl(d, e);
+    if (g?.t === 'sekil') this.shape(d, g); if (this.poly) this.drawPoly(d);
+    if (this.ghostFurn && app.place) { c.save(); c.globalAlpha = 0.75; drawFurn(d, this.ghostFurn, { col: MAVI }); c.restore(); this.kontrol(d, this.ghostFurn); }
+    if (g?.t === 'kement') { c.strokeStyle = MAVI; c.fillStyle = 'rgba(37,99,235,.08)'; c.lineWidth = 1.4 / z; c.setLineDash([6 / z, 4 / z]); c.beginPath(); (g.rect ? rectPts(g.pts[0], g.pts.at(-1)!) : g.pts).forEach((p, i) => (i ? c.lineTo(...p) : c.moveTo(...p))); c.closePath(); c.fill(); c.stroke(); c.setLineDash([]); }
+    this.selection(d);
+    if (this.snapAt) { const [x, y] = this.snapAt, r = 5 / z; c.strokeStyle = MAVI; c.lineWidth = 2 / z; c.strokeRect(x - r, y - r, 2 * r, 2 * r); }
+    if (app.prefs.tool === 'silgi' && this.hover) { c.strokeStyle = d.t.soft; c.lineWidth = 1.2 / z; c.beginPath(); c.arc(...this.hover, app.prefs.w.silgi / 2 / z, 0, 7); c.stroke(); }
+    for (const p of this.peers) {
+      if (p.pts && p.pts.length > 1) { c.strokeStyle = p.col; c.globalAlpha = 0.7; c.lineWidth = p.w ?? 3; c.lineCap = c.lineJoin = 'round'; c.beginPath(); p.pts.forEach((q, i) => (i ? c.lineTo(...q) : c.moveTo(...q))); c.stroke(); c.globalAlpha = 1; }
+      if (p.at) { const [x, y] = cam.toScreen(p.at); c.save(); c.setTransform(this.dpr, 0, 0, this.dpr, 0, 0); c.fillStyle = p.col; c.beginPath(); c.arc(x, y, 5, 0, 7); c.fill(); c.font = "600 12px 'Archivo Variable', system-ui"; const w = c.measureText(p.ad).width; c.beginPath(); c.roundRect(x + 9, y - 10, w + 14, 20, 6); c.fill(); c.fillStyle = '#fff'; c.textBaseline = 'middle'; c.fillText(p.ad, x + 16, y + 0.5); c.restore(); }
+    }
+  }
+  /** Çizerken imlecin yanında ölçü */
+  private label(d: Draw, p: XY, s: string) { const { c } = d, [x, y] = this.cam.toScreen(p); c.save(); c.setTransform(this.dpr, 0, 0, this.dpr, 0, 0); c.font = "500 13px 'IBM Plex Mono', monospace"; const w = c.measureText(s).width + 16, X = Math.min(x + 16, this.cam.w - w - 6), Y = Math.max(8, y - 38); c.fillStyle = '#111'; c.beginPath(); c.roundRect(X, Y, w, 26, 6); c.fill(); c.fillStyle = '#fff'; c.textBaseline = 'middle'; c.fillText(s, X + 8, Y + 13.5); c.restore(); }
+  private shape(d: Draw, g: Extract<Drag, { t: 'sekil' }>) {
+    const { c, z } = d, { a, b } = g, col = murekkep(this.app.prefs.col, d.t); if (g.k === 'olcu' || g.k === 'kalibre') { drawDim(d, a, b, 0, g.k === 'kalibre' ? MAVI : undefined); this.label(d, b, mt(dist(a, b))); return; }
+    c.strokeStyle = col; c.lineCap = c.lineJoin = 'round';
+    if (g.k === 'cizgi') { c.lineWidth = Math.max(this.app.prefs.w.cizgi / z, 0.8 / z); if (this.app.prefs.dash) c.setLineDash([10 / z, 7 / z]); c.beginPath(); c.moveTo(...a); c.lineTo(...b); c.stroke(); c.setLineDash([]); this.label(d, b, mt(dist(a, b))); }
+    else { c.lineWidth = 1.8 / z; c.fillStyle = col; c.beginPath(); rectPts(a, b).forEach((p, i) => (i ? c.lineTo(...p) : c.moveTo(...p))); c.closePath(); c.save(); c.globalAlpha = 0.15; c.fill(); c.restore(); c.stroke(); const w = Math.abs(b[0] - a[0]), h = Math.abs(b[1] - a[1]); this.label(d, b, `${mt(w)} × ${mt(h)} · ${m2(w * h)}`); }
+  }
+  private drawPoly(d: Draw) {
+    const P = this.poly!, { c, z } = d, pts = [...P.p, P.cur]; if (P.k === 'duvar') { if (pts.length > 1 && dist(pts[0], pts.at(-1)!) > 0.1) { c.fillStyle = d.t.wall; c.globalAlpha = 0.8; c.fill(wallPoly({ p: dedupe(pts), t: this.app.prefs.wallT }).path); c.globalAlpha = 1; } }
+    else { const col = murekkep(this.app.prefs.col, d.t); c.strokeStyle = col; c.fillStyle = col; c.lineWidth = 1.8 / z; c.beginPath(); pts.forEach((p, i) => (i ? c.lineTo(...p) : c.moveTo(...p))); if (pts.length > 2) { c.save(); c.globalAlpha = 0.13; c.fill(); c.restore(); } c.stroke(); }
+    c.fillStyle = MAVI; for (const p of P.p) { c.beginPath(); c.arc(...p, 4 / z, 0, 7); c.fill(); } const s = mt(dist(P.p.at(-1)!, P.cur)); this.label(d, P.cur, P.k === 'alan' && pts.length > 2 ? `${s} · ${m2(area(pts))}` : s);
+  }
+  private selection(d: Draw) {
+    const sel = this.selEls(); if (!sel.length) return; const { c, z } = d; c.strokeStyle = MAVI; c.lineWidth = 1.6 / z;
+    if (sel.length === 1) {
+      const e = sel[0]; if (e.k === 'furn') this.kontrol(d, e); if (e.k === 'furn' || e.k === 'img') { const q = e.k === 'furn' ? furnCorners(e) : imgCorners(e); c.strokeStyle = MAVI; c.lineWidth = 1.6 / z; c.beginPath(); q.forEach((p, i) => (i ? c.lineTo(...p) : c.moveTo(...p))); c.closePath(); c.stroke(); }
+      else if (e.k === 'line' || e.k === 'wall' || e.k === 'area') { c.beginPath(); e.p.forEach((p, i) => (i ? c.lineTo(...p) : c.moveTo(...p))); if (e.k === 'area' || e.closed) c.closePath(); c.stroke(); } else this.boxRect(c, elBox(e), z);
+      if (this.drag?.t === 'tasi' && this.drag.moved) return;
+      for (const h of this.handles(e)) { c.beginPath(); if (h.t === 'don') { const t = this.rotBase(e); c.moveTo(...t); c.lineTo(...h.p); c.stroke(); c.beginPath(); c.arc(...h.p, 7.5 / z, 0, 7); c.fillStyle = MAVI; } else { c.arc(...h.p, 6 / z, 0, 7); c.fillStyle = '#fff'; } c.fill(); c.stroke(); }
+      if (this.drag?.t === 'tutamac') { const n = this.drag.now; if (n.k === 'furn') this.label(d, this.drag.h.p, this.drag.h.t === 'don' ? `${Math.round(normDeg(n.r))}°` : `${Math.round(n.w)} × ${Math.round(n.d)} cm`); else if (n.k === 'line' || n.k === 'wall') this.label(d, this.drag.h.p, mt(pathLen(n.p, !!n.closed))); else if (n.k === 'area') this.label(d, this.drag.h.p, m2(area(n.p))); else if (n.k === 'dim') this.label(d, this.drag.h.p, mt(dist(n.a, n.b))); }
+    } else { c.setLineDash([5 / z, 3 / z]); for (const e of sel) this.boxRect(c, elBox(e), z); c.setLineDash([]); }
+  }
+  private boxRect(c: CanvasRenderingContext2D, b: [number, number, number, number], z: number) { const p = 4 / z; c.strokeRect(b[0] - p, b[1] - p, b[2] - b[0] + 2 * p, b[3] - b[1] + 2 * p); }
+  /** Kullanım payı ve çakışma uyarısı */
+  private kontrol(d: Draw, e: Furn) {
+    const { c, z } = d, t = item(e.f), box = furnCorners(e); if (t?.pay) { const q = [[-e.w / 2, -e.d / 2], [e.w / 2, -e.d / 2], [e.w / 2, -e.d / 2 - t.pay], [-e.w / 2, -e.d / 2 - t.pay]].map(([x, y]) => { const v = rot([x, y], e.r); return [e.at[0] + v[0], e.at[1] + v[1]] as XY; }); c.save(); c.strokeStyle = MAVI; c.fillStyle = 'rgba(37,99,235,.06)'; c.lineWidth = 1 / z; c.setLineDash([5 / z, 4 / z]); c.beginPath(); q.forEach((p, i) => (i ? c.lineTo(...p) : c.moveTo(...p))); c.closePath(); c.fill(); c.stroke(); c.restore(); }
+    if (this.cakisma(e, box)) { c.save(); c.fillStyle = 'rgba(215,38,43,.14)'; c.strokeStyle = UYARI; c.lineWidth = 2.4 / z; c.beginPath(); box.forEach((p, i) => (i ? c.lineTo(...p) : c.moveTo(...p))); c.closePath(); c.fill(); c.stroke(); c.restore(); }
+  }
+  cakisma(e: Furn, box = furnCorners(e)): boolean {
+    const t = item(e.f); if (t?.bosluk || ['agac', 'donus-150', 'otopark'].includes(e.f)) return false; for (const w of this.app.geometry.axes) { const L = dist(w.a, w.b); if (L < 1) continue; if (obb(box, furnCorners({ at: [(w.a[0] + w.b[0]) / 2, (w.a[1] + w.b[1]) / 2], w: L, d: w.t, r: (Math.atan2(w.b[1] - w.a[1], w.b[0] - w.a[0]) * 180) / Math.PI }))) return true; }
+    for (const o of this.app.visible()) if (o.k === 'furn' && o.id !== e.id && !item(o.f)?.bosluk && !['agac', 'donus-150', 'otopark'].includes(o.f) && obb(box, furnCorners(o))) return !(altUst(e.f) && altUst(o.f) && altUst(e.f) !== altUst(o.f)); return false;
+  }
+
+  /* ================= seçim tutamaçları ================= */
+  selEls(): El[] { const g = this.drag; if (g?.t === 'tasi' && g.moved) return g.now; if (g?.t === 'tutamac') return [g.now]; return this.app.sel.size ? this.app.shown.filter((e) => this.app.sel.has(e.id)) : []; }
+  private rotBase(e: El): XY { const h = e.k === 'furn' ? e.d : (e as Img).h, q = rot([0, -h / 2], (e as Furn).r), at = (e as Furn).at; return [at[0] + q[0], at[1] + q[1]]; }
+  private handles(e: El): Handle[] {
+    if (this.app.readonly || !this.app.editable(e)) return []; const z = this.cam.z;
+    if (e.k === 'furn' || e.k === 'img') { const c = e.k === 'furn' ? furnCorners(e) : imgCorners(e), h = e.k === 'furn' ? e.d : e.h, q = rot([0, -h / 2 - 30 / z], e.r), out: Handle[] = [{ t: 'don', i: 0, p: [e.at[0] + q[0], e.at[1] + q[1]] }]; if (!(e.k === 'furn' && item(e.f)?.sabit)) c.forEach((p, i) => out.push({ t: 'kose', i, p })); return out; }
+    if (e.k === 'line' || e.k === 'wall' || e.k === 'area') return e.p.length <= 60 ? e.p.map((p, i) => ({ t: 'uc' as const, i, p })) : []; if (e.k === 'dim') { const [a, b] = dimPts(e); return [{ t: 'uc', i: 0, p: e.a }, { t: 'uc', i: 1, p: e.b }, { t: 'olcu', i: 0, p: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2] }]; } return [];
+  }
+
+  /* ================= yakalama ================= */
+  /** Uç nokta > yön > ızgara */
+  private snap(p: XY, from?: XY, skip = false): XY {
+    this.snapAt = null; if (skip) return p; const P = this.app.prefs, r = 12 / this.cam.z; if (P.snap) { let q = this.app.geometry.snap.near(p, r); if (this.poly) for (const v of this.poly.p) if (dist(v, p) < r && (!q || dist(v, p) < dist(q, p))) q = v; if (q && !(from && dist(q, from) < 0.01)) { this.snapAt = q; return [q[0], q[1]]; } }
+    if (from) { const o = ortho(from, p, 4); if (o !== p) { const L = dist(from, o); if (P.grid && L > 0) { const k = (Math.round(L / P.grid) * P.grid) / L; return [r1(from[0] + (o[0] - from[0]) * k), r1(from[1] + (o[1] - from[1]) * k)]; } return [r1(o[0]), r1(o[1])]; } }
+    const g = snapGrid(p, P.grid); return [r1(g[0]), r1(g[1])];
+  }
+  private snapFurn(f: Furn, at: XY, keepR = false): Furn {
+    const t = item(f.f), P = this.app.prefs, G = this.app.geometry; if (P.snap && t?.bosluk) { const s = snapIntoWall(at, f.r, G.axes, 30 / this.cam.z + 10); if (s) return { ...f, at: [r1(s.at[0]), r1(s.at[1])], r: r1(s.r), d: s.d }; }
+    if (P.snap && t?.duvar) { const s = snapToWall(at, f.d, G.faces, Math.min(35, 14 / this.cam.z + 8)); if (s && (!keepR || Math.abs(((s.r - f.r + 540) % 360) - 180) < 1)) { const k = this.komsu(f, s.at, s.r); return { ...f, at: [r1(k[0]), r1(k[1])], r: r1(s.r) }; } }
+    const g = snapGrid(at, P.grid); return { ...f, at: [r1(g[0]), r1(g[1])] };
+  }
+  /** Duvar boyunca kayarken komşu nesnenin ya da köşenin tam yanına oturur */
+  private komsu(f: Furn, at: XY, r: number): XY {
+    const u = rot([1, 0], r), tol = 8 / this.cam.z + 2; let best = tol, dx = 0; const s0 = at[0] * u[0] + at[1] * u[1], n: XY = [-u[1], u[0]], h0 = at[0] * n[0] + at[1] * n[1], yan = (p: XY) => { const s = p[0] * u[0] + p[1] * u[1]; for (const k of [-1, 1]) { const e = s - (s0 + (k * f.w) / 2); if (Math.abs(e) < Math.abs(best)) { best = Math.abs(e); dx = e; } } };
+    for (const o of this.app.els) if (o.k === 'furn' && o.id !== f.id) for (const c of furnCorners(o)) if (Math.abs(c[0] * n[0] + c[1] * n[1] - h0) < f.d / 2 + 6) yan(c);
+    for (const w of this.app.geometry.faces) if (w.n && Math.abs(w.n[0] * n[0] + w.n[1] * n[1]) < 0.05) { const q = closestOnSeg(at, w.a, w.b).q; if (Math.abs(q[0] * n[0] + q[1] * n[1] - h0) < f.d / 2 + 15) yan(q); }
+    return [at[0] + u[0] * dx, at[1] + u[1] * dx];
+  }
+
+  /* ================= giriş ================= */
+  private pos(e: { clientX: number; clientY: number }): XY { const r = this.host.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; }
+  private penOnly() { const p = this.app.prefs.pen; return p === 'on' || (p === 'auto' && this.penSeen); }
+  private down(e: PointerEvent) {
+    const s = this.pos(e), w = this.cam.toWorld(s); (document.activeElement as HTMLElement | null)?.blur?.();
+    if (e.pointerType === 'pen') { this.penSeen = true; this.penAt = performance.now(); if (this.touches.size) { this.touches.clear(); this.pinch = null; this.tap = null; } }
+    if (e.pointerType === 'touch') {
+      // Kalem kâğıttayken avuç yok sayılır
+      if (this.drag && (this.drag as any).pen) return; if (performance.now() - this.penAt < 250) return;
+      this.touches.set(e.pointerId, s); try { this.l.setPointerCapture(e.pointerId); } catch { /* bitti */ }
+      if (this.touches.size === 1) this.tap = { n: 1, t: performance.now(), moved: false }; else if (this.tap) this.tap.n = Math.max(this.tap.n, this.touches.size);
+      if (this.touches.size >= 2) { const g = this.drag; if (g && !(g.t === 'ciz' && g.pts.length > 25 && performance.now() - g.at > 350)) this.cancelDrag(); if (!this.drag) { const [a, b] = [...this.touches.values()]; this.pinch = { d: dist(a, b), c: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2] }; } return; }
+    } else { try { this.l.setPointerCapture(e.pointerId); } catch { /* bitti */ } }
+    if (this.drag) return;
+    const pan = e.button === 1 || this.space || (e.pointerType === 'mouse' && e.button === 2) || this.app.prefs.tool === 'el'; if (pan) { this.drag = { t: 'kaydir', id: e.pointerId, last: s, from: s }; return; }
+    const barrel = e.pointerType === 'pen' && (e.button === 5 || e.button === 2 || (e.buttons & 34) !== 0), tool = barrel ? 'silgi' : this.app.prefs.tool, finger = e.pointerType === 'touch';
+    if (this.app.edit) { this.app.changed(); return; }
+    if (this.app.readonly) { this.drag = { t: 'kaydir', id: e.pointerId, last: s, from: s }; if (this.app.viewRev && !finger) this.app.toast('Revizyon salt okunur. Çizmek için canlı hâle dön ya da öneri olarak çoğalt.'); return; }
+    if (finger && this.penOnly() && !['sec', 'tefris'].includes(tool)) { this.drag = { t: 'kaydir', id: e.pointerId, last: s, from: s }; return; }
+    this.begin(e, s, w, tool, finger);
+  }
+  private begin(e: PointerEvent, s: XY, w: XY, tool: string, finger: boolean) {
+    const { app } = this, P = app.prefs, id = e.pointerId;
+    switch (tool) {
+      case 'kalem': case 'kursun': case 'fosfor': { if (!this.canDraw('eskiz')) return; const pen = e.pointerType === 'pen'; this.drag = { t: 'ciz', id, m: tool, col: P.col, w: r1(Math.max(0.1, P.w[tool] / this.cam.z)), pen, at: performance.now(), pts: [{ x: w[0], y: w[1], p: pen ? e.pressure || 0.5 : 0.5 }], from: s }; break; }
+      case 'cizgi': case 'dikdortgen': case 'olcu': case 'kalibre': { if (tool !== 'kalibre' && !this.canDraw(tool === 'olcu' ? 'yapi' : 'eskiz')) return; const a = this.snap(w); this.drag = { t: 'sekil', id, k: tool, a, b: a, moved: false }; break; }
+      case 'duvar': case 'alan': { if (!this.canDraw(tool === 'duvar' ? 'yapi' : 'eskiz')) return; if (this.poly && this.poly.k !== tool) this.bitir(); const p = this.snap(w, this.poly?.p.at(-1)); if (!this.poly) this.poly = { k: tool, p: [p], cur: p }; else this.poly.cur = p; this.drag = { t: 'koy', id }; app.changed(); break; }
+      case 'silgi': { this.drag = { t: 'sil', id, last: w, hit: new Map() }; this.erase(w, w); break; }
+      case 'not': { if (!this.canDraw('notlar')) return; this.drag = { t: 'koy', id }; break; }
+      case 'tefris': { if (!this.canDraw('tefris')) return; this.preview(w); this.drag = { t: 'koy', id }; break; }
+      case 'sec': {
+        const one = app.sel.size === 1 ? this.selEls()[0] : undefined, rr = (finger ? 22 : 13) / this.cam.z; if (one) { const hs = this.handles(one).filter((h) => dist(h.p, w) < rr).sort((a, b) => dist(a.p, w) - dist(b.p, w)); if (hs[0]) { this.drag = { t: 'tutamac', id, h: hs[0], e: one, now: one }; this.dirtyS = true; break; } }
+        const hit = this.pick(w, (finger ? 14 : 7) / this.cam.z), on = hit && app.sel.has(hit.id) ? hit : null, esik = finger ? 9 : 4;
+        if (hit && (e.shiftKey || e.ctrlKey || e.metaKey)) { const n = new Set(app.sel); if (n.has(hit.id)) n.delete(hit.id); else n.add(hit.id); app.sel = n; app.changed('ustte'); break; }
+        if (hit && (on || !finger)) { if (!on) app.sel = new Set([hit.id]); const els = this.selEls().filter((x) => app.editable(x)); app.changed('ustte'); this.drag = { t: 'tasi', id, from: w, els, now: els, moved: false, esik: esik / this.cam.z, tek: hit.id }; break; }
+        if (finger) { this.drag = { t: 'kaydir', id, last: s, from: s, tap: true }; break; }
+        this.drag = { t: 'kement', id, pts: [w], rect: e.pointerType === 'mouse', add: e.shiftKey }; if (!e.shiftKey) { app.sel = new Set(); app.changed('ustte'); } break;
+      }
+    }
+    this.redrawLive();
+  }
+  private canDraw(l: string) { const L = this.app.layer(l); if (!L.vis || L.lock) { this.app.toast(`“${L.name}” katmanı ${L.vis ? 'kilitli' : 'gizli'}. Çizmek için katmanı aç.`, 'hata', { ad: 'Aç', f: () => this.app.setLayer({ ...L, vis: 1, lock: 0 }) }); return false; } return true; }
+
+  private mv(e: PointerEvent) {
+    const s = this.pos(e), w = this.cam.toWorld(s); if (e.pointerType === 'pen') { this.penAt = performance.now(); this.penSeen = true; }
+    if (this.touches.has(e.pointerId)) {
+      this.touches.set(e.pointerId, s); if (this.pinch && this.touches.size >= 2) { const [a, b] = [...this.touches.values()], d = dist(a, b), c: XY = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]; if (this.tap && (Math.abs(d - this.pinch.d) > 12 || dist(c, this.pinch.c) > 10)) this.tap.moved = true; if (!this.tap || this.tap.moved) { this.cam.pan(c[0] - this.pinch.c[0], c[1] - this.pinch.c[1]); if (this.pinch.d > 1) this.cam.zoomAt(c, d / this.pinch.d); this.pinch = { d, c }; this.camChanged(); } return; }
+    }
+    this.hover = w; const g = this.drag;
+    if (!g) { if (e.pointerType !== 'touch') { const t = this.app.prefs.tool; if (this.poly) { this.poly.cur = this.snap(w, this.poly.p.at(-1), e.altKey); } else if (this.app.place) this.preview(w); else if (['cizgi', 'duvar', 'alan', 'dikdortgen', 'olcu', 'kalibre'].includes(t)) this.snap(w, undefined, e.altKey); else this.snapAt = null; this.cursor(w); this.onLive?.({ at: w }); this.redrawLive(); } return; }
+    if (g.id !== e.pointerId) return;
+    switch (g.t) {
+      case 'kaydir': if (g.tap && dist(s, g.from) < 8) return; g.tap = false; this.cam.pan(s[0] - g.last[0], s[1] - g.last[1]); g.last = s; this.camChanged(); return;
+      case 'ciz': {
+        if (g.duz) { g.duz[1] = this.snap(w, g.duz[0]); break; }
+        const co = e.getCoalescedEvents?.(); for (const q of co?.length ? co : [e]) { const v = this.cam.toWorld(this.pos(q)), l = g.pts.at(-1)!; if (Math.hypot(v[0] - l.x, v[1] - l.y) * this.cam.z < 0.6) continue; g.pts.push({ x: v[0], y: v[1], p: g.pen ? q.pressure || 0.05 : 0.5 }); }
+        // Çizginin sonunda bekleyince düz çizgiye döner
+        if (dist(s, g.from) > 5) { g.from = s; clearTimeout(g.hold); if (g.m !== 'fosfor' || true) g.hold = setTimeout(() => { if (this.drag !== g || g.duz || g.pts.length < 8) return; const a = g.pts[0], b = g.pts.at(-1)!, A: XY = [a.x, a.y], B: XY = [b.x, b.y], L = dist(A, B); if (L * this.cam.z < 40 || g.pts.some((q) => closestOnSeg([q.x, q.y], A, B).d > L * 0.09)) return; const a2 = this.snap(A); g.duz = [a2, this.snap(B, a2)]; this.snapAt = null; navigator.vibrate?.(12); this.redrawLive(); }, 520); }
+        const n = g.pts.length; if (n > 4000) { this.finishStroke(g); g.pts = [g.pts.at(-1)!]; } this.onLive?.({ at: w, pts: g.pts.slice(-60).map((q) => [Math.round(q.x), Math.round(q.y)] as XY), col: g.col, w: g.w }); break;
+      }
+      case 'sekil': g.b = this.snap(w, g.a, e.altKey); if (g.k === 'dikdortgen') g.b = this.snap(w, undefined, e.altKey); g.moved ||= dist(g.a, g.b) * this.cam.z > 4; break;
+      case 'koy': if (this.poly) this.poly.cur = this.snap(w, this.poly.p.length > 1 || dist(this.poly.p[0], w) * this.cam.z > 10 ? this.poly.p.at(-1) : undefined, e.altKey); else if (this.app.place) this.preview(w); break;
+      case 'sil': this.erase(g.last, w); g.last = w; break;
+      case 'kement': g.pts.push(w); break;
+      case 'tasi': {
+        if (!g.moved) { if (dist(w, g.from) < g.esik) return; if (!g.els.length) { this.app.toast('Seçili nesnenin katmanı kilitli.'); this.drag = null; return; } g.moved = true; this.dirtyS = true; if (e.altKey) this.kopya(g); } let dx = w[0] - g.from[0], dy = w[1] - g.from[1]; const one = g.els.length === 1 ? g.els[0] : null;
+        if (one?.k === 'furn') g.now = [this.snapFurn(one, [one.at[0] + dx, one.at[1] + dy])]; else { const G = this.app.prefs.grid; if (G) { dx = Math.round(dx / G) * G; dy = Math.round(dy / G) * G; } g.now = g.els.map((x) => move(x, dx, dy)); } this.onLive?.({ at: w }); break;
+      }
+      case 'tutamac': g.now = this.pull(g.e, g.h, w, e.shiftKey, e.altKey); g.h = { ...g.h, p: this.handles(g.now).find((h) => h.t === g.h.t && h.i === g.h.i)?.p ?? w }; break;
+    }
+    this.redrawLive();
+  }
+  private kopya(g: Extract<Drag, { t: 'tasi' }>) { const n = g.els.map(({ ref: _r, ...e }) => e as El), ids: string[] = []; n.forEach((e) => { const { id: _i, c: _c, z: _z, ...r } = e as any; ids.push(this.app.add(r)); }); this.app.sel = new Set(ids); g.els = this.app.els.filter((e) => ids.includes(e.id)); g.now = g.els; }
+  private pull(e: El, h: Handle, w: XY, shift: boolean, alt: boolean): El {
+    if (h.t === 'don') { const at = (e as Furn).at; let a = (Math.atan2(w[1] - at[1], w[0] - at[0]) * 180) / Math.PI + 90; const n = Math.round(a / 15) * 15; if (!alt && (shift || Math.abs(a - n) < 4)) a = n; return { ...e, r: r1(normDeg(a)) } as El; }
+    if (h.t === 'uc') { const p = this.snap(w, e.k === 'dim' ? (h.i ? e.a : e.b) : (e as Line).p[h.i ? h.i - 1 : 1], alt); if (e.k === 'dim') return h.i ? { ...e, b: p } : { ...e, a: p }; const P = (e as Line).p.slice(); P[h.i] = p; return { ...e, p: P } as El; }
+    if (h.t === 'olcu') { const d = e as Dim, L = dist(d.a, d.b) || 1, n: XY = [-(d.b[1] - d.a[1]) / L, (d.b[0] - d.a[0]) / L]; let o = (w[0] - d.a[0]) * n[0] + (w[1] - d.a[1]) * n[1]; if (Math.abs(o) * this.cam.z < 8) o = 0; return { ...d, off: Math.round(o) }; }
+    const f = e.k === 'furn', W = (e as Furn).w, H = f ? (e as Furn).d : (e as Img).h, at = (e as Furn).at, r = (e as Furn).r, sx = [-1, 1, 1, -1][h.i], sy = [-1, -1, 1, 1][h.i], o = rot([(-sx * W) / 2, (-sy * H) / 2], r), A: XY = [at[0] + o[0], at[1] + o[1]], q = rot([w[0] - A[0], w[1] - A[1]], -r);
+    let nw = Math.max(5, q[0] * sx), nh = Math.max(5, q[1] * sy); if (!f || shift) { const k = Math.max(nw / W, nh / H); nw = W * k; nh = H * k; } if (f) { const G = this.app.prefs.grid || 1; nw = Math.max(G, Math.round(nw / G) * G); nh = Math.max(G, Math.round(nh / G) * G); } const c = rot([(sx * nw) / 2, (sy * nh) / 2], r);
+    return { ...e, at: [r1(A[0] + c[0]), r1(A[1] + c[1])], w: r1(nw), ...(f ? { d: r1(nh) } : { h: r1(nh) }) } as El;
+  }
+
+  private up(e: PointerEvent, cancel = false) {
+    const s = this.pos(e), w = this.cam.toWorld(s), wasTouch = this.touches.delete(e.pointerId); if (this.touches.size < 2) this.pinch = null;
+    if (wasTouch && this.tap && this.touches.size === 0) { const t = this.tap; this.tap = null; if (!cancel && t.n >= 2 && !t.moved && performance.now() - t.t < 450) { this.cancelDrag(); if (t.n === 2) this.app.undo(); else this.app.redo(); return; } if (t.n >= 2) { if (this.drag?.id === e.pointerId) this.cancelDrag(); return; } }
+    const g = this.drag; if (!g || g.id !== e.pointerId) return; this.drag = null; this.dirtyS = true; const { app } = this;
+    if (cancel && g.t !== 'ciz') { this.ghostFurn = null; this.redrawLive(); return; }
+    switch (g.t) {
+      case 'ciz': clearTimeout(g.hold); if (g.duz) { if (dist(...g.duz) > 1) app.add({ k: 'line', L: 'eskiz', col: g.col, w: g.w, p: g.duz } as any); } else if (!cancel || g.pts.length > 12) this.finishStroke(g); this.onLive?.({ at: w }); break;
+      case 'kaydir': if (g.tap) { const h = this.pick(w, 14 / this.cam.z); app.sel = new Set(h ? [h.id] : []); this.tapSel(h, w); app.changed('ustte'); } break;
+      case 'sekil': {
+        if (!g.moved) break; if (g.k === 'cizgi') app.add({ k: 'line', L: 'eskiz', col: app.prefs.col, w: r1(app.prefs.w.cizgi / this.cam.z), p: [g.a, g.b], ...(app.prefs.dash ? { dash: 1 } : {}) } as any); else if (g.k === 'dikdortgen') { if (Math.abs(g.a[0] - g.b[0]) > 0.5 && Math.abs(g.a[1] - g.b[1]) > 0.5) app.add({ k: 'area', L: 'eskiz', col: app.prefs.col, name: '', p: rectPts(g.a, g.b) } as any); }
+        else if (g.k === 'olcu') app.add({ k: 'dim', L: 'yapi', a: g.a, b: g.b, off: 0 } as any); else { this.kalibre?.(g.a, g.b); } break;
+      }
+      case 'koy': {
+        if (this.poly) { const P = this.poly, q = P.cur, dt = performance.now() - this.lastTap.t, dbl = dt < 350 && dist(this.lastTap.p, s) < 18; this.lastTap = { t: performance.now(), p: s }; const close = P.p.length > 2 && dist(q, P.p[0]) * this.cam.z < 14; if (close || dbl) { this.bitir(close); break; } if (dist(q, P.p.at(-1)!) > 0.5) P.p.push(q); app.changed(); }
+        else if (app.place) this.placeAt(w); else if (app.prefs.tool === 'not') { app.edit = { at: this.snap(w), t: '' }; app.changed('ustte'); } break;
+      }
+      case 'sil': { const recs: any[] = []; for (const [id, l] of g.hit) { const o = app.els.find((x) => x.id === id); if (!o) continue; recs.push({ id, k: o.k, x: 1 }); l?.forEach((n) => recs.push(n)); } app.commit(recs); break; }
+      case 'kement': { const hit = this.lasso(g); app.sel = new Set(g.add ? [...app.sel, ...hit] : hit); app.changed('ustte'); break; }
+      case 'tasi': if (g.moved) { const ch = g.now.filter((n, i) => JSON.stringify(n) !== JSON.stringify(g.els[i])); app.commit(ch as any); } else { const h = app.els.find((x) => x.id === g.tek); if (app.sel.size > 1 && h) app.sel = new Set([h.id]); this.tapSel(h ?? null, w); app.changed('ustte'); } break;
+      case 'tutamac': if (JSON.stringify(g.now) !== JSON.stringify(g.e)) app.commit([g.now as any]); break;
+    }
+    this.snapAt = null; this.redrawLive();
+  }
+  kalibre: ((a: XY, b: XY) => void) | null = null;
+  /** Aynı nota ya da alana ikinci dokunuş metni açar */
+  private tapSel(h: El | null | undefined, _w: XY) { const now = performance.now(), dbl = now - this.lastTap.t < 380 && this.lastId === h?.id; this.lastTap = { t: now, p: [0, 0] }; this.lastId = h?.id ?? ''; if (h && dbl) this.openText(h); }
+  private lastId = '';
+  openText(h: El) { if (this.app.readonly || !this.app.editable(h)) return; if (h.k === 'note') { this.app.edit = { at: h.at, id: h.id, t: h.t, pin: h.pin }; this.app.changed('ustte'); } else if (h.k === 'area') { const b = boxOf(h.p); this.app.edit = { at: [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2], id: h.id, t: h.name }; this.app.changed('ustte'); } }
+  private dbl(_e: MouseEvent) { if (this.poly) this.bitir(); }
+  private finishStroke(g: Extract<Drag, { t: 'ciz' }>) {
+    let p = g.pts; if (p.length === 1) p = [p[0], { ...p[0], x: p[0].x + 0.1 }]; p = thinStroke(p, Math.max(0.05, 0.35 / this.cam.z)); this.app.add({ k: 'stroke', L: 'eskiz', m: g.m, col: g.col, w: g.w, p: packStroke(p) } as any);
+  }
+  /** Açık duvar ya da alanı tamamlar */
+  bitir(close = false) {
+    const P = this.poly; this.poly = null; if (P) { const p = dedupe(P.p); if (P.k === 'duvar' && p.length > 1) this.app.add({ k: 'wall', L: 'yapi', t: this.app.prefs.wallT, p, ...(close && p.length > 2 ? { closed: 1 } : {}) } as any); else if (P.k === 'alan' && p.length > 2) { const id = this.app.add({ k: 'area', L: 'eskiz', col: this.app.prefs.col, name: '', p } as any); const e = this.app.els.find((x) => x.id === id); if (e) this.openText(e); } } this.snapAt = null; this.app.changed('ustte');
+  }
+  polyGeri() { if (!this.poly) return false; this.poly.p.pop(); if (!this.poly.p.length) this.poly = null; this.app.changed('ustte'); return true; }
+  private cancelDrag() { const g = this.drag; if (g?.t === 'ciz') clearTimeout(g.hold); this.drag = null; this.snapAt = null; if (g?.t === 'koy' && this.poly?.p.length === 1) this.poly = null; if (this.app.place) this.ghostFurn = null; this.dirtyS = true; this.redrawLive(); }
+  cancel() { this.cancelDrag(); this.poly = null; this.ghostFurn = null; this.touches.clear(); this.pinch = null; this.snapAt = null; }
+
+  /* ---- tefriş koyma ---- */
+  private preview(w: XY) { const t = item(this.app.place ?? ''); if (!t) return; const o = this.ghostFurn; this.ghostFurn = this.snapFurn({ id: '', k: 'furn', c: [0, ''], L: 'tefris', z: 0, f: t.id, at: w, r: o?.f === t.id ? o.r : 0, w: t.w, d: t.d }, w); }
+  placeAt(w: XY, id = this.app.place) { const t = item(id ?? ''); if (!t || this.app.readonly || !this.canDraw('tefris')) return; this.app.place = t.id; this.preview(w); const { id: _i, c: _c, z: _z, ...f } = this.ghostFurn!; const n = this.app.add(f as any); this.app.place = null; this.ghostFurn = null; this.app.tool('sec'); this.app.sel = new Set([n]); this.app.changed('ustte'); }
+  /** Kütüphaneden sürükle-bırak */
+  dragFrom(id: string, ev: { clientX: number; clientY: number }, end: 'surukle' | 'birak' | 'iptal') { const r = this.host.getBoundingClientRect(), s = this.pos(ev), ic = document.elementFromPoint(ev.clientX, ev.clientY) === this.l && s[0] >= 0 && s[1] >= 0 && s[0] <= r.width && s[1] <= r.height; if (this.app.readonly) return; this.app.place = id; if (end === 'iptal' || (end === 'birak' && !ic)) { this.app.place = null; this.ghostFurn = null; } else if (end === 'birak') this.placeAt(this.cam.toWorld(s), id); else if (ic) this.preview(this.cam.toWorld(s)); else this.ghostFurn = null; this.redrawLive(); }
+
+  /* ---- seçim ve silme ---- */
+  private pick(p: XY, tol: number): El | null { const v = this.app.visible(); let alan: El | null = null; for (let i = v.length - 1; i >= 0; i--) { const e = v[i]; if (!this.app.editable(e) || !hitEl(e, p, tol)) continue; if (e.k === 'area' || e.k === 'img') { alan ??= pathHit(e, p, tol) ? e : alan ?? e; if (e.k === 'area' && pathHit(e, p, tol)) return e; continue; } return e; } return alan; }
+  private lasso(g: Extract<Drag, { t: 'kement' }>): string[] {
+    const q = g.rect ? rectPts(g.pts[0], g.pts.at(-1)!) : g.pts; if (q.length < 3) return []; const bx = boxOf(q); if ((bx[2] - bx[0]) * this.cam.z < 5 && (bx[3] - bx[1]) * this.cam.z < 5) return [];
+    return this.app.visible().filter((e) => { if (!this.app.editable(e) || e.k === 'img') return false; const b = elBox(e); if (!boxHit(b, bx)) return false; const pts = e.k === 'stroke' ? strokePts(e).map((v) => [v.x, v.y] as XY) : e.k === 'furn' ? [...furnCorners(e), e.at] : e.k === 'dim' ? [e.a, e.b] : e.k === 'note' ? [e.at] : (e as Wall | Area | Line).p; const n = pts.filter((v) => inPoly(v, q)).length; return e.k === 'stroke' ? n > pts.length * 0.5 : e.k === 'furn' ? inPoly(e.at, q) : n > 0; }).map((e) => e.id);
+  }
+  /** Kalem çizgisini böler; çizgi, alan, ölçü ve notu bütün siler. Tefriş ve duvara dokunmaz. */
+  private erase(a: XY, b: XY) {
+    const g = this.drag; if (g?.t !== 'sil') return; const r = this.app.prefs.w.silgi / 2 / this.cam.z, box = boxOf([a, b]), v: [number, number, number, number] = [box[0] - r, box[1] - r, box[2] + r, box[3] + r];
+    for (const e0 of this.app.visible()) {
+      if (e0.k === 'furn' || e0.k === 'wall' || e0.k === 'img' || !this.app.editable(e0)) continue; const cur = g.hit.has(e0.id) ? g.hit.get(e0.id)! : [e0]; if (!cur) continue; let ch = false; const next: El[] = [];
+      for (const e of cur) {
+        if (!boxHit(elBox(e), v)) { next.push(e); continue; }
+        if (e.k !== 'stroke') { const hit = e.k === 'note' ? closestOnSeg(e.at, a, b).d < r + 12 : e.k === 'dim' ? closestOnSeg([(e.a[0] + e.b[0]) / 2, (e.a[1] + e.b[1]) / 2], a, b).d < r + 6 || pathHit(e, b, r) : pathHit(e, b, r) || (e as Line).p.some((p, i, A) => i > 0 && segHit(A[i - 1], p, a, b)); if (hit) ch = true; else next.push(e); continue; }
+        const pts = sik(strokePts(e), Math.max(0.5, r / 2)), parts: PP[][] = []; let p: PP[] = [], hit = false; for (const q of pts) { if (closestOnSeg([q.x, q.y], a, b).d < r + e.w / 4) { hit = true; if (p.length > 1) parts.push(p); p = []; } else p.push(q); } if (p.length > 1) parts.push(p); if (!hit) { next.push(e); continue; }
+        ch = true; for (const q of parts) next.push({ ...e, id: newId(), p: packStroke(thinStroke(q, 0.05)) });
+      }
+      if (ch) { g.hit.set(e0.id, next.length ? next : null); this.dirtyS = true; }
+    }
+  }
+  private wheel(e: WheelEvent) { e.preventDefault(); const k = e.deltaMode === 1 ? 30 : 1; if (e.shiftKey && !e.ctrlKey) this.cam.pan(-(e.deltaY || e.deltaX) * k, 0); else this.cam.zoomAt(this.pos(e), Math.exp(-e.deltaY * k * (e.ctrlKey ? 0.01 : 0.0016))); this.camChanged(); }
+  private cursor(w: XY) { const t = this.app.prefs.tool; let c = 'crosshair'; if (t === 'el' || this.space) c = 'grab'; else if (t === 'silgi') c = 'none'; else if (t === 'sec') { const one = this.app.sel.size === 1 ? this.selEls()[0] : undefined; const h = one && this.handles(one).find((x) => dist(x.p, w) < 13 / this.cam.z); c = h ? (h.t === 'don' ? 'grab' : 'pointer') : this.pick(w, 7 / this.cam.z) ? 'move' : 'default'; } if (this.l.style.cursor !== c) this.l.style.cursor = c; }
+  /** Seçimin ekrandaki kutusu: bağlam çubuğu bunun yanına oturur */
+  selBox(): [number, number, number, number] | null { const s = this.selEls(); if (!s.length) return null; const p = s.flatMap((e) => { const b = elBox(e); return [this.cam.toScreen([b[0], b[1]]), this.cam.toScreen([b[2], b[3]])]; }); return boxOf(p); }
+  get busy() { return !!this.drag && this.drag.t !== 'kaydir'; }
+}
+const altUst = (f: string) => (/^(sandalye|bar-taburesi|puf)$/.test(f) ? 1 : /^(masa|ada|tezgah|calisma|ofis-masa|toplanti|makyaj)/.test(f) ? 2 : /^(evye|ocak|bulasik)$/.test(f) ? 1 : 0);
+const pathHit = (e: El, p: XY, tol: number) => (e.k === 'area' ? pathDist(p, e.p, true) < tol : e.k === 'line' ? pathDist(p, e.p, !!e.closed) < tol + e.w / 2 : e.k === 'dim' ? closestOnSeg(p, ...dimPts(e)).d < tol : false);
+const rectPts = (a: XY, b: XY): XY[] => [[a[0], a[1]], [b[0], a[1]], [b[0], b[1]], [a[0], b[1]]];
+const dedupe = (p: XY[]) => p.filter((q, i) => !i || dist(q, p[i - 1]) > 0.2);
+/** Seyreltilmiş çizgide silgi arası atlamasın diye ara nokta koyar */
+const sik = (p: PP[], m: number): PP[] => { const o: PP[] = [p[0]]; for (let i = 1; i < p.length; i++) { const a = p[i - 1], b = p[i], n = Math.min(200, Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / m)); for (let k = 1; k <= n; k++) o.push({ x: a.x + ((b.x - a.x) * k) / n, y: a.y + ((b.y - a.y) * k) / n, p: a.p + ((b.p - a.p) * k) / n }); } return o; };
+import { rid as newId } from '../core/merge';
+export const yaziyor = (t: EventTarget | null) => t instanceof HTMLElement && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName));
+export type { Note };
+export { rad };

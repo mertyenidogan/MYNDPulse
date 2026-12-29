@@ -1,0 +1,150 @@
+/**
+ * MYND BIM ⇄ MYND Eskiz değişim biçimi.
+ * Biçimin tarifi: docs/BIM-AKTARIM.md, şema: docs/mynd-bim-exchange.schema.json
+ */
+import type { BaseModel, BAxis, BColumn, BFurn, BOpening, BPoly, BRoom, BStair, BText, BWall, El, Furn, Note, Wall, Area, XY } from './types';
+import { emptyBase } from './types';
+import { area, dist, normDeg, r1 } from './geom';
+import { eslestir } from './tefris';
+
+export const BIM_FORMAT = 'mynd-bim-exchange';
+export const DELTA_FORMAT = 'mynd-eskiz-bim-delta';
+
+export interface BimImport {
+  project: { name: string; code: string; guid?: string };
+  levels: { model: BaseModel; images: { data: string; x: number; y: number; w: number; h: number }[] }[];
+  warnings: string[];
+}
+
+type J = Record<string, unknown>;
+const num = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && Math.abs(v) < 1e8;
+const str = (v: unknown, d = '') => (typeof v === 'string' ? v.slice(0, 400) : typeof v === 'number' ? String(v) : d);
+const xy = (v: unknown): XY | null => (Array.isArray(v) && num(v[0]) && num(v[1]) ? [v[0], v[1]] : null);
+const ring = (v: unknown): XY[] | null => {
+  if (!Array.isArray(v)) return null;
+  const p = v.map(xy); if (p.some((q) => !q)) return null;
+  const out = p as XY[];
+  if (out.length > 3 && dist(out[0], out[out.length - 1]) < 0.01) out.pop();
+  return out.length >= 3 ? out : null;
+};
+const list = (v: unknown): J[] => (Array.isArray(v) ? v.filter((q): q is J => !!q && typeof q === 'object') : []);
+
+export function isBimExchange(j: unknown): boolean {
+  return !!j && typeof j === 'object' && (j as J).format === BIM_FORMAT;
+}
+
+export function parseBim(j: unknown): BimImport {
+  if (!isBimExchange(j)) throw new Error('Bu dosya bir MYND BIM aktarımı değil.');
+  const o = j as J;
+  if (o.version !== 1) throw new Error(`Bu aktarımın biçim sürümü ${str(o.version, '?')}. Eskiz programı sürüm 1 okuyor.`);
+  const birim = str(o.units, 'cm');
+  const k = { cm: 1, mm: 0.1, m: 100 }[birim];
+  if (!k) throw new Error(`Birim tanınmadı: ${birim}. cm, mm ya da m olmalı.`);
+  const S = (p: XY): XY => [p[0] * k, p[1] * k], SR = (p: XY[]) => p.map(S);
+  const warnings: string[] = [];
+  const pr = (o.project ?? {}) as J, src = (o.source ?? {}) as J;
+  const levels = list(o.levels).map((lv, li) => {
+    const m = emptyBase(str(lv.name, `Kat ${li + 1}`), str(src.app, 'MYND BIM'));
+    m.src.file = str(src.file) || undefined; m.src.rev = str(src.revision) || undefined; m.src.at = str(src.exportedAt) || undefined;
+    m.level.guid = str(lv.guid) || undefined;
+    if (num(lv.elevation)) m.level.elevation = lv.elevation * k;
+    if (num(lv.height)) m.level.height = lv.height * k;
+    let atlanan = 0, no = 0;
+    const gid = (q: J, t: string) => str(q.guid) || `${t}-${li}-${no++}`;
+    const need = <T>(v: T | null, f: (v: T) => void) => { if (v === null) atlanan++; else f(v); };
+    for (const q of list(lv.walls)) {
+      const a = xy(q.a), b = xy(q.b);
+      need(a && b && num(q.thickness) && q.thickness > 0 ? ([a, b] as const) : null, ([p, r]) => {
+        const w: BWall = { guid: gid(q, 'w'), a: S(p), b: S(r), t: (q.thickness as number) * k };
+        if (q.type) w.type = str(q.type); if (q.bearing) w.bearing = true;
+        const out = ring(q.outline); if (out) w.outline = SR(out);
+        m.walls.push(w);
+      });
+    }
+    for (const q of list(lv.openings)) need(num(q.width) && q.width > 0 ? xy(q.at) : null, (at) => {
+      const kind = q.kind === 'window' ? 'window' : q.kind === 'opening' ? 'opening' : 'door';
+      const wall = q.wall ? m.walls.find((w) => w.guid === q.wall) : undefined;
+      const angle = num(q.angle) ? q.angle : wall ? (Math.atan2(wall.b[1] - wall.a[1], wall.b[0] - wall.a[0]) * 180) / Math.PI : 0;
+      const op: BOpening = { guid: gid(q, 'o'), kind, at: S(at), angle, width: (q.width as number) * k, depth: num(q.depth) ? q.depth * k : wall?.t ?? 20 };
+      if (q.wall) op.wall = str(q.wall);
+      op.hinge = q.hinge === 'right' ? 'right' : 'left'; op.side = q.side === -1 ? -1 : 1;
+      op.leaf = q.leaf === 'double' ? 'double' : q.leaf === 'sliding' ? 'sliding' : 'single';
+      m.openings.push(op);
+    });
+    for (const q of list(lv.columns)) need(ring(q.outline), (p) => m.columns.push({ guid: gid(q, 'c'), outline: SR(p) } satisfies BColumn));
+    for (const q of list(lv.stairs)) need(ring(q.outline), (p) => {
+      const s: BStair = { guid: gid(q, 's'), outline: SR(p) };
+      if (Array.isArray(q.lines)) s.lines = q.lines.map((l) => (Array.isArray(l) ? [xy(l[0]), xy(l[1])] : [null, null])).filter((l): l is [XY, XY] => !!l[0] && !!l[1]).map(([a, b]) => [S(a), S(b)]);
+      if (Array.isArray(q.up)) { const u = q.up.map(xy).filter((v): v is XY => !!v); if (u.length > 1) s.up = SR(u); }
+      m.stairs.push(s);
+    });
+    for (const q of list(lv.rooms)) need(ring(q.outline), (p) => {
+      const out = SR(p);
+      m.rooms.push({ guid: gid(q, 'r'), no: str(q.no) || undefined, name: str(q.name, 'Mekân'), outline: out, area: num(q.area) ? q.area : area(out) / 1e4 } satisfies BRoom);
+    });
+    for (const q of list(lv.furniture)) need(num(q.width) && num(q.depth) && q.width > 0 && q.depth > 0 ? xy(q.at) : null, (at) => {
+      const ad = str(q.type), f = eslestir(ad) ?? (q.name ? eslestir(str(q.name)) : undefined);
+      m.furniture.push({ guid: gid(q, 'f'), type: f ?? ad, name: str(q.name) || ad, at: S(at), angle: num(q.angle) ? q.angle : 0, width: (q.width as number) * k, depth: (q.depth as number) * k, mirrored: q.mirrored === true || undefined } satisfies BFurn);
+    });
+    for (const q of list(lv.axes)) { const a = xy(q.a), b = xy(q.b); need(a && b ? [a, b] : null, ([p, r]) => m.axes.push({ name: str(q.name), a: S(p), b: S(r) } satisfies BAxis)); }
+    for (const q of list(lv.lines)) {
+      const p = Array.isArray(q.points) ? q.points.map(xy) : [];
+      need(p.length > 1 && p.every(Boolean) ? (p as XY[]) : null, (v) => {
+        const l: BPoly = { l: str(q.layer, '0'), p: SR(v).flat().map(r1) }; if (q.closed) l.closed = 1; if (typeof q.color === 'string' && /^#[0-9a-f]{6}$/i.test(q.color)) l.col = q.color; m.lines.push(l);
+      });
+    }
+    for (const q of list(lv.texts)) need(xy(q.at), (at) => m.texts.push({ at: S(at), t: str(q.text), h: num(q.height) ? q.height * k : 15, r: num(q.angle) ? q.angle : undefined } satisfies BText));
+    const images = list(lv.underlays).flatMap((q) => {
+      const at = xy(q.at);
+      return at && num(q.width) && num(q.height) && typeof q.data === 'string' && /^data:image\/(png|jpeg|webp);base64,/.test(q.data)
+        ? [{ data: q.data, x: at[0] * k, y: at[1] * k, w: q.width * k, h: q.height * k }] : (atlanan++, []);
+    });
+    if (atlanan) warnings.push(`${m.level.name}: ölçüsü ya da noktası eksik ${atlanan} nesne alınmadı.`);
+    return { model: m, images };
+  });
+  if (!levels.length) throw new Error('Aktarımda kat yok (levels boş).');
+  return { project: { name: str(pr.name, 'Adsız proje'), code: str(pr.code), guid: str(pr.guid) || undefined }, levels, warnings };
+}
+
+/** BIM mobilyasını önerinin Tefriş katmanına düzenlenebilir nesne olarak açar. */
+export function furnFromBase(m: BaseModel): Omit<Furn, 'c' | 'id'>[] {
+  return m.furniture.map((f, i) => ({
+    k: 'furn', L: 'tefris', z: i + 1, f: f.type, at: [r1(f.at[0]), r1(f.at[1])], r: normDeg(f.angle), w: r1(f.width), d: r1(f.depth),
+    ...(f.mirrored ? { mx: 1 as const } : {}), ref: f.guid, ...(f.name && f.name !== f.type ? { lab: f.name } : {}),
+  }));
+}
+
+export interface DeltaMeta { project: string; code: string; sheet: string; proposal: string; revision: string; at: string; status?: string }
+
+/** Önerinin BIM'e göre farkı: eklenen, taşınan, silinen tefriş; eklenen duvar, alan ve notlar. */
+export function bimDelta(base: BaseModel | null, els: El[], meta: DeltaMeta) {
+  const src = new Map((base?.furniture ?? []).map((f) => [f.guid, f]));
+  const furn = els.filter((e): e is Furn => e.k === 'furn');
+  const kalan = new Set(furn.map((f) => f.ref).filter(Boolean));
+  const p = (q: XY): XY => [r1(q[0]), r1(q[1])];
+  const geo = (f: Furn) => ({ type: f.f, name: f.lab, at: p(f.at), angle: r1(normDeg(f.r)), width: r1(f.w), depth: r1(f.d), mirrored: !!f.mx });
+  const furniture: J[] = [];
+  const gorulen = new Set<string>();
+  for (const f of furn) {
+    const s = f.ref ? src.get(f.ref) : undefined;
+    // Çoğaltılmış nesne aynı BIM kimliğini taşımaz: ilki asıl, sonrakiler eklenen sayılır
+    if (!s || gorulen.has(s.guid)) { furniture.push({ op: 'add', id: f.id, ...geo(f) }); continue; }
+    gorulen.add(s.guid);
+    const da = Math.abs(normDeg(f.r - s.angle + 180) - 180);
+    if (dist(f.at, s.at) > 0.5 || da > 0.5 || Math.abs(f.w - s.width) > 0.5 || Math.abs(f.d - s.depth) > 0.5 || !!f.mx !== !!s.mirrored || f.f !== s.type)
+      furniture.push({ op: 'update', guid: s.guid, ...geo(f) });
+  }
+  for (const s of src.values()) if (!kalan.has(s.guid)) furniture.push({ op: 'delete', guid: s.guid, type: s.type, name: s.name });
+  return {
+    format: DELTA_FORMAT, version: 1, units: 'cm', yUp: true,
+    source: { app: 'MYND Eskiz', exportedAt: meta.at },
+    project: { name: meta.project, code: meta.code },
+    level: { guid: base?.level.guid, name: base?.level.name ?? meta.sheet },
+    basedOn: base ? { file: base.src.file, revision: base.src.rev, exportedAt: base.src.at } : undefined,
+    proposal: { name: meta.proposal, revision: meta.revision, status: meta.status },
+    furniture,
+    walls: els.filter((e): e is Wall => e.k === 'wall').map((w) => ({ op: 'add', id: w.id, points: w.p.map(p), thickness: r1(w.t), closed: !!w.closed })),
+    areas: els.filter((e): e is Area => e.k === 'area').map((a) => ({ id: a.id, name: a.name, points: a.p.map(p), area: Math.round(area(a.p) / 100) / 100 })),
+    notes: els.filter((e): e is Note => e.k === 'note').map((n) => ({ id: n.id, at: p(n.at), text: n.t })),
+  };
+}

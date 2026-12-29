@@ -1,0 +1,280 @@
+/** Uygulama durumu ve bütün kullanıcı işlemleri. Arayüz bunu dinler, tuval bunu çizer. */
+import { Repo } from './core/repo';
+import { openLocal, type BlobRow } from './core/local';
+import { nextLetter, revLabels, rid, cmpClock } from './core/merge';
+import type { BaseModel, BaseRec, Box, El, Folder, LayerRec, Project, Prop, PropRec, PropStatus, Rec, Rev, Sheet, XY } from './core/types';
+import { isEl, LAYERS } from './core/types';
+import { bimDelta, furnFromBase, isBimExchange, parseBim } from './core/bim';
+import { decodeDxf, looksDxf, parseDxf, writeDxf } from './core/dxf';
+import { isLegacy, legacyFromHtml, parseLegacy, type NewEl } from './core/legacy';
+import { applyAi, type AiProposal } from './core/ai';
+import { baseBox, snapPoints, SnapIndex, wallAxes, wallFaces, type Seg } from './core/base';
+import { boxOk, boxUnion, boxGrow } from './core/geom';
+import { elsBox, type Kagit } from './canvas/render';
+import type { Sync, SyncState } from './sync/engine';
+
+export type ToolId = 'sec' | 'el' | 'kalem' | 'kursun' | 'fosfor' | 'cizgi' | 'duvar' | 'alan' | 'dikdortgen' | 'olcu' | 'not' | 'silgi' | 'tefris' | 'kalibre';
+export interface Layer { id: string; name: string; o: number; vis: 0 | 1; lock: 0 | 1; op: number }
+export interface Prefs {
+  tool: ToolId; col: string; w: Record<string, number>; wallT: number; paper: Kagit; grid: number; snap: boolean; showGrid: boolean; pen: 'auto' | 'on' | 'off';
+  route: { project?: string; sheet?: string; prop?: string }; fav: string[]; ad: string; sag: boolean; dash: boolean; baseVis: { tefris: boolean; mekan: boolean; cizgi: boolean; aks: boolean; yazi: boolean; duvar: boolean };
+}
+const PREFS: Prefs = {
+  tool: 'kalem', col: '#D7262B', w: { kalem: 3, kursun: 2.4, fosfor: 16, cizgi: 2.4, silgi: 22 }, wallT: 10, paper: 'beyaz', grid: 5, snap: true, showGrid: true, pen: 'auto', route: {}, fav: ['koltuk-uclu', 'masa-6', 'yatak-cift', 'gardirop', 'klozet', 'lavabo'], ad: '', sag: false, dash: false,
+  baseVis: { tefris: false, mekan: true, cizgi: true, aks: true, yazi: true, duvar: true },
+};
+const loadPrefs = (): Prefs => { try { const p = JSON.parse(localStorage.getItem('mynd-eskiz-tercih') ?? '{}'); return { ...PREFS, ...p, w: { ...PREFS.w, ...p.w }, baseVis: { ...PREFS.baseVis, ...p.baseVis } }; } catch { return structuredClone(PREFS); } };
+
+export interface Toast { id: number; t: string; tip?: 'hata' | 'tamam'; is?: { ad: string; f: () => void } }
+export interface Snapshot { v: 1; recs: PropRec[] }
+export interface Edit { at: XY; id?: string; t: string; pin?: 1 }
+const docOf = (prop: string) => 'p-' + prop;
+const live = <T extends Rec>(m: Iterable<Rec> | undefined, k: string): T[] => { const o: T[] = []; for (const r of m ?? []) if (r.k === k && !r.x) o.push(r as T); return o; };
+const byO = (a: { o: number; id: string }, b: { o: number; id: string }) => a.o - b.o || (a.id < b.id ? -1 : 1);
+const imgLoad = async (b: BlobRow) => { const u = URL.createObjectURL(new Blob([b.data], { type: b.type })); try { const i = new Image(); i.src = u; await i.decode(); return i; } finally { setTimeout(() => URL.revokeObjectURL(u), 30_000); } };
+export const dataUrlBytes = (d: string): { type: string; data: ArrayBuffer } => { const [h, b] = d.split(','), s = atob(b), u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); return { type: /data:([^;]+)/.exec(h)?.[1] ?? 'image/png', data: u.buffer }; };
+
+export class App {
+  repo!: Repo; sync: Sync | null = null; syncState: SyncState = { hal: 'kapali', bekleyen: 0 };
+  prefs = loadPrefs(); hazir = false;
+  /** açık öneri içeriği */
+  els: El[] = []; layers: Layer[] = []; base: BaseModel | null = null; baseState: 'yok' | 'yukleniyor' | 'hazir' | 'bekliyor' = 'yok';
+  sel = new Set<string>(); edit: Edit | null = null; place: string | null = null; viewRev: string | null = null;
+  ghost: { ad: string; els: El[] } | null = null;
+  toasts: Toast[] = []; ver = 0;
+  private subs = new Set<() => void>(); private canvasSubs = new Set<(k: 'icerik' | 'sayfa' | 'ustte') => void>();
+  private hist = new Map<string, { undo: Rec[][][]; redo: Rec[][][] }>(); private images = new Map<string, CanvasImageSource | null | 'bekle'>();
+  private geo: { faces: Seg[]; axes: { a: XY; b: XY; t: number }[]; snap: SnapIndex } | null = null; private geoKey: unknown[] = [];
+  private revEls: Map<string, El[]> = new Map();
+
+  /* ---- bildirim ---- */
+  on = (f: () => void) => { this.subs.add(f); return () => void this.subs.delete(f); };
+  onCanvas = (f: (k: 'icerik' | 'sayfa' | 'ustte') => void) => { this.canvasSubs.add(f); return () => void this.canvasSubs.delete(f); };
+  private q = false;
+  changed(k?: 'icerik' | 'sayfa' | 'ustte') { if (k) for (const f of this.canvasSubs) f(k); if (this.q) return; this.q = true; queueMicrotask(() => { this.q = false; this.ver++; for (const f of this.subs) f(); }); }
+  toast(t: string, tip?: Toast['tip'], is?: Toast['is']) { const x = { id: Math.random(), t, tip, is }; this.toasts = [...this.toasts.slice(-2), x]; this.changed(); setTimeout(() => this.kapat(x.id), is || tip === 'hata' ? 9000 : 4200); }
+  kapat(id: number) { this.toasts = this.toasts.filter((x) => x.id !== id); this.changed(); }
+  hata(e: unknown, on = '') { console.error(e); this.toast((on ? on + ' ' : '') + (e instanceof Error ? e.message : (e as any)?.message ?? String(e)), 'hata'); }
+
+  setPrefs(p: Partial<Prefs>, k: 'ustte' | 'icerik' = 'ustte') { this.prefs = { ...this.prefs, ...p }; try { localStorage.setItem('mynd-eskiz-tercih', JSON.stringify(this.prefs)); } catch { /* özel sekme */ } this.changed(k); }
+  tool(t: ToolId) { if (t !== 'tefris') this.place = null; if (t !== 'sec' && t !== 'tefris') this.sel = new Set(); this.setPrefs({ tool: t }); }
+
+  /* ---- açılış ---- */
+  async open(dbName?: string) {
+    this.repo = new Repo(await openLocal(dbName)); this.repo.onError = (m) => this.toast(m, 'hata');
+    await this.repo.open(); this.repo.on((c) => this.onChange(c.doc, c.recs, c.origin));
+    if (!this.repo.local.kalici) this.toast('Bu tarayıcı cihazda kayıt tutmuyor. Eşitleme açık değilse çizimler sayfa kapanınca silinir.', 'hata');
+    else void navigator.storage?.persist?.().catch(() => {});
+    this.hazir = true; const r = this.prefs.route; await this.go(r.project, r.sheet, r.prop); this.changed();
+  }
+  private onChange(doc: string, recs: Rec[], origin: string) {
+    if (doc === 'ws') {
+      const p = this.prefs.route; if (origin !== 'local' && recs.some((r) => r.id === p.prop || r.id === p.sheet || r.id === p.project || r.k === 'base' || (r as any).sheet === p.sheet)) void this.go(p.project, p.sheet, p.prop, true);
+    } else if (this.prop && doc === docOf(this.prop.id)) this.refresh();
+    this.changed();
+  }
+
+  /* ---- ağaç ---- */
+  get ws() { return this.repo?.get('ws')?.values(); }
+  rec<T extends Rec>(id?: string | null): T | undefined { const r = id ? this.repo?.get('ws')?.get(id) : undefined; return r && !r.x ? (r as T) : undefined; }
+  folders(parent: string | null) { return live<Folder>(this.ws, 'folder').filter((f) => (this.rec(f.parent) ? f.parent : null) === parent).sort((a, b) => a.name.localeCompare(b.name, 'tr')); }
+  projects(folder: string | null) { return live<Project>(this.ws, 'project').filter((f) => (this.rec(f.folder) ? f.folder : null) === folder).sort((a, b) => b.at - a.at); }
+  allProjects() { return live<Project>(this.ws, 'project').sort((a, b) => b.at - a.at); }
+  sheets(project: string) { return live<Sheet>(this.ws, 'sheet').filter((s) => s.project === project).sort(byO); }
+  props(sheet: string) { return live<Prop>(this.ws, 'prop').filter((s) => s.sheet === sheet).sort(byO); }
+  revs(prop: string) { return live<Rev>(this.ws, 'rev').filter((r) => r.prop === prop).sort((a, b) => cmpClock(b.c, a.c)); }
+  revLabel(r: Rev) { return revLabels(this.revs(r.prop)).get(r.id) ?? 'R' + r.no; }
+  bases(sheet: string) { return live<BaseRec>(this.ws, 'base').filter((b) => b.sheet === sheet).sort((a, b) => b.at - a.at || cmpClock(b.c, a.c)); }
+  get project() { return this.rec<Project>(this.prefs.route.project); }
+  get sheet() { return this.rec<Sheet>(this.prefs.route.sheet); }
+  get prop() { return this.rec<Prop>(this.prefs.route.prop); }
+  get baseRec(): BaseRec | undefined { const s = this.sheet; return s && (this.rec<BaseRec>(s.base) ?? this.bases(s.id)[0]); }
+  trash() { const m = this.repo?.get('ws'); return m ? ([...m.values()].filter((r) => r.x && ['project', 'sheet', 'prop', 'folder'].includes(r.k)) as (Project | Sheet | Prop | Folder)[]).sort((a, b) => cmpClock(b.c, a.c)) : []; }
+
+  private put(r: object[]) { return this.repo.commit('ws', r as any); }
+  patch(id: string, p: object) { const r = this.repo.get('ws')!.get(id); if (r) this.put([{ ...r, ...p }]); }
+  remove(id: string, ad: string) { const r = this.repo.get('ws')!.get(id); if (!r) return; this.put([{ ...r, x: 1 }]); const p = this.prefs.route; if ([p.project, p.sheet, p.prop].includes(id)) void this.go(id === p.project ? undefined : p.project, id === p.sheet ? undefined : p.sheet); this.toast(`${ad} çöp kutusuna taşındı.`, undefined, { ad: 'Geri al', f: () => this.restore(id) }); }
+  restore(id: string) { const r = this.repo.get('ws')!.get(id); if (r) { const { x: _x, ...o } = r; this.put([o]); } }
+
+  addFolder(name: string, parent: string | null) { const id = rid(); this.put([{ id, k: 'folder', name, parent, o: Date.now() }]); return id; }
+  addProject(name: string, code: string, folder: string | null) { const id = rid(); this.put([{ id, k: 'project', name, code, folder, o: Date.now(), at: Date.now() }]); return id; }
+  addSheet(project: string, name: string, extra: Partial<Sheet> = {}) { const id = rid(); this.put([{ id, k: 'sheet', project, name, o: Date.now() + this.sheets(project).length / 1000, ...extra }]); return id; }
+  async addProp(sheet: string, o: { title?: string; els?: NewEl[]; layers?: LayerRec[]; origin?: Prop['origin']; src?: string; why?: string; status?: PropStatus; ac?: boolean } = {}) {
+    // Çöp kutusundaki harf de sayılır: geri alınan öneri aynı harfle çakışmaz
+    const used = [...(this.ws ?? [])].filter((r) => r.k === 'prop' && (r as Prop).sheet === sheet).map((r) => (r as Prop).name), id = rid();
+    await this.repo.load(docOf(id));
+    if (o.layers?.length) this.repo.commit(docOf(id), o.layers.map(({ c: _c, ...l }) => l));
+    if (o.els?.length) this.repo.commit(docOf(id), o.els.map((e) => ({ ...e, id: rid() })) as any);
+    this.put([{ id, k: 'prop', sheet, name: nextLetter(used), title: o.title ?? '', o: Date.now(), at: Date.now(), status: o.status ?? 'taslak', origin: o.origin ?? 'elle', ...(o.src ? { src: o.src } : {}), ...(o.why ? { why: o.why } : {}) }]);
+    if (o.ac !== false) { const s = this.rec<Sheet>(sheet); await this.go(s?.project, sheet, id, true); }
+    return id;
+  }
+  /** Açık öneriyi (ya da revizyonunu) kopyalayıp yeni öneri açar */
+  async duplicate(title = '') { const p = this.prop, s = this.sheet; if (!p || !s) return; const ls = [...(this.repo.get(docOf(p.id))?.values() ?? [])].filter((r) => r.k === 'layer' && !r.x) as LayerRec[]; const els = this.shown.map(({ id: _i, c: _c, ...e }) => e as NewEl); await this.addProp(s.id, { title, els, layers: ls, src: p.id }); this.toast(`Öneri ${this.prop?.name} açıldı. Öneri ${p.name} olduğu gibi duruyor.`, 'tamam'); }
+
+  /* ---- gezinme ---- */
+  private goN = 0;
+  async go(project?: string, sheet?: string, prop?: string, keepView = false) {
+    const n = ++this.goN, P = this.rec<Project>(project), S = P && (this.rec<Sheet>(sheet) ?? this.sheets(P.id)[0]), ps = S ? this.props(S.id) : [], Q = ps.find((p) => p.id === prop) ?? ps.at(-1), old = this.prefs.route;
+    const same = old.prop === Q?.id && old.sheet === S?.id;
+    this.setPrefs({ route: { project: P?.id, sheet: S?.id, prop: Q?.id } });
+    if (!same) { this.sel = new Set(); this.edit = null; this.viewRev = null; this.ghost = null; }
+    if (Q) { await this.repo.load(docOf(Q.id)); if (n !== this.goN) return; }
+    this.refresh(); await this.loadBase(n); if (n !== this.goN) return;
+    if (!same && !keepView) this.changed('sayfa'); else if (old.sheet !== S?.id) this.changed('sayfa'); else this.changed('icerik');
+  }
+  private baseHash = '';
+  private async loadBase(n: number) {
+    const b = this.baseRec; if (!b) { this.base = null; this.baseHash = ''; this.baseState = 'yok'; return; }
+    if (b.hash === this.baseHash && this.base) return;
+    this.base = null; this.baseHash = b.hash; this.baseState = 'yukleniyor'; this.changed();
+    const m = await this.repo.getJson<BaseModel>(b.hash); if (n !== this.goN || this.baseHash !== b.hash) return;
+    if (m && m.v === 1 && Array.isArray(m.walls)) { this.base = m; this.baseState = 'hazir'; }
+    else { this.baseState = 'bekliyor'; this.baseHash = ''; setTimeout(() => { if (this.baseRec?.hash === b.hash && !this.base) void this.loadBase(this.goN).then(() => this.changed('sayfa')); }, 3000); }
+  }
+
+  refresh() {
+    const p = this.prop, m = p ? this.repo.get(docOf(p.id)) : undefined, over = new Map(live<LayerRec>(m?.values(), 'layer').map((l) => [l.id, l]));
+    const all: Layer[] = LAYERS.map((l) => ({ id: l.id, name: l.name, o: l.o, vis: 1, lock: 0, op: 1 })); all.unshift({ id: 'altresim', name: 'Altlık görseli', o: 0, vis: 1, lock: 0, op: 1 });
+    for (const l of over.values()) { const i = all.findIndex((x) => x.id === l.id), v = { id: l.id, name: l.name, o: l.o, vis: l.vis, lock: l.lock, op: l.op }; if (i >= 0) all[i] = v; else all.push(v); }
+    this.layers = all.sort(byO); const ord = new Map(this.layers.map((l, i) => [l.id, i]));
+    this.els = [...(m?.values() ?? [])].filter((r): r is El => !r.x && isEl(r as PropRec)).sort((a, b) => (ord.get(a.L) ?? 99) - (ord.get(b.L) ?? 99) || a.z - b.z || (a.id < b.id ? -1 : 1));
+    if (this.sel.size) { const ids = new Set(this.els.map((e) => e.id)); this.sel = new Set([...this.sel].filter((i) => ids.has(i))); }
+    this.changed('icerik');
+  }
+  /** Ekranda görünen: canlı öneri ya da açılan revizyon */
+  get shown(): El[] { return this.viewRev ? this.revEls.get(this.viewRev) ?? [] : this.els; }
+  get readonly() { return !this.prop || !!this.viewRev; }
+  layer(id: string): Layer { return this.layers.find((l) => l.id === id) ?? { id, name: id, o: 99, vis: 1, lock: 0, op: 1 }; }
+  visible() { const v = new Map(this.layers.map((l) => [l.id, l.vis])); return this.shown.filter((e) => v.get(e.L) !== 0); }
+  editable(e: El) { const l = this.layer(e.L); return l.vis === 1 && l.lock === 0; }
+  setLayer(l: Layer) { if (!this.prop) return; this.commit([{ k: 'layer', ...l } as any], false); }
+  addLayer(name: string) { const id = rid(6); this.setLayer({ id, name, o: Math.max(...this.layers.map((l) => l.o)) + 10, vis: 1, lock: 0, op: 1 }); return id; }
+
+  get geometry() { const k = [this.base, this.els]; if (!this.geo || k.some((v, i) => v !== this.geoKey[i])) { this.geoKey = k; this.geo = { faces: wallFaces(this.base, this.els), axes: wallAxes(this.base, this.els), snap: snapPoints(this.base, this.els) }; } return this.geo; }
+  /** Paftanın açılış alanı */
+  home(): Box { let b = this.sheet?.box; if (b && boxOk(b)) return b; b = this.base ? baseBox(this.base) : elsBox(this.shown); if (this.base && this.shown.length) { const e = elsBox(this.shown); if (boxOk(e)) b = boxOk(b) ? boxUnion(b, e) : e; } return boxOk(b) ? boxGrow(b, Math.max(20, (b[2] - b[0]) * 0.02)) : [-300, -200, 300, 200]; }
+
+  image(h: string): CanvasImageSource | null {
+    const i = this.images.get(h); if (i && i !== 'bekle') return i; if (i === 'bekle') return null; this.images.set(h, 'bekle');
+    void this.repo.getBlob(h).then(async (b) => { if (!b) { setTimeout(() => { this.images.delete(h); this.changed('icerik'); }, 4000); return; } this.images.set(h, await imgLoad(b)); this.changed('icerik'); }).catch(() => this.images.set(h, null)); return null;
+  }
+
+  /* ---- içerik değişikliği, geri al ---- */
+  zTop() { return this.els.reduce((m, e) => Math.max(m, e.z), 0) + 1; }
+  /** Kayıtları yazar; silmek için x:1 gönder */
+  commit(recs: (Partial<PropRec> & { id: string; k: string })[], undoable = true) {
+    const p = this.prop; if (!p || this.viewRev || !recs.length) return; const d = docOf(p.id), m = this.repo.get(d); if (!m) return;
+    const before = recs.map((r) => m.get(r.id) ?? ({ id: r.id, k: r.k, x: 1 } as Rec));
+    const out = this.repo.commit(d, recs.map((r) => (r.x ? { id: r.id, k: r.k, x: 1 } : r)) as any);
+    if (undoable) { const h = this.hist.get(d) ?? { undo: [], redo: [] }; this.hist.set(d, h); h.undo.push([before, out]); if (h.undo.length > 200) h.undo.shift(); h.redo = []; }
+  }
+  add(e: NewEl): string { const id = rid(); this.commit([{ z: this.zTop(), ...(e as object), id } as any]); return id; }
+  del(ids: Iterable<string>) { const m = new Map(this.els.map((e) => [e.id, e])); const r = [...ids].map((i) => m.get(i)).filter((e): e is El => !!e && this.editable(e)); this.commit(r.map((e) => ({ id: e.id, k: e.k, x: 1 }) as any)); this.sel = new Set(); this.changed('ustte'); }
+  private step(from: 'undo' | 'redo', to: 'undo' | 'redo') {
+    const p = this.prop; if (!p || this.viewRev) return; const d = docOf(p.id), h = this.hist.get(d), s = h?.[from].pop(); if (!h || !s) return; const m = this.repo.get(d)!, [before, after] = s;
+    // Bu sırada başka cihaz aynı nesneyi değiştirdiyse onun değişikliği korunur
+    const ok = after.map((a, i) => [a, before[i]] as const).filter(([a]) => { const c = m.get(a.id)?.c; return !!c && cmpClock(c, a.c) === 0; });
+    if (ok.length) { const out = this.repo.commit(d, ok.map(([, b]) => { const { c: _c, ...r } = b; return r; })); h[to].push([ok.map(([a]) => a), out]); }
+    if (ok.length < after.length) this.toast('Başka cihazda değişen nesneler geri alınmadı.');
+    this.sel = new Set();
+  }
+  undo() { this.step('undo', 'redo'); } redo() { this.step('redo', 'undo'); }
+  can(w: 'undo' | 'redo') { return !this.viewRev && !!this.prop && !!this.hist.get(docOf(this.prop.id))?.[w].length; }
+
+  /* ---- revizyon ---- */
+  async addRev(note: string) {
+    const p = this.prop; if (!p) return; const recs = [...(this.repo.get(docOf(p.id))?.values() ?? [])].filter((r) => !r.x) as PropRec[], n = recs.filter(isEl).length;
+    const hash = await this.repo.putBlob(JSON.stringify({ v: 1, recs } satisfies Snapshot), 'application/json'), no = Math.max(0, ...this.revs(p.id).map((r) => r.no)) + 1;
+    const id = rid(); this.put([{ id, k: 'rev', prop: p.id, no, note, at: Date.now(), by: this.prefs.ad, hash, n }]); this.toast(`${this.revLabel(this.rec<Rev>(id)!)} kaydedildi.`, 'tamam'); return id;
+  }
+  async revContent(r: Rev): Promise<El[] | null> { const s = await this.repo.getJson<Snapshot>(r.hash); return s?.v === 1 ? s.recs.filter(isEl) : null; }
+  async openRev(r: Rev | null) { if (!r) { this.viewRev = null; this.changed('icerik'); return; } const e = await this.revContent(r); if (!e) { this.toast('Bu revizyon henüz bu cihaza inmedi. Eşitleme bitince yeniden dene.', 'hata'); return; } this.revEls.set(r.id, e); this.viewRev = r.id; this.sel = new Set(); this.ghost = null; this.changed('icerik'); }
+  async restoreRev(r: Rev) {
+    const e = await this.revContent(r); if (!e) return; this.viewRev = null; const now = new Map(this.els.map((x) => [x.id, x])), want = new Map(e.map((x) => [x.id, x]));
+    this.commit([...this.els.filter((x) => !want.has(x.id)).map((x) => ({ id: x.id, k: x.k, x: 1 }) as any), ...e.filter((x) => { const y = now.get(x.id); return !y || cmpClock(x.c, y.c) !== 0; }).map(({ c: _c, ...x }) => x as any)]);
+    this.toast(`Öneri ${this.prop?.name}, ${this.revLabel(r)} hâline döndü.`, 'tamam', { ad: 'Geri al', f: () => this.undo() });
+  }
+  async compare(k: { prop?: string; rev?: string } | null) {
+    if (!k) { this.ghost = null; this.changed('icerik'); return; }
+    if (k.rev) { const r = this.rec<Rev>(k.rev)!, e = await this.revContent(r); if (e) this.ghost = { ad: this.revLabel(r), els: e }; }
+    else if (k.prop) { const p = this.rec<Prop>(k.prop)!, m = await this.repo.load(docOf(p.id)); this.ghost = { ad: 'Öneri ' + p.name, els: [...m.values()].filter((r): r is El => !r.x && isEl(r as PropRec)).sort((a, b) => a.z - b.z) }; }
+    this.changed('icerik');
+  }
+  async propEls(id: string): Promise<El[]> { const m = await this.repo.load(docOf(id)); return [...m.values()].filter((r): r is El => !r.x && isEl(r as PropRec)); }
+
+  /* ---- içe aktarma ---- */
+  private async putBase(sheet: string, m: BaseModel, label: string, from: BaseRec['from']) {
+    const hash = await this.repo.putBlob(JSON.stringify(m), 'application/json'); if (this.bases(sheet)[0]?.hash === hash) return false;
+    this.put([{ id: rid(), k: 'base', sheet, hash, label, at: Date.now(), from }]); const s = this.rec<Sheet>(sheet); if (s?.base) { const { base: _b, ...o } = s; this.put([o]); } return true;
+  }
+  async importFile(f: File, hedef: 'yeni' | 'altlik' = 'yeni'): Promise<void> {
+    const ad = f.name; if (f.size > 220e6) throw new Error('Dosya çok büyük (220 MB sınırı).');
+    if (/^image\/(png|jpeg|webp)$/.test(f.type) || /\.(png|jpe?g|webp)$/i.test(ad)) return this.importImage(f);
+    const buf = await f.arrayBuffer();
+    if (/\.dwg$/i.test(ad)) throw new Error('DWG doğrudan açılmıyor. ZWCAD’den “DXF olarak kaydet” ile ver.');
+    if (/\.dxf$/i.test(ad)) return this.importDxf(decodeDxf(buf), ad, hedef);
+    const t = new TextDecoder().decode(buf); if (looksDxf(t)) return this.importDxf(t, ad, hedef);
+    let j: any; if (/<script|<html/i.test(t.slice(0, 5000))) { j = legacyFromHtml(t); if (!j) throw new Error('Bu HTML dosyasında MYND eskiz verisi bulunamadı.'); } else { try { j = JSON.parse(t); } catch { throw new Error('Dosya okunamadı: ' + ad); } }
+    if (isBimExchange(j)) return this.importBim(j); if (isLegacy(j)) return this.importLegacy(j); if (j?.format === 'mynd-eskiz-yedek') return this.importBackup(j);
+    throw new Error('Bu dosya türü tanınmadı: ' + ad);
+  }
+  private target(): string { return this.project?.id ?? this.addProject('Adsız proje', '', null); }
+  async importDxf(t: string, ad: string, hedef: 'yeni' | 'altlik') {
+    const { model, skipped } = parseDxf(t, ad); let s = hedef === 'altlik' ? this.sheet?.id : undefined; const p = this.target();
+    if (!s) { s = this.addSheet(p, model.level.name); await this.putBase(s, model, ad, 'dxf'); await this.addProp(s); } else { await this.putBase(s, model, ad, 'dxf'); await this.go(p, s, this.prop?.id); }
+    const sk = Object.entries(skipped).map(([k, n]) => `${n} ${k}`).join(', '); this.toast(`${ad} altlık olarak açıldı (${model.lines.length} çizgi).${sk ? ' Çizilmeyenler: ' + sk + '.' : ''}`, 'tamam');
+  }
+  async importBim(j: unknown) {
+    const b = parseBim(j); let pr = this.allProjects().find((p) => b.project.code && p.code.toLocaleLowerCase('tr') === b.project.code.toLocaleLowerCase('tr')) ?? this.allProjects().find((p) => !b.project.code && p.name === b.project.name); const pid = pr?.id ?? this.addProject(b.project.name, b.project.code, null);
+    let first = '', yeni = 0, gun = 0;
+    for (const { model, images } of b.levels) {
+      for (const im of images) { const d = dataUrlBytes(im.data); model.images.push({ hash: await this.repo.putBlob(d.data, d.type), x: im.x, y: im.y, w: im.w, h: im.h }); }
+      const label = [model.src.rev, model.src.file].filter(Boolean).join(' · ') || 'BIM aktarımı'; const old = this.sheets(pid).find((s) => (model.level.guid && s.level === model.level.guid) || (!model.level.guid && s.name === model.level.name));
+      if (old) { if (await this.putBase(old.id, model, label, 'bim')) gun++; first ||= old.id; }
+      else { const s = this.addSheet(pid, model.level.name, model.level.guid ? { level: model.level.guid } : {}); await this.putBase(s, model, label, 'bim'); await this.addProp(s, { title: 'BIM yerleşimi', els: furnFromBase(model) as NewEl[], ac: false }); yeni++; first ||= s; }
+    }
+    await this.go(pid, first); this.changed('sayfa'); this.toast([yeni && `${yeni} yeni kat açıldı`, gun && `${gun} katın altlığı yenilendi, öneriler korundu`, !yeni && !gun && 'Bu aktarım zaten yüklüydü'].filter(Boolean).join('; ') + '.' + (b.warnings.length ? ' ' + b.warnings.join(' ') : ''), 'tamam');
+  }
+  async importLegacy(j: any) {
+    const l = parseLegacy(j); let pid = this.allProjects().find((p) => l.code && p.code === l.code)?.id; pid ??= this.addProject(l.name, l.code, null); let first = '', n = 0;
+    for (const s of l.sheets) {
+      let sid = this.sheets(pid).find((x) => x.level === 'eski:' + s.key)?.id;
+      if (!sid) { if (!s.image && !s.els.length) continue; sid = this.addSheet(pid, s.name, { level: 'eski:' + s.key }); }
+      if (s.image) { const d = dataUrlBytes(s.image.data), m: BaseModel = { v: 1, src: { app: 'Eski eskiz', file: l.source, rev: l.revision }, level: { name: s.name }, walls: [], openings: [], columns: [], stairs: [], rooms: [], furniture: [], axes: [], lines: [], texts: [], images: [{ hash: await this.repo.putBlob(d.data, d.type), x: s.image.x, y: s.image.y, w: s.image.w, h: s.image.h }] }; await this.putBase(sid, m, l.revision || l.source || 'Eski eskiz', 'eski'); }
+      if (s.els.length || !this.props(sid).length) await this.addProp(sid, { title: l.revision ? 'Eski eskiz ' + l.revision : 'Eski eskiz', els: s.els, status: s.status, why: s.note, ac: false }); n += s.els.length; first ||= sid;
+    }
+    if (!first) throw new Error('Dosyada pafta ya da çizim yok.'); await this.go(pid, first); this.changed('sayfa'); const bad = l.sheets.reduce((a, s) => a + s.bad, 0); this.toast(`Eski eskiz açıldı: ${l.sheets.length} pafta, ${n} işaret.${bad ? ` ${bad} işaret okunamadı.` : ''}`, 'tamam');
+  }
+  async importImage(f: File) {
+    if (!this.prop) { const p = this.target(); const s = this.sheet?.id ?? this.addSheet(p, f.name.replace(/\.\w+$/, '')); await this.addProp(s); }
+    const type = f.type || (/png$/i.test(f.name) ? 'image/png' : /webp$/i.test(f.name) ? 'image/webp' : 'image/jpeg'); let bytes = await f.arrayBuffer(), im = await imgLoad({ type, data: bytes }), t = type; const M = 4096, big = Math.max(im.naturalWidth, im.naturalHeight);
+    if (big > M || bytes.byteLength > 12e6) { const k = Math.min(1, M / big), c = document.createElement('canvas'); c.width = Math.round(im.naturalWidth * k); c.height = Math.round(im.naturalHeight * k); c.getContext('2d')!.drawImage(im, 0, 0, c.width, c.height); const b = await new Promise<Blob>((ok, no) => c.toBlob((x) => (x ? ok(x) : no(new Error('Görsel küçültülemedi.'))), 'image/jpeg', 0.88)); bytes = await b.arrayBuffer(); t = 'image/jpeg'; im = await imgLoad({ type: t, data: bytes }); }
+    const hash = await this.repo.putBlob(bytes, t), b = this.home(), w = (b[2] - b[0]) * 0.8, h = (w * im.naturalHeight) / im.naturalWidth; const id = this.add({ k: 'img', L: 'altresim', hash, at: [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2], w, h, r: 0, op: 1 } as any);
+    this.sel = new Set([id]); this.tool('sec'); this.sel = new Set([id]); this.changed('sayfa'); this.toast('Görsel eklendi. Gerçek ölçüye getirmek için “Ölçekle”ye dokun.', 'tamam');
+  }
+
+  /* ---- AI önerileri ---- */
+  async addAi(list: AiProposal[], origin: Prop['origin']) {
+    const s = this.sheet, p = this.prop; if (!s || !p) return; const src = this.shown.slice(), warn: string[] = []; let first = '';
+    const ls = [...(this.repo.get(docOf(p.id))?.values() ?? [])].filter((r) => r.k === 'layer' && !r.x) as LayerRec[];
+    for (const q of list) { const r = applyAi(src, q, this.home()); warn.push(...r.warnings); const id = await this.addProp(s.id, { title: q.title, why: q.why, els: r.els, layers: ls, origin, src: p.id, ac: false }); first ||= id; }
+    await this.go(s.project, s.id, first, true); await this.compare({ prop: p.id }); this.toast(`${list.length} öneri eklendi. Soluk çizgiler Öneri ${p.name}.${warn.length ? ` ${warn.length} uyarı: ${warn.slice(0, 2).join('; ')}` : ''}`, warn.length ? undefined : 'tamam'); return warn;
+  }
+
+  /* ---- dışa aktarma ---- */
+  fileBase() { const P = this.project, s = this.sheet, p = this.prop, r = this.viewRev ? this.rec<Rev>(this.viewRev) : undefined; return [P?.code || P?.name, s?.name, p && 'Oneri-' + p.name, r && this.revLabel(r)].filter(Boolean).join('_').replace(/ı/g, 'i').replace(/İ/g, 'I').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^\w\-]+/g, '-').slice(0, 90) || 'eskiz'; }
+  meta() { const p = this.prop!, rs = this.revs(p.id), r = this.viewRev ? this.rec<Rev>(this.viewRev) : rs[0]; return { project: this.project?.name ?? '', code: this.project?.code ?? '', sheet: this.sheet?.name ?? '', proposal: p.name, title: p.title, revision: r ? this.revLabel(r) + (this.viewRev ? '' : ' sonrası canlı hâl') : '', status: { taslak: 'taslak', onay: 'onaylandı', ret: 'reddedildi' }[p.status], at: new Date().toLocaleString('tr-TR') }; }
+  exportDxf() { return writeDxf(this.visible()); }
+  exportDelta() { const m = this.meta(); return JSON.stringify(bimDelta(this.base, this.visible(), { ...m, at: new Date().toISOString() }), null, 1); }
+  async exportBackup(): Promise<string> {
+    await this.repo.flush(); const recs = await this.repo.local.prefix<Rec>('recs', ''), blobs = await this.repo.local.prefix<BlobRow>('blobs', ''); const b64 = (b: ArrayBuffer) => { const u = new Uint8Array(b); let s = ''; for (let i = 0; i < u.length; i += 8192) s += String.fromCharCode(...u.subarray(i, i + 8192)); return btoa(s); };
+    return JSON.stringify({ format: 'mynd-eskiz-yedek', version: 1, at: new Date().toISOString(), recs: recs.map(([k, r]) => [k.slice(0, k.indexOf('|')), r]), blobs: blobs.map(([h, b]) => [h, b.type, b64(b.data)]) });
+  }
+  async importBackup(j: any) {
+    if (j.version !== 1 || !Array.isArray(j.recs) || !Array.isArray(j.blobs)) throw new Error('Yedek dosyası bozuk.'); for (const [, t, b] of j.blobs) await this.repo.putBlob(dataUrlBytes(`data:${t};base64,${b}`).data, t);
+    const by = new Map<string, Rec[]>(); for (const [d, r] of j.recs) if (typeof d === 'string' && /^(ws|p-[\w-]+)$/.test(d)) by.set(d, [...(by.get(d) ?? []), r]); let n = 0; for (const [d, r] of by) n += await this.repo.applyRemote('yedek', d, r);
+    this.toast(`Yedek birleştirildi: ${n} kayıt yenilendi. Cihazdaki daha yeni değişiklikler korundu.`, 'tamam'); if (!this.project) { const p = this.allProjects()[0]; if (p) await this.go(p.id); }
+  }
+}
+export const app = new App();

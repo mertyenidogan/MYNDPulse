@@ -1,0 +1,6 @@
+node_modules/
+dist/
+dist-tek/
+tests/e2e/cikti/
+*.local
+.env*

@@ -1,0 +1,177 @@
+/** Plan çizimi. Ekran, PNG ve PDF aynı işlevleri kullanır. */
+import getStroke from 'perfect-freehand';
+import type { BaseModel, Box, Dim, El, Furn, Img, Stroke, Wall, XY } from '../core/types';
+import { area, boxGrow, boxHit, boxOf, boxUnion, centroid, dist, m2, NOBOX, offsetPath, rad, rot, unpackStroke, type PP } from '../core/geom';
+import { item, symbol, type Prim } from '../core/tefris';
+import { boxOk } from '../core/geom';
+
+export type Kagit = 'beyaz' | 'eskiz' | 'siyah';
+export const KAGIT: Record<Kagit, { bg: string; ink: string; soft: string; faint: string; grid: string; grid2: string; fill: string; wall: string; koyu: boolean }> = {
+  beyaz: { bg: '#FFFFFF', ink: '#1E1E1E', soft: '#6B6B68', faint: '#A9A9A4', grid: '#F0F0EE', grid2: '#E2E2DF', fill: '#FFFFFF', wall: '#2A2A2A', koyu: false },
+  eskiz: { bg: '#F6EFD9', ink: '#22201B', soft: '#6F6959', faint: '#ACA48E', grid: '#EEE6CD', grid2: '#E2D8BB', fill: '#FBF6E6', wall: '#2F2C25', koyu: false },
+  siyah: { bg: '#161616', ink: '#F2F2EF', soft: '#A3A39E', faint: '#6A6A66', grid: '#1E1E1E', grid2: '#2A2A2A', fill: '#1D1D1D', wall: '#E4E4E0', koyu: true },
+};
+export type Theme = (typeof KAGIT)[Kagit];
+
+const lum = (h: string) => { const n = parseInt(h.slice(1), 16); return (0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255; };
+/** Kâğıtla karışan renk çevrilir: siyah kalem siyah kâğıtta beyaz görünür */
+export const murekkep = (c: string, t: Theme) => { if (!/^#[0-9a-f]{6}$/i.test(c)) return t.ink; const l = lum(c); return t.koyu && l < 0.22 ? t.ink : !t.koyu && l > 0.93 ? t.ink : c; };
+
+/* ---- yol önbelleği: kayıt nesnesi değişmez olduğu için anahtar kendisi ---- */
+interface Cache { path?: Path2D; path2?: Path2D; box: Box; pts?: PP[] }
+const cache = new WeakMap<object, Cache>();
+
+function primTo(p: Path2D, q: Prim) {
+  switch (q[0]) {
+    case 'r': { const [, x0, y0, x1, y1, r] = q; if (r) p.roundRect(x0, y0, x1 - x0, y1 - y0, Math.max(0, Math.min(r, (x1 - x0) / 2, (y1 - y0) / 2))); else p.rect(x0, y0, x1 - x0, y1 - y0); break; }
+    case 'l': p.moveTo(q[1], q[2]); p.lineTo(q[3], q[4]); break;
+    case 'c': p.moveTo(q[1] + q[3], q[2]); p.arc(q[1], q[2], Math.max(0, q[3]), 0, 2 * Math.PI); break;
+    case 'e': p.moveTo(q[1] + q[3], q[2]); p.ellipse(q[1], q[2], Math.max(0, q[3]), Math.max(0, q[4]), 0, 0, 2 * Math.PI); break;
+    case 'a': p.moveTo(q[1] + q[3] * Math.cos(rad(q[4])), q[2] + q[3] * Math.sin(rad(q[4]))); p.arc(q[1], q[2], Math.max(0, q[3]), rad(q[4]), rad(q[5])); break;
+    case 'p': { const a = q[1]; for (let i = 0; i + 1 < a.length; i += 2) if (i) p.lineTo(a[i], a[i + 1]); else p.moveTo(a[0], a[1]); if (q[2] !== 0) p.closePath(); break; }
+  }
+}
+const symCache = new Map<string, [Path2D[], Path2D, boolean]>();
+export function symPaths(f: string, w: number, d: number): [Path2D[], Path2D, boolean] {
+  const k = f + '|' + w + '|' + d; let c = symCache.get(k);
+  if (!c) {
+    const s = symbol(f, w, d), i = new Path2D(); (s.i ?? []).forEach((q) => primTo(i, q));
+    c = [s.o.map((q) => { const p = new Path2D(); primTo(p, q); return p; }), i, !!s.acik];
+    if (symCache.size > 1500) symCache.clear(); symCache.set(k, c);
+  }
+  return c;
+}
+
+export function strokePath(pts: PP[], w: number, m: Stroke['m'], bitti = true): Path2D {
+  // perfect-freehand piksel ölçeğinde ayarlı: kalınlık 8 birim olacak şekilde büyütüp geri küçült
+  const k = 8 / Math.max(0.01, w), sim = pts.every((q) => q.p === pts[0].p);
+  const o = getStroke(pts.map((q) => [q.x * k, q.y * k, q.p]), {
+    size: m === 'fosfor' ? 8 : 8 * 1.25, thinning: m === 'fosfor' ? 0 : m === 'kursun' ? 0.35 : 0.55, smoothing: 0.55, streamline: 0.32,
+    simulatePressure: sim && m !== 'fosfor', last: bitti, start: { cap: true }, end: { cap: true },
+  });
+  const p = new Path2D(); if (!o.length) return p;
+  for (let i = 0; i < o.length; i++) {
+    const [x0, y0] = o[i], [x1, y1] = o[(i + 1) % o.length];
+    if (i === 0) p.moveTo((x0 + x1) / 2 / k, (y0 + y1) / 2 / k); else p.quadraticCurveTo(x0 / k, y0 / k, (x0 + x1) / 2 / k, (y0 + y1) / 2 / k);
+  }
+  p.closePath(); return p;
+}
+export const strokePts = (e: Stroke): PP[] => { const c = cached(e); return (c.pts ??= unpackStroke(e.p)); };
+
+const polyPath = (p: XY[], closed: boolean) => { const q = new Path2D(); p.forEach((v, i) => (i ? q.lineTo(v[0], v[1]) : q.moveTo(v[0], v[1]))); if (closed) q.closePath(); return q; };
+export const wallPoly = (e: Pick<Wall, 'p' | 't' | 'closed'>): { path: Path2D } => {
+  const a = offsetPath(e.p, e.t / 2, !!e.closed), b = offsetPath(e.p, -e.t / 2, !!e.closed), path = new Path2D();
+  if (e.closed) { path.addPath(polyPath(a, true)); path.addPath(polyPath(b.reverse(), true)); } else path.addPath(polyPath([...a, ...b.reverse()], true));
+  return { path };
+};
+export const furnCorners = (e: Pick<Furn, 'at' | 'w' | 'd' | 'r'>): XY[] => ([[-1, -1], [1, -1], [1, 1], [-1, 1]] as XY[]).map(([x, y]) => { const q = rot([(x * e.w) / 2, (y * e.d) / 2], e.r); return [e.at[0] + q[0], e.at[1] + q[1]]; });
+export const imgCorners = (e: Img): XY[] => furnCorners({ at: e.at, w: e.w, d: e.h, r: e.r });
+export const dimPts = (e: Pick<Dim, 'a' | 'b' | 'off'>): [XY, XY] => { const L = dist(e.a, e.b) || 1, nx = -(e.b[1] - e.a[1]) / L, ny = (e.b[0] - e.a[0]) / L; return [[e.a[0] + nx * e.off, e.a[1] + ny * e.off], [e.b[0] + nx * e.off, e.b[1] + ny * e.off]]; };
+
+function cached(e: El): Cache {
+  let c = cache.get(e); if (c) return c;
+  switch (e.k) {
+    case 'stroke': { const pts = unpackStroke(e.p); c = { pts, box: pts.length ? boxGrow(boxOf(pts.map((q) => [q.x, q.y] as XY)), e.w) : NOBOX }; break; }
+    case 'line': c = { path: polyPath(e.p, !!e.closed), box: boxGrow(boxOf(e.p), e.w) }; break;
+    case 'wall': c = { path: e.p.length > 1 ? wallPoly(e).path : new Path2D(), box: boxGrow(boxOf(e.p), e.t) }; break;
+    case 'area': c = { path: polyPath(e.p, true), box: boxOf(e.p) }; break;
+    case 'dim': c = { box: boxGrow(boxOf([e.a, e.b, ...dimPts(e)]), 20) }; break;
+    case 'note': { const n = Math.max(...e.t.split('\n').map((s) => s.length)), l = e.t.split('\n').length; c = { box: [e.at[0] - 20, e.at[1] - e.s * 1.4 * l, e.at[0] + n * e.s * 0.65 + 20, e.at[1] + e.s * 1.5] }; break; }
+    case 'furn': c = { box: boxGrow(boxOf(furnCorners(e)), item(e.f)?.bosluk ? e.w : 2) }; break;
+    case 'img': c = { box: boxOf(imgCorners(e)) }; break;
+  }
+  cache.set(e, c!); return c!;
+}
+export const elBox = (e: El): Box => { try { return cached(e).box; } catch { return NOBOX; } };
+
+export interface Draw { c: CanvasRenderingContext2D; /** piksel / cm (CSS) */ z: number; t: Theme; img: (hash: string) => CanvasImageSource | null }
+
+/** Yazıyı Y yukarı düzlemde düz basar */
+function text(d: Draw, s: string, at: XY, h: number, o: { col?: string; align?: CanvasTextAlign; base?: CanvasTextBaseline; r?: number; bg?: string; w?: number; font?: string } = {}) {
+  const { c } = d; c.save(); c.translate(at[0], at[1]); if (o.r) c.rotate(rad(o.r)); c.scale(1, -1);
+  // Çok küçük yazı boyutlarında tarayıcı yuvarlar: 100 birimde çizip ölçekle
+  const k = h / 100; c.scale(k, k); c.font = `${o.w ?? 500} 100px ${o.font ?? "'Archivo Variable', Archivo, system-ui, sans-serif"}`; c.textAlign = o.align ?? 'center'; c.textBaseline = o.base ?? 'middle';
+  if (o.bg) { const w = c.measureText(s).width, x = c.textAlign === 'center' ? -w / 2 : 0; c.fillStyle = o.bg; c.beginPath(); c.roundRect(x - 26, -66, w + 52, 128, 24); c.fill(); }
+  c.fillStyle = o.col ?? d.t.ink; c.fillText(s, 0, 0); c.restore();
+}
+const MONO = "'IBM Plex Mono', ui-monospace, monospace";
+
+export function drawEl(d: Draw, e: El, view?: Box): void {
+  let k: Cache; try { k = cached(e); } catch { return; }
+  if (view && !boxHit(k.box, view)) return;
+  const { c, t, z } = d;
+  switch (e.k) {
+    case 'stroke': {
+      k.path ??= strokePath(k.pts!, e.w, e.m);
+      if (e.m === 'fosfor') { c.save(); c.globalAlpha *= 0.38; c.globalCompositeOperation = t.koyu ? 'screen' : 'multiply'; c.fillStyle = e.col; c.fill(k.path); c.restore(); }
+      else { c.save(); if (e.m === 'kursun') c.globalAlpha *= 0.72; c.fillStyle = murekkep(e.col, t); c.fill(k.path); c.restore(); }
+      break;
+    }
+    case 'line': c.strokeStyle = murekkep(e.col, t); c.lineWidth = Math.max(e.w, 0.8 / z); c.lineCap = c.lineJoin = 'round'; if (e.dash) c.setLineDash([e.w * 4 + 8, e.w * 3 + 6]); c.stroke(k.path!); c.setLineDash([]); break;
+    case 'wall': c.fillStyle = t.wall; c.fill(k.path!); break;
+    case 'area': {
+      const col = murekkep(e.col, t); c.save(); c.globalAlpha *= 0.16; c.fillStyle = col; c.fill(k.path!); c.restore();
+      c.strokeStyle = col; c.lineWidth = Math.max(1.6 / z, 1.5); c.lineJoin = 'round'; c.setLineDash([]); c.stroke(k.path!);
+      const g = centroid(e.p), h = Math.min(18, Math.max(9 / z, 11)); if (h * z > 5) { if (e.name) text(d, e.name, [g[0], g[1] + h * 0.75], h, { col, w: 600 }); text(d, m2(area(e.p)), [g[0], g[1] - (e.name ? h * 0.7 : 0)], h * 0.9, { col, font: MONO }); }
+      break;
+    }
+    case 'dim': drawDim(d, e.a, e.b, e.off); break;
+    case 'note': {
+      const col = murekkep(e.col, t), ls = e.t.split('\n');
+      if (e.pin) { const r = Math.max(9, Math.min(9 / z, 40)); c.fillStyle = col; c.beginPath(); c.arc(e.at[0], e.at[1], r, 0, 7); c.fill(); text(d, '!', [e.at[0], e.at[1]], r * 1.3, { col: t.bg, w: 700 }); if (e.s * z > 4.5) ls.forEach((s, i) => text(d, s, [e.at[0] + r + e.s * 0.6, e.at[1] - i * e.s * 1.3], e.s, { col, align: 'left', w: 550 })); }
+      else if (e.s * z > 3) ls.forEach((s, i) => text(d, s, [e.at[0], e.at[1] - i * e.s * 1.3], e.s, { col, align: 'left', w: 550 }));
+      break;
+    }
+    case 'furn': drawFurn(d, e); break;
+    case 'img': { const im = d.img(e.hash); if (im) { c.save(); c.globalAlpha *= e.op; c.translate(e.at[0], e.at[1]); c.rotate(rad(e.r)); c.scale(1, -1); c.drawImage(im, -e.w / 2, -e.h / 2, e.w, e.h); c.restore(); } else { c.strokeStyle = t.faint; c.lineWidth = 1 / z; c.stroke(polyPath(imgCorners(e), true)); } break; }
+  }
+}
+export function drawFurn(d: Draw, e: Pick<Furn, 'f' | 'at' | 'r' | 'w' | 'd' | 'mx' | 'lab'>, o: { col?: string } = {}) {
+  const { c, t, z } = d, [out, inn, acik] = symPaths(e.f, e.w, e.d); c.save(); c.translate(e.at[0], e.at[1]); c.rotate(rad(e.r)); if (e.mx) c.scale(-1, 1);
+  c.lineJoin = 'round'; c.lineCap = 'round'; c.strokeStyle = o.col ?? t.ink; const kalin = Math.max(1.15 / z, 0.9); c.lineWidth = kalin;
+  const bosluk = item(e.f)?.bosluk;
+  for (const p of out) { if (!acik) { c.fillStyle = bosluk ? t.bg : t.fill; c.fill(p); } c.stroke(p); }
+  if (Math.min(e.w, e.d) * z > 7) { c.lineWidth = kalin * 0.6; c.strokeStyle = o.col ?? (t.koyu ? '#B9B9B4' : '#4E4E4B'); c.stroke(inn); }
+  c.restore();
+  if (e.lab && !item(e.f) && e.w * z > 40) text(d, e.lab, e.at, Math.min(12, e.w / Math.max(6, e.lab.length) * 1.4), { bg: t.fill, r: ((e.r % 180) + 180) % 180 > 90.1 ? e.r + 180 : e.r });
+}
+export function drawDim(d: Draw, a: XY, b: XY, off: number, col?: string) {
+  const { c, z, t } = d, L = dist(a, b); if (L < 0.5) return; const [p, q] = dimPts({ a, b, off }), ink = col ?? t.ink, s = 5 / z;
+  c.strokeStyle = ink; c.lineWidth = Math.max(1 / z, 0.5); c.lineCap = 'butt'; c.beginPath(); if (off) { c.moveTo(a[0], a[1]); c.lineTo(p[0], p[1]); c.moveTo(b[0], b[1]); c.lineTo(q[0], q[1]); } c.moveTo(p[0], p[1]); c.lineTo(q[0], q[1]); c.stroke();
+  const ux = ((q[0] - p[0]) / L) * s, uy = ((q[1] - p[1]) / L) * s; c.lineWidth = Math.max(1.8 / z, 0.9); c.beginPath(); for (const v of [p, q]) { c.moveTo(v[0] - ux + uy, v[1] - uy - ux); c.lineTo(v[0] + ux - uy, v[1] + uy + ux); } c.stroke();
+  let r = (Math.atan2(q[1] - p[1], q[0] - p[0]) * 180) / Math.PI; if (r > 90.01 || r <= -89.99) r += 180; const h = Math.max(11 / z, Math.min(12, L / 5));
+  if (L * z > 26) text(d, String(Math.round(L)), [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2], h, { r, col: ink, bg: t.bg, font: MONO, w: 500 });
+}
+
+export interface BaseVis { duvar?: boolean; tefris?: boolean; mekan?: boolean; cizgi?: boolean; aks?: boolean; yazi?: boolean }
+const baseCache = new WeakMap<BaseModel, { walls: Path2D; cols: Path2D; layers: { col: string; p: Path2D; b: Box }[] }>();
+export function drawBase(d: Draw, m: BaseModel, vis: BaseVis = {}, view?: Box) {
+  const { c, t, z } = d; let k = baseCache.get(m);
+  if (!k) {
+    const walls = new Path2D(), cols = new Path2D(), ly: { col: string; p: Path2D; b: Box }[] = [], open = new Map<string, { col: string; p: Path2D; b: Box; n: number }>();
+    for (const w of m.walls) walls.addPath(w.outline ? polyPath(w.outline, true) : polyPath([...offsetPath([w.a, w.b], w.t / 2), ...offsetPath([w.a, w.b], -w.t / 2).reverse()], true));
+    for (const q of m.columns) cols.addPath(polyPath(q.outline, true));
+    // Çok çizgili DXF: renk başına öbekler, görünmeyen öbek atlanır
+    for (const l of m.lines) { const col = l.col ?? ''; let g = open.get(col); if (!g || g.n > 400) { g = { col, p: new Path2D(), b: NOBOX, n: 0 }; open.set(col, g); ly.push(g); } const pts: XY[] = []; for (let i = 0; i + 1 < l.p.length; i += 2) pts.push([l.p[i], l.p[i + 1]]); g.p.addPath(polyPath(pts, !!l.closed)); g.b = boxUnion(g.b, boxOf(pts)); g.n++; }
+    k = { walls, cols, layers: ly }; baseCache.set(m, k);
+  }
+  for (const i of m.images) { const im = d.img(i.hash); if (im && (!view || boxHit([i.x, i.y, i.x + i.w, i.y + i.h], view))) { c.save(); if (t.koyu) c.filter = 'invert(1) hue-rotate(180deg)'; c.translate(i.x, i.y + i.h); c.scale(1, -1); c.drawImage(im, 0, 0, i.w, i.h); c.restore(); } }
+  if (vis.cizgi !== false) { c.lineWidth = 1 / z; c.lineJoin = 'round'; for (const l of k.layers) if (!view || boxHit(l.b, view)) { c.strokeStyle = l.col ? murekkep(l.col, t) : t.soft; c.stroke(l.p); } }
+  if (vis.aks !== false && m.axes.length) { c.strokeStyle = t.faint; c.lineWidth = 0.9 / z; c.setLineDash([24 / z, 5 / z, 3 / z, 5 / z]); const r = Math.max(18, Math.min(11 / z, 40)); for (const a of m.axes) { const L = dist(a.a, a.b) || 1, ux = (a.a[0] - a.b[0]) / L, uy = (a.a[1] - a.b[1]) / L; c.beginPath(); c.moveTo(a.a[0], a.a[1]); c.lineTo(a.b[0], a.b[1]); c.stroke(); const p: XY = [a.a[0] + ux * r, a.a[1] + uy * r]; c.save(); c.setLineDash([]); c.beginPath(); c.arc(p[0], p[1], r, 0, 7); c.fillStyle = t.bg; c.fill(); c.stroke(); c.restore(); text(d, a.name, p, r * 1.05, { col: t.soft, w: 600 }); } c.setLineDash([]); }
+  if (vis.duvar !== false) {
+    c.fillStyle = t.wall; c.fill(k.walls); c.fill(k.cols);
+    for (const o of m.openings) drawFurn(d, { f: o.kind === 'window' ? 'pencere' : o.leaf === 'double' ? 'kapi-cift' : o.leaf === 'sliding' ? 'kapi-surme' : 'kapi', at: o.at, r: o.angle + (o.side === -1 ? 0 : 180), w: o.width, d: o.depth + 0.6, mx: (o.hinge === 'right') !== (o.side !== -1) ? 1 : undefined });
+    c.strokeStyle = t.soft; c.lineWidth = Math.max(1 / z, 0.7);
+    for (const s of m.stairs) { c.stroke(polyPath(s.outline, true)); for (const l of s.lines ?? []) c.stroke(polyPath(l, false)); if (s.up && s.up.length > 1) { c.stroke(polyPath(s.up, false)); const e = s.up.at(-1)!, f = s.up.at(-2)!, a = Math.atan2(e[1] - f[1], e[0] - f[0]); c.beginPath(); for (const q of [2.6, -2.6]) { c.moveTo(e[0], e[1]); c.lineTo(e[0] + 16 * Math.cos(a + q), e[1] + 16 * Math.sin(a + q)); } c.stroke(); } }
+  }
+  if (vis.tefris) { c.save(); c.globalAlpha *= 0.4; for (const f of m.furniture) drawFurn(d, { f: f.type, at: f.at, r: f.angle, w: f.width, d: f.depth, mx: f.mirrored ? 1 : undefined }); c.restore(); }
+  if (vis.yazi !== false) for (const q of m.texts) if (q.h * z > 4 && (!view || boxHit([q.at[0] - 300, q.at[1] - 100, q.at[0] + 600, q.at[1] + 100], view))) q.t.split('\n').slice(0, 12).forEach((s, i) => text(d, s, [q.at[0], q.at[1] - i * q.h * 1.5], q.h, { col: t.soft, align: 'left', base: 'alphabetic', r: q.r }));
+  if (vis.mekan !== false) for (const r of m.rooms) { const g = centroid(r.outline), b = boxOf(r.outline), h = Math.min(13, (b[2] - b[0]) / Math.max(5, r.name.length) * 1.3); if (h * z < 4.5) continue; text(d, r.name, [g[0], g[1] + h * 0.7], h, { col: t.soft, w: 600 }); text(d, m2((r.area ?? area(r.outline) / 1e4) * 1e4), [g[0], g[1] - h * 0.75], h * 0.82, { col: t.faint, font: MONO }); }
+}
+
+export function drawGrid(d: Draw, v: Box) {
+  const { c, z, t } = d, step = z > 0.55 ? 10 : z > 0.09 ? 100 : z > 0.02 ? 500 : 0; if (!step) return;
+  const l = (s: number, col: string, w: number) => { if (s * z < 5) return; c.beginPath(); for (let x = Math.ceil(v[0] / s) * s; x <= v[2]; x += s) { c.moveTo(x, v[1]); c.lineTo(x, v[3]); } for (let y = Math.ceil(v[1] / s) * s; y <= v[3]; y += s) { c.moveTo(v[0], y); c.lineTo(v[2], y); } c.strokeStyle = col; c.lineWidth = w / z; c.stroke(); };
+  l(step, t.grid, 1); l(step * (step === 10 ? 10 : 5), t.grid2, 1);
+}
+export const elsBox = (els: El[]): Box => els.reduce((b, e) => { const x = elBox(e); return boxOk(x) ? boxUnion(b, x) : b; }, NOBOX);

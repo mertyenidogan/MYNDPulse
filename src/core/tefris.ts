@@ -1,0 +1,219 @@
+/**
+ * Parametrik plan sembolleri. Yerel koordinat: merkez (0,0), X sağa, Y yukarı.
+ * Nesnenin ARKASI (duvara gelen yüzü) +d/2, önü -d/2. Açı saat yönünün tersine derece.
+ * Semboller basit geometriden oluşur; aynı tanım ekranda, PDF'te ve DXF'te kullanılır.
+ */
+export type Prim =
+  | ['r', number, number, number, number, number?]
+  | ['l', number, number, number, number]
+  | ['c', number, number, number]
+  | ['e', number, number, number, number]
+  | ['a', number, number, number, number, number]
+  | ['p', number[], (0 | 1)?];
+export interface Sym { o: Prim[]; i?: Prim[]; /** dolgusuz: altındaki çizgiyi kapatmaz */ acik?: boolean }
+export interface Item {
+  id: string; ad: string; kat: string; w: number; d: number;
+  /** duvara yaslanır */
+  duvar?: boolean;
+  /** duvarın içine oturur (kapı, pencere) */
+  bosluk?: boolean;
+  /** önünde bırakılması gereken kullanım payı, cm */
+  pay?: number;
+  /** boyut sabit (en-boy oranı korunur ya da değişmez) */
+  sabit?: boolean;
+  ara?: string;
+  ciz: (w: number, d: number) => Sym;
+}
+
+const R = (x0: number, y0: number, x1: number, y1: number, r = 0): Prim => ['r', x0, y0, x1, y1, r];
+const L = (a: number, b: number, c: number, d: number): Prim => ['l', a, b, c, d];
+const C = (x: number, y: number, r: number): Prim => ['c', x, y, r];
+const E = (x: number, y: number, a: number, b: number): Prim => ['e', x, y, a, b];
+const A = (x: number, y: number, r: number, a0: number, a1: number): Prim => ['a', x, y, r, a0, a1];
+const P = (p: number[], c: 0 | 1 = 1): Prim => ['p', p, c];
+const dik = (w: number, d: number, r = 0): Prim => R(-w / 2, -d / 2, w / 2, d / 2, r);
+
+function kanepe(n: number) {
+  return (w: number, d: number): Sym => {
+    const k = Math.min(18, w * 0.12), s = Math.min(22, d * 0.26), x = w / 2, y = d / 2, i: Prim[] = [
+      R(-x + k, -y, x - k, y - s, 4), R(-x, -y + 4, -x + k, y, 5), R(x - k, -y + 4, x, y, 5),
+    ];
+    for (let q = 1; q < n; q++) { const cx = -x + k + ((w - 2 * k) * q) / n; i.push(L(cx, -y, cx, y - s)); }
+    return { o: [dik(w, d, 7)], i };
+  };
+}
+function yatak(yastik: 1 | 2) {
+  return (w: number, d: number): Sym => {
+    const x = w / 2, y = d / 2, i: Prim[] = [L(-x, y - 6, x, y - 6)];
+    const pw = yastik === 2 ? (w - 24) / 2 : w - 20, ph = Math.min(42, d * 0.22);
+    if (yastik === 2) i.push(R(-x + 8, y - 12 - ph, -x + 8 + pw, y - 12, 6), R(x - 8 - pw, y - 12 - ph, x - 8, y - 12, 6));
+    else i.push(R(-pw / 2, y - 12 - ph, pw / 2, y - 12, 6));
+    const k = y - 24 - ph;
+    i.push(L(-x, k, x, k), L(-x, k - 22, x * 0.2, k - 22), L(x * 0.2, k - 22, x, k));
+    return { o: [dik(w, d, 4)], i };
+  };
+}
+const sandalyeP = (cx: number, cy: number, yon: 0 | 90 | 180 | 270, g = 44): Prim[] => {
+  // yon: sandalyenin sırtının baktığı yön
+  const h = g / 2, s = 5;
+  const sirt: Record<number, Prim> = {
+    0: R(cx + h - s, cy - h, cx + h, cy + h, 2), 90: R(cx - h, cy + h - s, cx + h, cy + h, 2),
+    180: R(cx - h, cy - h, cx - h + s, cy + h, 2), 270: R(cx - h, cy - h, cx + h, cy - h + s, 2),
+  };
+  return [R(cx - h, cy - h, cx + h, cy + h, 6), sirt[yon]];
+};
+/** Masanın önündeki tek sandalye; küçülen ölçüye uyar */
+const onSandalye = (w: number, d: number, g: number) => { const k = Math.min(g, d * 0.44, w * 0.8); return sandalyeP(0, -d / 2 + k / 2, 270, k); };
+/** Masa + sandalyeler; w ve d sandalyeler dahil dış ölçü */
+function masa(ust: number, yan: 0 | 1) {
+  return (w: number, d: number): Sym => {
+    const o: Prim[] = [], pd = 38, tx = w / 2 - (yan ? pd : 0), ty = d / 2 - pd;
+    for (let q = 0; q < ust; q++) {
+      const cx = -tx + (2 * tx * (q + 0.5)) / ust, g = Math.min(44, (2 * tx) / ust - 6);
+      o.push(...sandalyeP(cx, d / 2 - g / 2, 90, g), ...sandalyeP(cx, -d / 2 + g / 2, 270, g));
+    }
+    if (yan) o.push(...sandalyeP(w / 2 - 22, 0, 0), ...sandalyeP(-w / 2 + 22, 0, 180));
+    o.push(R(-tx, -ty, tx, ty, 2));
+    return { o };
+  };
+}
+function yuvarlakMasa(n: number) {
+  return (w: number, d: number): Sym => {
+    const rr = Math.min(w, d) / 2, o: Prim[] = [];
+    for (let q = 0; q < n; q++) {
+      const a = (q / n) * 2 * Math.PI + Math.PI / 2, cx = (rr - 20) * Math.cos(a), cy = (rr - 20) * Math.sin(a);
+      const g = 20, c = Math.cos(a), s = Math.sin(a), k = (x: number, y: number) => [cx + x * c - y * s, cy + x * s + y * c];
+      o.push(P([...k(-g, -g), ...k(g, -g), ...k(g, g), ...k(-g, g)]), P([...k(g - 5, -g), ...k(g, -g), ...k(g, g), ...k(g - 5, g)]));
+    }
+    o.push(C(0, 0, Math.max(20, rr - 38)));
+    return { o };
+  };
+}
+function dolap(kapak: number, aski = false) {
+  return (w: number, d: number): Sym => {
+    const x = w / 2, y = d / 2, i: Prim[] = [L(-x, -y + 2.5, x, -y + 2.5)];
+    for (let q = 1; q < kapak; q++) i.push(L(-x + (w * q) / kapak, -y, -x + (w * q) / kapak, y));
+    if (aski) { i.push(L(-x + 4, 0, x - 4, 0)); for (let q = 12; q < w - 8; q += 14) i.push(L(-x + q - 3, -d * 0.32, -x + q + 3, d * 0.32)); }
+    return { o: [dik(w, d)], i };
+  };
+}
+const capraz = (w: number, d: number): Prim[] => [L(-w / 2, -d / 2, w / 2, d / 2), L(-w / 2, d / 2, w / 2, -d / 2)];
+
+export const TEFRIS: Item[] = [
+  // Oturma
+  { id: 'koltuk-uclu', ad: 'Üçlü koltuk', kat: 'Oturma', w: 220, d: 90, duvar: true, pay: 45, ara: 'kanepe sofa', ciz: kanepe(3) },
+  { id: 'koltuk-ikili', ad: 'İkili koltuk', kat: 'Oturma', w: 165, d: 90, duvar: true, pay: 45, ara: 'kanepe sofa', ciz: kanepe(2) },
+  { id: 'koltuk-tekli', ad: 'Tekli koltuk', kat: 'Oturma', w: 85, d: 85, duvar: true, pay: 45, ara: 'berjer', ciz: kanepe(1) },
+  {
+    id: 'koltuk-kose', ad: 'Köşe koltuk', kat: 'Oturma', w: 280, d: 200, duvar: true, pay: 45, ara: 'L koltuk', ciz: (w, d) => {
+      const x = w / 2, y = d / 2, g = Math.min(92, d * 0.6), s = 20;
+      return {
+        o: [P([-x, y, x, y, x, y - g, -x + g, y - g, -x + g, -y, -x, -y])],
+        i: [P([-x + s, -y, -x + s, y - s, x - 16, y - s], 0), L(x - 16, y, x - 16, y - g), L(-x + g, y - g, -x + g, y - s), L((x - 16 - x + g) / 2, y - g, (x - 16 - x + g) / 2, y - s), L(-x + s, y - g, -x + g, y - g)],
+      };
+    },
+  },
+  { id: 'berjer', ad: 'Berjer', kat: 'Oturma', w: 72, d: 76, pay: 45, ciz: (w, d) => ({ o: [dik(w, d, 26)], i: [R(-w / 2 + 11, -d / 2, w / 2 - 11, d / 2 - 16, 12)] }) },
+  { id: 'puf', ad: 'Puf', kat: 'Oturma', w: 45, d: 45, ciz: (w, d) => ({ o: [E(0, 0, w / 2, d / 2)] }) },
+  { id: 'sehpa', ad: 'Orta sehpa', kat: 'Oturma', w: 110, d: 60, ciz: (w, d) => ({ o: [dik(w, d, 3)], i: [R(-w / 2 + 5, -d / 2 + 5, w / 2 - 5, d / 2 - 5, 2)] }) },
+  { id: 'sehpa-yuvarlak', ad: 'Yuvarlak sehpa', kat: 'Oturma', w: 80, d: 80, ciz: (w, d) => ({ o: [E(0, 0, w / 2, d / 2)], i: [E(0, 0, w / 2 - 5, d / 2 - 5)] }) },
+  { id: 'tv-unitesi', ad: 'TV ünitesi', kat: 'Oturma', w: 180, d: 40, duvar: true, ara: 'televizyon', ciz: (w, d) => ({ o: [dik(w, d)], i: [R(-w * 0.33, d / 2 - 14, w * 0.33, d / 2 - 8), L(-w / 2, -d / 2 + 2.5, w / 2, -d / 2 + 2.5)] }) },
+  { id: 'kitaplik', ad: 'Kitaplık', kat: 'Oturma', w: 120, d: 32, duvar: true, pay: 60, ciz: dolap(3) },
+  // Yemek
+  { id: 'masa-4', ad: 'Yemek masası 4 kişi', kat: 'Yemek', w: 120, d: 156, ara: 'dört', ciz: masa(2, 0) },
+  { id: 'masa-6', ad: 'Yemek masası 6 kişi', kat: 'Yemek', w: 236, d: 166, ara: 'altı', ciz: masa(2, 1) },
+  { id: 'masa-8', ad: 'Yemek masası 8 kişi', kat: 'Yemek', w: 296, d: 176, ara: 'sekiz', ciz: masa(3, 1) },
+  { id: 'masa-yuvarlak', ad: 'Yuvarlak masa', kat: 'Yemek', w: 180, d: 180, ciz: yuvarlakMasa(4) },
+  { id: 'sandalye', ad: 'Sandalye', kat: 'Yemek', w: 45, d: 48, ciz: (w, d) => ({ o: [dik(w, d, 6)], i: [L(-w / 2, d / 2 - 6, w / 2, d / 2 - 6)] }) },
+  { id: 'bar-taburesi', ad: 'Bar taburesi', kat: 'Yemek', w: 38, d: 38, ciz: (w, d) => ({ o: [E(0, 0, w / 2, d / 2)], i: [E(0, 0, w / 2 - 5, d / 2 - 5)] }) },
+  // Yatak odası
+  { id: 'yatak-cift', ad: 'Çift kişilik yatak', kat: 'Yatak', w: 160, d: 205, duvar: true, pay: 60, ciz: yatak(2) },
+  { id: 'yatak-king', ad: 'Geniş yatak', kat: 'Yatak', w: 180, d: 205, duvar: true, pay: 60, ara: 'king', ciz: yatak(2) },
+  { id: 'yatak-tek', ad: 'Tek kişilik yatak', kat: 'Yatak', w: 90, d: 200, duvar: true, pay: 60, ciz: yatak(1) },
+  { id: 'yatak-bebek', ad: 'Bebek yatağı', kat: 'Yatak', w: 70, d: 130, duvar: true, ciz: (w, d) => ({ o: [dik(w, d)], i: [R(-w / 2 + 4, -d / 2 + 4, w / 2 - 4, d / 2 - 4, 4), E(0, d / 2 - 24, w * 0.28, 11)] }) },
+  { id: 'komodin', ad: 'Komodin', kat: 'Yatak', w: 50, d: 40, duvar: true, ciz: (w, d) => ({ o: [dik(w, d)], i: [C(0, 0, Math.min(w, d) * 0.28)] }) },
+  { id: 'gardirop', ad: 'Gardırop', kat: 'Yatak', w: 180, d: 60, duvar: true, pay: 70, ara: 'dolap', ciz: dolap(4, true) },
+  { id: 'gardirop-surgulu', ad: 'Sürgülü gardırop', kat: 'Yatak', w: 240, d: 65, duvar: true, pay: 60, ara: 'dolap', ciz: (w, d) => { const s = dolap(1, true)(w, d); s.i!.push(L(-w / 2, -d / 2 + 5, 6, -d / 2 + 5), L(-6, -d / 2 + 8, w / 2, -d / 2 + 8)); return s; } },
+  { id: 'sifonyer', ad: 'Şifonyer', kat: 'Yatak', w: 100, d: 48, duvar: true, pay: 60, ciz: dolap(2) },
+  { id: 'makyaj', ad: 'Makyaj masası', kat: 'Yatak', w: 100, d: 90, duvar: true, ciz: (w, d) => ({ o: [...onSandalye(w, d, 40), R(-w / 2, 0, w / 2, d / 2)], i: [R(-w * 0.3, d / 2 - 6, w * 0.3, d / 2 - 3)] }) },
+  { id: 'calisma', ad: 'Çalışma masası', kat: 'Yatak', w: 120, d: 105, duvar: true, ara: 'ofis çocuk', ciz: (w, d) => ({ o: [...onSandalye(w, d, 46), R(-w / 2, d / 2 - d * 0.57, w / 2, d / 2)], i: [R(-w * 0.18, d / 2 - d * 0.15, w * 0.18, d / 2 - d * 0.11)] }) },
+  // Mutfak
+  { id: 'tezgah', ad: 'Mutfak tezgâhı', kat: 'Mutfak', w: 240, d: 60, duvar: true, pay: 100, ciz: (w, d) => ({ o: [dik(w, d)] }) },
+  { id: 'evye', ad: 'Evye', kat: 'Mutfak', w: 80, d: 60, duvar: true, pay: 100, ara: 'lavabo eviye', ciz: (w, d) => ({ o: [dik(w, d)], i: [R(-w / 2 + 5, -d / 2 + 9, w * 0.02, d / 2 - 11, 5), R(w * 0.08, -d / 2 + 9, w / 2 - 5, d / 2 - 11, 5), C(-w * 0.22, 0, 2.5), C(w * 0.28, 0, 2.5), L(0, d / 2 - 6, 0, d / 2 - 22)] }) },
+  { id: 'ocak', ad: 'Ocak', kat: 'Mutfak', w: 60, d: 60, duvar: true, pay: 100, ara: 'fırın', ciz: (w, d) => { const q = Math.min(w, d) / 60; return { o: [dik(w, d)], i: [C(-w * 0.22, d * 0.2, 9 * q), C(w * 0.22, d * 0.2, 7 * q), C(-w * 0.22, -d * 0.18, 7 * q), C(w * 0.22, -d * 0.18, 11 * q), L(-w / 2, -d / 2 + 4, w / 2, -d / 2 + 4)] }; } },
+  { id: 'buzdolabi', ad: 'Buzdolabı', kat: 'Mutfak', w: 70, d: 70, duvar: true, pay: 100, ciz: (w, d) => ({ o: [dik(w, d)], i: [...capraz(w, d), L(-w / 2, -d / 2 + 5, w / 2, -d / 2 + 5)] }) },
+  { id: 'bulasik', ad: 'Bulaşık makinesi', kat: 'Mutfak', w: 60, d: 60, duvar: true, pay: 100, ciz: (w, d) => ({ o: [dik(w, d)], i: [R(-w / 2 + 5, -d / 2 + 8, w / 2 - 5, d / 2 - 5, 3), L(-w / 2 + 5, -d / 2 + 8, w / 2 - 5, d / 2 - 5)] }) },
+  { id: 'boy-dolap', ad: 'Boy dolabı / kiler', kat: 'Mutfak', w: 60, d: 60, duvar: true, pay: 70, ara: 'ankastre', ciz: (w, d) => ({ o: [dik(w, d)], i: [L(-w / 2, -d / 2, w / 2, d / 2), L(-w / 2, -d / 2 + 2.5, w / 2, -d / 2 + 2.5)] }) },
+  { id: 'ada', ad: 'Ada tezgâh', kat: 'Mutfak', w: 180, d: 90, pay: 100, ciz: (w, d) => ({ o: [dik(w, d)], i: [L(-w / 2, -d / 2 + 30, w / 2, -d / 2 + 30)] }) },
+  // Islak hacim
+  { id: 'klozet', ad: 'Klozet', kat: 'Islak hacim', w: 37, d: 54, duvar: true, pay: 60, ara: 'wc tuvalet', ciz: (w, d) => ({ o: [R(-w / 2, d / 2 - 12, w / 2, d / 2, 2), E(0, -d * 0.1, w / 2, d * 0.4)], i: [E(0, -d * 0.12, w / 2 - 5, d * 0.31)] }) },
+  { id: 'bide', ad: 'Bide', kat: 'Islak hacim', w: 36, d: 54, duvar: true, pay: 60, ciz: (w, d) => ({ o: [E(0, 0, w / 2, d / 2)], i: [E(0, -3, w / 2 - 6, d / 2 - 9), C(0, d * 0.3, 2)] }) },
+  { id: 'lavabo', ad: 'Lavabo', kat: 'Islak hacim', w: 60, d: 45, duvar: true, pay: 60, ciz: (w, d) => ({ o: [dik(w, d, 6)], i: [E(0, -3, w / 2 - 7, d / 2 - 9), C(0, 0, 2), L(0, d / 2 - 3, 0, d / 2 - 14)] }) },
+  { id: 'lavabo-dolap', ad: 'Dolaplı lavabo', kat: 'Islak hacim', w: 90, d: 50, duvar: true, pay: 60, ciz: (w, d) => ({ o: [dik(w, d)], i: [R(-w * 0.28, -d / 2 + 7, w * 0.28, d / 2 - 12, 8), C(0, -1, 2), L(0, d / 2 - 4, 0, d / 2 - 17)] }) },
+  { id: 'dus-90', ad: 'Duş 90×90', kat: 'Islak hacim', w: 90, d: 90, duvar: true, pay: 60, ciz: (w, d) => ({ o: [dik(w, d)], i: [R(-w / 2 + 3, -d / 2 + 3, w / 2 - 3, d / 2 - 3, 2), ...capraz(w - 6, d - 6), C(0, 0, 5)] }) },
+  { id: 'dus-uzun', ad: 'Uzun duş', kat: 'Islak hacim', w: 140, d: 80, duvar: true, pay: 60, ciz: (w, d) => ({ o: [dik(w, d)], i: [R(-w / 2 + 3, -d / 2 + 3, w / 2 - 3, d / 2 - 3, 2), R(w / 2 - 14, -d / 2 + 8, w / 2 - 8, d / 2 - 8), L(-w / 2, -d / 2 + 1, w * 0.15, -d / 2 + 1)] }) },
+  { id: 'kuvet', ad: 'Küvet', kat: 'Islak hacim', w: 170, d: 75, duvar: true, pay: 60, ciz: (w, d) => ({ o: [dik(w, d)], i: [R(-w / 2 + 6, -d / 2 + 6, w / 2 - 6, d / 2 - 6, 24), C(-w / 2 + 24, 0, 3)] }) },
+  { id: 'camasir', ad: 'Çamaşır makinesi', kat: 'Islak hacim', w: 60, d: 60, duvar: true, pay: 70, ciz: (w, d) => ({ o: [dik(w, d)], i: [C(0, -1, Math.min(w, d) * 0.33), L(-w / 2, d / 2 - 8, w / 2, d / 2 - 8)] }) },
+  { id: 'havlupan', ad: 'Havlupan', kat: 'Islak hacim', w: 50, d: 10, duvar: true, ciz: (w, d) => ({ o: [dik(w, d)], i: [L(-w / 2, 0, w / 2, 0)] }) },
+  // Antre
+  { id: 'vestiyer', ad: 'Vestiyer', kat: 'Antre ve depo', w: 130, d: 60, duvar: true, pay: 70, ara: 'dolap', ciz: dolap(3, true) },
+  { id: 'ayakkabilik', ad: 'Ayakkabılık', kat: 'Antre ve depo', w: 90, d: 32, duvar: true, pay: 60, ciz: dolap(2) },
+  { id: 'depo-rafi', ad: 'Depo rafı', kat: 'Antre ve depo', w: 110, d: 45, duvar: true, pay: 60, ciz: (w, d) => ({ o: [dik(w, d)], i: capraz(w, d) }) },
+  { id: 'kombi', ad: 'Kombi', kat: 'Antre ve depo', w: 45, d: 35, duvar: true, ciz: (w, d) => ({ o: [dik(w, d)], i: [C(0, 0, 9), L(-9, 0, 9, 0)] }) },
+  // Ofis
+  { id: 'ofis-masa', ad: 'Ofis masası', kat: 'Ofis', w: 160, d: 130, ciz: (w, d) => ({ o: [...onSandalye(w, d, 52), R(-w / 2, d / 2 - d * 0.615, w / 2, d / 2)], i: [R(-w * 0.16, d / 2 - d * 0.18, w * 0.16, d / 2 - d * 0.14)] }) },
+  { id: 'toplanti-8', ad: 'Toplantı masası', kat: 'Ofis', w: 316, d: 196, ciz: masa(3, 1) },
+  { id: 'dosya-dolabi', ad: 'Dosya dolabı', kat: 'Ofis', w: 90, d: 45, duvar: true, pay: 70, ciz: dolap(2) },
+  { id: 'plotter', ad: 'Plotter', kat: 'Ofis', w: 140, d: 65, duvar: true, pay: 80, ciz: (w, d) => ({ o: [dik(w, d, 4)], i: [R(-w / 2 + 8, -d / 2 + 14, w / 2 - 8, -d / 2 + 26), L(-w / 2 + 8, d * 0.1, w / 2 - 8, d * 0.1)] }) },
+  // Dış alan
+  { id: 'balkon-seti', ad: 'Balkon masası', kat: 'Dış alan', w: 60, d: 150, ciz: masa(1, 0) },
+  { id: 'sezlong', ad: 'Şezlong', kat: 'Dış alan', w: 65, d: 195, ciz: (w, d) => ({ o: [dik(w, d, 5)], i: [L(-w / 2, d * 0.18, w / 2, d * 0.18), R(-w / 2 + 8, d / 2 - 28, w / 2 - 8, d / 2 - 8, 5)] }) },
+  { id: 'saksi', ad: 'Saksı', kat: 'Dış alan', w: 45, d: 45, ciz: (w, d) => { const r = Math.min(w, d) / 2, i: Prim[] = []; for (let q = 0; q < 6; q++) { const a = (q * Math.PI) / 3; i.push(L(0, 0, r * 0.8 * Math.cos(a), r * 0.8 * Math.sin(a))); } return { o: [E(0, 0, w / 2, d / 2)], i }; } },
+  { id: 'agac', ad: 'Ağaç', kat: 'Dış alan', w: 300, d: 300, ciz: (w, d) => { const r = Math.min(w, d) / 2, p: number[] = []; for (let q = 0; q < 32; q++) { const a = (q / 32) * 2 * Math.PI, k = q % 2 ? 0.88 : 1; p.push(r * k * Math.cos(a), r * k * Math.sin(a)); } return { o: [P(p)], i: [C(0, 0, r * 0.06), L(-r * 0.5, 0, r * 0.5, 0), L(0, -r * 0.5, 0, r * 0.5)], acik: true }; } },
+  { id: 'otomobil', ad: 'Otomobil', kat: 'Dış alan', w: 180, d: 450, sabit: true, ciz: (w, d) => ({ o: [dik(w, d, 34)], i: [P([-w * 0.4, d * 0.2, w * 0.4, d * 0.2, w * 0.34, d * 0.08, -w * 0.34, d * 0.08]), P([-w * 0.38, -d * 0.36, w * 0.38, -d * 0.36, w * 0.33, -d * 0.27, -w * 0.33, -d * 0.27]), L(-w * 0.34, d * 0.08, -w * 0.33, -d * 0.27), L(w * 0.34, d * 0.08, w * 0.33, -d * 0.27)] }) },
+  { id: 'otopark', ad: 'Otopark yeri', kat: 'Dış alan', w: 250, d: 500, ciz: (w, d) => ({ o: [dik(w, d)], i: [P([-14, 40, 14, 40, 14, 6, -14, 6], 0), L(-14, 40, -14, -40)], acik: true }) },
+  // Yapı
+  { id: 'kapi', ad: 'Kapı', kat: 'Yapı', w: 90, d: 20, bosluk: true, ciz: (w, d) => ({ o: [dik(w, d)], i: [R(-w / 2, -d / 2 - w + 5, -w / 2 + 4, -d / 2), A(-w / 2 + 2, -d / 2, w - 7, 270, 360)] }) },
+  { id: 'kapi-cift', ad: 'Çift kanatlı kapı', kat: 'Yapı', w: 140, d: 20, bosluk: true, ciz: (w, d) => { const h = w / 2; return { o: [dik(w, d)], i: [R(-h, -d / 2 - h + 3, -h + 4, -d / 2), A(-h + 2, -d / 2, h - 5, 270, 360), R(h - 4, -d / 2 - h + 3, h, -d / 2), A(h - 2, -d / 2, h - 5, 180, 270)] }; } },
+  { id: 'kapi-surme', ad: 'Sürme kapı', kat: 'Yapı', w: 90, d: 20, bosluk: true, ciz: (w, d) => ({ o: [dik(w, d)], i: [R(-w / 2 + w * 0.45, -2, w / 2 + w * 0.35, 2), L(-w / 2, -d / 2, -w / 2, d / 2), L(w / 2, -d / 2, w / 2, d / 2)] }) },
+  { id: 'pencere', ad: 'Pencere', kat: 'Yapı', w: 140, d: 20, bosluk: true, ciz: (w, d) => ({ o: [dik(w, d)], i: [L(-w / 2, -2, w / 2, -2), L(-w / 2, 2, w / 2, 2)] }) },
+  { id: 'kolon', ad: 'Kolon', kat: 'Yapı', w: 30, d: 60, ciz: (w, d) => ({ o: [dik(w, d)], i: capraz(w, d) }) },
+  { id: 'merdiven', ad: 'Merdiven kolu', kat: 'Yapı', w: 120, d: 270, ciz: (w, d) => { const i: Prim[] = [], n = Math.max(2, Math.round(d / 28)); for (let q = 1; q < n; q++) i.push(L(-w / 2, -d / 2 + (d * q) / n, w / 2, -d / 2 + (d * q) / n)); i.push(L(0, -d / 2 + 10, 0, d / 2 - 10), P([-8, d / 2 - 24, 0, d / 2 - 10, 8, d / 2 - 24], 0)); return { o: [dik(w, d)], i }; } },
+  { id: 'asansor', ad: 'Asansör', kat: 'Yapı', w: 160, d: 175, ciz: (w, d) => ({ o: [dik(w, d)], i: [R(-w / 2 + 20, -d / 2 + 18, w / 2 - 20, d / 2 - 20), L(-w / 2 + 20, -d / 2 + 18, w / 2 - 20, d / 2 - 20), L(-w / 2 + 20, d / 2 - 20, w / 2 - 20, -d / 2 + 18), L(-w * 0.28, -d / 2 + 8, w * 0.28, -d / 2 + 8)] }) },
+  { id: 'donus-150', ad: 'Dönüş çapı 150', kat: 'Yapı', w: 150, d: 150, sabit: true, ara: 'engelli tekerlekli sandalye', ciz: (w, d) => ({ o: [E(0, 0, w / 2, d / 2)], i: [L(-8, 0, 8, 0), L(0, -8, 0, 8)], acik: true }) },
+];
+
+export const KATEGORILER = [...new Set(TEFRIS.map((t) => t.kat))];
+const byId = new Map(TEFRIS.map((t) => [t.id, t]));
+export const item = (id: string): Item | undefined => byId.get(id);
+
+/** Tanınmayan tür (ör. BIM'in kendi mobilyası) ölçüsünde çarpılı kutu olarak çizilir. */
+export function symbol(id: string, w: number, d: number): Sym {
+  const t = byId.get(id);
+  return t ? t.ciz(w, d) : { o: [dik(w, d)], i: capraz(w, d) };
+}
+
+const norm = (s: string) => s.toLocaleLowerCase('tr').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ı/g, 'i');
+export function araTefris(q: string, kat?: string): Item[] {
+  const w = norm(q).split(/\s+/).filter(Boolean);
+  return TEFRIS.filter((t) => (!kat || t.kat === kat) && w.every((x) => norm(t.ad + ' ' + t.kat + ' ' + (t.ara ?? '') + ' ' + t.id).includes(x)));
+}
+
+/** BIM ya da DXF'teki serbest adı kütüphane koduna eşler; bulamazsa undefined. */
+const ESLEME: [RegExp, string][] = [
+  [/kose|corner|l.?shape/, 'koltuk-kose'], [/(uclu|3).*(koltuk|kanepe|sofa)|sofa.?3/, 'koltuk-uclu'], [/(ikili|2).*(koltuk|kanepe|sofa)|sofa.?2/, 'koltuk-ikili'],
+  [/berjer|armchair/, 'berjer'], [/koltuk|kanepe|sofa/, 'koltuk-uclu'], [/orta.?sehpa|sehpa|coffee/, 'sehpa'], [/\btv\b|televizyon/, 'tv-unitesi'],
+  [/bebek|crib/, 'yatak-bebek'], [/(tek|single).*(yatak|bed)|bed.?single/, 'yatak-tek'], [/yatak|\bbed\b|bed.?double/, 'yatak-cift'], [/komodin|nightstand/, 'komodin'],
+  [/surgulu.*(dolap|gardirop)/, 'gardirop-surgulu'], [/gardirop|wardrobe/, 'gardirop'], [/klozet|\bwc\b|toilet/, 'klozet'], [/bide/, 'bide'],
+  [/kuvet|bathtub/, 'kuvet'], [/dus|shower/, 'dus-90'], [/evye|eviye|sink.*(mutfak|kitchen)|kitchen.*sink/, 'evye'], [/lavabo|basin|sink/, 'lavabo'],
+  [/camasir|wash/, 'camasir'], [/bulasik|dishwash/, 'bulasik'], [/buzdolabi|fridge|refriger/, 'buzdolabi'], [/ocak|firin|stove|cooktop|oven/, 'ocak'],
+  [/vestiyer|portmanto|coat/, 'vestiyer'], [/ayakkabi|shoe/, 'ayakkabilik'], [/sandalye|chair/, 'sandalye'], [/toplanti|meeting/, 'toplanti-8'],
+  [/yemek.*8|dining.*8/, 'masa-8'], [/yemek.*4|dining.*4/, 'masa-4'], [/yemek|dining/, 'masa-6'], [/calisma|desk/, 'calisma'],
+  [/otomobil|\bcar\b|araba/, 'otomobil'], [/agac|tree/, 'agac'], [/tezgah|counter/, 'tezgah'], [/kitaplik|book/, 'kitaplik'],
+];
+export function eslestir(ad: string): string | undefined {
+  if (byId.has(ad)) return ad;
+  const n = norm(ad).replace(/[_\-.]+/g, ' ');
+  for (const [re, id] of ESLEME) if (re.test(n) || re.test(n.replace(/ /g, '-'))) return id;
+  return undefined;
+}
