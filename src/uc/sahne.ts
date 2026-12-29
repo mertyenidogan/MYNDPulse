@@ -1,0 +1,115 @@
+/**
+ * 3B sahnenin çizimi (three.js). Yalnız gösterir: neyin çizileceğini uc.ts söyler, kamera kamera.ts'tedir.
+ * Sürekli dönen bir döngü yoktur; kamera ya da çizim değişince bir kare basılır.
+ */
+import { AmbientLight, BufferAttribute, BufferGeometry, CanvasTexture, Color, ColorManagement, CustomBlending, DirectionalLight, DoubleSide, FrontSide, GreaterDepth, Group, LinearFilter, LinearMipmapLinearFilter, LinearSRGBColorSpace, Matrix4, Mesh, MeshBasicMaterial, MeshLambertMaterial, NoColorSpace, OneFactor, OneMinusSrcAlphaFactor, PCFShadowMap, PerspectiveCamera, Scene, ShaderMaterial, Vector2, WebGLRenderer } from 'three';
+import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial.js';
+import { LineSegments2 } from 'three/examples/jsm/lines/LineSegments2.js';
+import { LineSegmentsGeometry } from 'three/examples/jsm/lines/LineSegmentsGeometry.js';
+import type { Box, XY, XYZ } from '../core/types';
+import { normal, uzaya, V, type Duzlem, type Kenar, type Model, type Sinif, type Yuz } from '../core/hacim';
+import type { Theme } from '../canvas/render';
+import { izgaraAdimi } from '../canvas/render';
+import type { Kamera } from './kamera';
+
+ColorManagement.enabled = false;
+const MAVI = '#2563EB';
+/** Yüzeye çizilenlerin saydam resmi */
+export interface Yaprak { id: string; d: Duzlem; /** resmin kapladığı yer, düzlemin cm'si */ kutu: Box; /** kutunun k piksel/cm ile resmi */ ciz: (c: CanvasRenderingContext2D, b: Box, k: number) => void; /** içerik değişti mi: aynı nesneler aynı imza */ imza: unknown }
+interface Resim { mesh: Mesh<BufferGeometry, MeshBasicMaterial>; /** önünde gövde duran bölümü soluk gösterir */ arka: Mesh<BufferGeometry, MeshBasicMaterial>; doku: CanvasTexture; c: HTMLCanvasElement; k: number; kutu: Box }
+interface YaprakGL { y: Yaprak; genel: Resim | null; ince: Resim | null }
+
+const kar = (a: string, b: string, t: number) => new Color(a).lerp(new Color(b), t);
+/** Kâğıdın üstünde maket: yüzler kâğıt renginde, kesit planın duvar renginde */
+function boyalar(t: Theme): Record<Sinif, Color> {
+  const b = t.koyu ? '#2A3039' : t.bg, i = t.ink; return { duvar: kar(b, i, t.koyu ? 0.1 : 0), kesit: new Color(t.wall), zemin: t.koyu ? new Color('#1C2027') : kar(b, i, 0.045), tavan: kar(b, i, 0.05), tefris: kar(b, i, t.koyu ? 0.2 : 0.02), yumusak: kar(b, t.koyu ? '#8899AA' : '#B9A98F', t.koyu ? 0.22 : 0.16), kapi: kar(b, t.koyu ? '#A08A66' : '#C6A877', t.koyu ? 0.25 : 0.3), cam: new Color(t.koyu ? '#6FA3C7' : '#8FBAD6'), merdiven: kar(b, i, t.koyu ? 0.16 : 0.03), kutle: kar(b, MAVI, 0.12) };
+}
+
+export class Sahne {
+  private gl: WebGLRenderer; private s = new Scene(); private kam = new PerspectiveCamera(); private gunes = new DirectionalLight(0xffffff, 1); private ort = new AmbientLight(0xffffff, 1);
+  private maket = new Group(); private vurguG = new Group(); private yapraklar = new Map<string, YaprakGL>(); private org: XYZ = [0, 0, 0]; private kose = 1000; private D = 1; private t!: Theme;
+  private nokta: Mesh<BufferGeometry, ShaderMaterial>; private enCok: number;
+  /** ölçüm */ sayac = { kare: 0, doku: 0 };
+
+  constructor(readonly c: HTMLCanvasElement, private K: Kamera) {
+    this.gl = new WebGLRenderer({ canvas: c, antialias: true, powerPreference: 'high-performance' }); this.gl.outputColorSpace = LinearSRGBColorSpace; this.gl.shadowMap.enabled = true; this.gl.shadowMap.type = PCFShadowMap; this.gl.shadowMap.autoUpdate = false; this.gl.info.autoReset = true; this.enCok = Math.min(this.gl.capabilities.maxTextureSize, matchMedia('(pointer: coarse)').matches ? 2048 : 4096);
+    this.kam.matrixAutoUpdate = false; this.kam.matrixWorldAutoUpdate = false; this.gunes.castShadow = true; this.gunes.shadow.mapSize.set(2048, 2048); this.gunes.shadow.bias = -0.0006; this.gunes.shadow.normalBias = 1.5; this.gunes.shadow.radius = 3;
+    this.nokta = new Mesh(new BufferGeometry(), new ShaderMaterial({ transparent: true, depthWrite: false, side: DoubleSide, uniforms: { ad: { value: 5 }, renk: { value: new Color() }, mer: { value: new Vector2() }, yar: { value: 300 }, cizgi: { value: 0 } }, vertexShader: 'attribute vec2 uv2; varying vec2 q; void main(){ q = uv2; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); gl_Position.z -= .00002 * gl_Position.w; }',
+      fragmentShader: `uniform float ad, yar, cizgi; uniform vec3 renk; uniform vec2 mer; varying vec2 q;
+      float n(float s, float r){ vec2 w = max(fwidth(q), vec2(1e-5)), d = abs(fract(q / s + .5) - .5) * s / w; if (cizgi > .5) return max(1. - smoothstep(0., 1., d.x), 1. - smoothstep(0., 1., d.y)) * .45; return 1. - smoothstep(r - .5, r + .5, length(d)); }
+      void main(){ vec2 w = fwidth(q); float sik = ad / max(w.x, w.y), a = n(ad, .95) * smoothstep(5., 11., sik), b = n(ad < 100. ? 100. : ad * 5., 1.45); float f = 1. - smoothstep(yar * .55, yar, distance(q, mer)); gl_FragColor = vec4(renk, max(a * .6, b * .75) * f); }` }));
+    this.nokta.visible = false; this.nokta.frustumCulled = false; this.nokta.renderOrder = 3; this.s.add(this.ort, this.gunes, this.gunes.target, this.maket, this.vurguG, this.nokta);
+  }
+  get kayip() { return this.gl.getContext().isContextLost(); }
+  boy(w: number, h: number, dpr: number) { this.D = dpr; this.gl.setPixelRatio(dpr); this.gl.setSize(w, h, false); }
+  tema(t: Theme) { this.t = t; this.s.background = new Color(t.bg); this.ort.intensity = Math.PI * (t.koyu ? 0.74 : 0.875); this.gunes.intensity = Math.PI * (t.koyu ? 0.34 : 0.2); (this.nokta.material.uniforms.renk.value as Color).set(t.koyu ? '#7F8CA0' : '#6C7A90'); }
+
+  private yer = (p: XYZ): XYZ => [p[0] - this.org[0], p[1] - this.org[1], p[2]];
+  private ucgen(l: { y: Yuz; r: Color; parca?: XY[][] }[], kaldir = 0) {
+    let n = 0; for (const { y, parca } of l) for (const p of parca ?? y.parca) n += Math.max(0, p.length - 2); const P = new Float32Array(n * 9), N = new Float32Array(n * 9), C = new Float32Array(n * 9); let i = 0;
+    for (const { y, r, parca } of l) { const m = normal(y.d); for (const p of parca ?? y.parca) { const q = p.map((a) => this.yer(kaldir ? V.art(uzaya(y.d, a), m, kaldir) : uzaya(y.d, a))); for (let k = 2; k < q.length; k++) for (const a of [q[0], q[k - 1], q[k]]) { P.set(a, i); N.set(m, i); C[i] = r.r; C[i + 1] = r.g; C[i + 2] = r.b; i += 3; } } }
+    const g = new BufferGeometry(); g.setAttribute('position', new BufferAttribute(P, 3)); g.setAttribute('normal', new BufferAttribute(N, 3)); g.setAttribute('color', new BufferAttribute(C, 3)); return g;
+  }
+  /** Mimar çizgisi: duvar uçları köşede biraz taşar */
+  private cizgi(l: Kenar[], renk: string, kalin: number, tas: number, o: object = {}) {
+    const P = new Float32Array(l.length * 6); l.forEach((k, i) => { const y = V.bir(V.cik(k.b, k.a)), L = V.boy(V.cik(k.b, k.a)), t = Math.min(tas, L * 0.12); P.set(this.yer(V.art(k.a, y, -t)), i * 6); P.set(this.yer(V.art(k.b, y, t)), i * 6 + 3); }); const g = new LineSegmentsGeometry(); g.setPositions(P); const m = new LineMaterial({ color: renk, linewidth: kalin, ...o }); const s = new LineSegments2(g, m); s.frustumCulled = false; s.renderOrder = 1; return s;
+  }
+  private bosalt(g: Group) { for (const c of [...g.children]) { (c as Mesh).geometry?.dispose(); ((c as Mesh).material as MeshBasicMaterial)?.dispose?.(); g.remove(c); } }
+
+  model(m: Model, B: Box, h: number) {
+    const org: XYZ = [Math.round((B[0] + B[2]) / 2), Math.round((B[1] + B[3]) / 2), 0]; if (org[0] !== this.org[0] || org[1] !== this.org[1]) { this.org = org; for (const y of this.yapraklar.values()) this.birakYaprak(y); this.yapraklar.clear(); }
+    this.bosalt(this.maket); const b = boyalar(this.t), dolu: { y: Yuz; r: Color }[] = [], cam: { y: Yuz; r: Color }[] = []; for (const y of m.yuz) if (!y.gizli) (y.s === 'cam' ? cam : dolu).push({ y, r: y.renk && /^#[0-9a-f]{6}$/i.test(y.renk) ? kar(this.t.koyu ? '#2A3039' : this.t.bg, y.renk, 0.3) : b[y.s] });
+    const g = new Mesh(this.ucgen(dolu), new MeshLambertMaterial({ vertexColors: true, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 2, side: FrontSide, shadowSide: FrontSide })); g.castShadow = g.receiveShadow = true; this.maket.add(g);
+    if (cam.length) { const c = new Mesh(this.ucgen(cam), new MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.22, depthWrite: false, side: DoubleSide })); c.renderOrder = 4; this.maket.add(c); }
+    const kalin = (s: Sinif) => s === 'duvar' || s === 'kutle', K1 = m.kenar.filter((k) => kalin(k.s)), K2 = m.kenar.filter((k) => !kalin(k.s)); if (K1.length) this.maket.add(this.cizgi(K1, this.t.ink, 1.5, 4)); if (K2.length) this.maket.add(this.cizgi(K2, this.t.koyu ? this.t.soft : '#6F6F6A', 0.9, 0.8));
+    // Güneş güneybatıdan: açılış bakışında ön cephe aydınlık, yan cephe bir ton koyu
+    const r = (this.kose = Math.max(200, Math.hypot(B[2] - B[0], B[3] - B[1], h) / 2 + 60)), L = this.gunes; L.position.set(-0.62 * r * 2, -0.42 * r * 2, 0.92 * r * 2); L.target.position.set(0, 0, 0); const k = L.shadow.camera; k.left = k.bottom = -r; k.right = k.top = r; k.near = 1; k.far = r * 4.6; k.updateProjectionMatrix(); L.updateMatrixWorld(); L.target.updateMatrixWorld(); this.gl.shadowMap.needsUpdate = true;
+  }
+
+  /* ---- yapraklar ---- */
+  yaprakKoy(l: Yaprak[]) { const v = new Set(l.map((y) => y.id)); for (const [id, g] of this.yapraklar) if (!v.has(id)) { this.birakYaprak(g); this.yapraklar.delete(id); } for (const y of l) { const g = this.yapraklar.get(y.id); if (!g) this.yapraklar.set(y.id, { y, genel: null, ince: null }); else if (g.y.imza !== y.imza || JSON.stringify([g.y.kutu, g.y.d]) !== JSON.stringify([y.kutu, y.d])) { g.y = y; if (g.genel) g.genel.k = 0; this.birakResim(g.ince); g.ince = null; } } }
+  private birakResim(r: Resim | null) { if (!r) return; this.s.remove(r.mesh, r.arka); r.mesh.geometry.dispose(); r.mesh.material.dispose(); r.arka.material.dispose(); r.doku.dispose(); r.c.width = r.c.height = 0; }
+  private birakYaprak(g: YaprakGL) { this.birakResim(g.genel); this.birakResim(g.ince); }
+  private resim(y: Yaprak, kutu: Box, k: number, eski: Resim | null): Resim {
+    const w = Math.max(1, Math.ceil((kutu[2] - kutu[0]) * k)), h = Math.max(1, Math.ceil((kutu[3] - kutu[1]) * k)); if (eski && (eski.c.width !== w || eski.c.height !== h || eski.kutu.some((v, i) => v !== kutu[i]))) { this.birakResim(eski); eski = null; }
+    const c = eski?.c ?? Object.assign(document.createElement('canvas'), { width: w, height: h }), x = c.getContext('2d')!; x.setTransform(1, 0, 0, 1, 0, 0); if (eski) x.clearRect(0, 0, w, h); y.ciz(x, kutu, k); this.sayac.doku++; if (eski) { eski.doku.needsUpdate = true; eski.k = k; return eski; }
+    const doku = new CanvasTexture(c); doku.colorSpace = NoColorSpace; doku.premultiplyAlpha = true; doku.minFilter = LinearMipmapLinearFilter; doku.magFilter = LinearFilter; doku.anisotropy = Math.min(8, this.gl.capabilities.getMaxAnisotropy()); const o = { map: doku, transparent: true, /* resim saydamlıkla çarpılmış gelir */ blending: CustomBlending, blendSrc: OneFactor, blendDst: OneMinusSrcAlphaFactor, depthWrite: false, side: DoubleSide } as const, mesh = new Mesh(new BufferGeometry(), new MeshBasicMaterial(o)), arka = new Mesh(mesh.geometry, new MeshBasicMaterial({ ...o, depthFunc: GreaterDepth, opacity: 0.2, color: new Color(0.2, 0.2, 0.2) })); mesh.renderOrder = 2; arka.renderOrder = 3; mesh.frustumCulled = arka.frustumCulled = false; this.s.add(mesh, arka); return { mesh, arka, doku, c, k, kutu };
+  }
+  private yerlestir(r: Resim, d: Duzlem) { const [a, b, c, e] = r.kutu, p = [[a, b], [c, b], [c, e], [a, b], [c, e], [a, e]].flatMap((q) => this.yer(uzaya(d, q as XY))), g = r.mesh.geometry; g.setAttribute('position', new BufferAttribute(new Float32Array(p), 3)); if (!g.getAttribute('uv')) g.setAttribute('uv', new BufferAttribute(new Float32Array([0, 0, 1, 0, 1, 1, 0, 0, 1, 1, 0, 1]), 2)); }
+  /**
+   * Resimlerin çözünürlüğünü bakışa uydurur. Genel resim bütün yüzeyi kaplar; yakından bakınca yalnız görünen bölüm ayrıca keskin çizilir.
+   * hareket: kamera sürerken yeni resim yapılmaz, genel resim gösterilir.
+   */
+  uydur(hareket: boolean, soluk: string | null = null) { this.coz(hareket); for (const g of this.yapraklar.values()) for (const q of [g.genel, g.ince]) if (q) q.arka.visible = q.mesh.visible && g.y.id === soluk; }
+  private coz(hareket: boolean) {
+    for (const g of this.yapraklar.values()) {
+      const { kutu: b, d } = g.y, W = b[2] - b[0], H = b[3] - b[1]; if (hareket && g.genel) { if (g.ince) { g.ince.mesh.visible = false; g.genel.mesh.visible = true; } if (g.genel.k) continue; }
+      // Kutunun göze en yakın yerindeki ölçek
+      let z = Infinity; for (let i = 0; i <= 4; i++) for (let j = 0; j <= 4; j++) { const q = this.K.derinlik(uzaya(d, [b[0] + (W * i) / 4, b[1] + (H * j) / 4])); if (q > 0) z = Math.min(z, q); } const ist = Math.min(12, (this.K.F / Math.max(40, z)) * this.D * 1.2), tavan = this.enCok / Math.max(W, H, 1), k = Math.min(tavan, ist);
+      if (!g.genel || !g.genel.k || k > g.genel.k * 1.3 || (k < g.genel.k / 4 && g.genel.c.width * g.genel.c.height > 1e6)) { g.genel = this.resim(g.y, b, Math.min(tavan, Math.max(k, Math.min(1, tavan))), g.genel); this.yerlestir(g.genel, d); }
+      if (hareket) continue; const gor = ist > g.genel.k * 1.35 ? this.K.gorunen(d) : null, i: Box | null = gor && [Math.max(b[0], gor[0]), Math.max(b[1], gor[1]), Math.min(b[2], gor[2]), Math.min(b[3], gor[3])];
+      if (i && i[2] - i[0] > 1 && i[3] - i[1] > 1) { const kk = Math.min(ist, this.enCok / Math.max(i[2] - i[0], i[3] - i[1])); if (kk > g.genel.k * 1.2) { const e = g.ince; if (!(e && e.k >= kk * 0.8 && e.k <= kk * 1.6 && e.kutu[0] <= i[0] + 1 && e.kutu[1] <= i[1] + 1 && e.kutu[2] >= i[2] - 1 && e.kutu[3] >= i[3] - 1)) { this.birakResim(e); g.ince = this.resim(g.y, i, kk, null); this.yerlestir(g.ince, d); } g.ince!.mesh.visible = true; g.genel.mesh.visible = false; continue; } }
+      this.birakResim(g.ince); g.ince = null; g.genel.mesh.visible = true;
+    }
+  }
+
+  /* ---- vurgu ve yüzey ızgarası ---- */
+  /** Üstüne çizilecek yüz: hafif mavi, çevresi çizili */
+  vurgu(l: { yuz: Yuz[]; kenar: Kenar[]; koyu: boolean }[]) {
+    this.bosalt(this.vurguG); for (const { yuz, kenar, koyu } of l) {
+      if (yuz.length) { const m = new Mesh(this.ucgen(yuz.map((y) => ({ y, r: new Color(MAVI) })), 0.1), new MeshBasicMaterial({ color: MAVI, transparent: true, opacity: koyu ? 0.09 : 0.055, depthWrite: false, side: DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 })); m.renderOrder = 1; this.vurguG.add(m); }
+      if (kenar.length) { const s = this.cizgi(kenar, MAVI, koyu ? 2.4 : 1.4, 0, { transparent: true, opacity: koyu ? 1 : 0.6, depthTest: false }); s.renderOrder = 5; this.vurguG.add(s); } }
+  }
+  izgara(d: Duzlem | null, mer: XY = [0, 0], adim = 5, cizgi = false, B: Box | null = null) {
+    const m = this.nokta; m.visible = !!d; if (!d) return; const z = Math.max(60, this.K.derinlik(uzaya(d, mer))), px = this.K.F / z, ad = izgaraAdimi(adim, px, 13) || 100, y = Math.min(1500, (0.36 * Math.min(this.K.w, this.K.h)) / px), q = [[-y, -y], [y, -y], [y, y], [-y, -y], [y, y], [-y, y]].map(([a, b]): XY => { const q: XY = [mer[0] + a, mer[1] + b]; return B ? [Math.min(B[2], Math.max(B[0], q[0])), Math.min(B[3], Math.max(B[1], q[1]))] : q; });
+    m.geometry.setAttribute('position', new BufferAttribute(new Float32Array(q.flatMap((a) => this.yer(uzaya(d, a)))), 3)); m.geometry.setAttribute('uv2', new BufferAttribute(new Float32Array(q.flat()), 2)); const u = m.material.uniforms; u.ad.value = ad; u.yar.value = y; u.cizgi.value = cizgi ? 1 : 0; (u.mer.value as Vector2).set(...mer);
+  }
+
+  ciz() {
+    const K = this.K, g = this.yer(K.goz3), s = K.sag, u = K.ust, e = K.e, n = Math.max(3, K.kes, Math.min(200, K.r / 60)), k = this.kam; k.near = n; k.far = Math.max(K.r * 2, Math.hypot(g[0], g[1], g[2]) + this.kose * 3); k.fov = (K.fov * 180) / Math.PI; k.aspect = K.w / K.h; k.updateProjectionMatrix();
+    k.matrix.copy(new Matrix4().set(s[0], u[0], e[0], g[0], s[1], u[1], e[1], g[1], s[2], u[2], e[2], g[2], 0, 0, 0, 1)); k.matrixWorld.copy(k.matrix); k.matrixWorldInverse.copy(k.matrixWorld).invert(); this.gl.render(this.s, k); this.sayac.kare++;
+  }
+  /** Görünümün resmi */
+  resmi(): Promise<Blob | null> { this.ciz(); return new Promise((ok) => this.c.toBlob(ok, 'image/png')); }
+  yok() { this.bosalt(this.maket); this.bosalt(this.vurguG); for (const y of this.yapraklar.values()) this.birakYaprak(y); this.yapraklar.clear(); this.nokta.geometry.dispose(); this.nokta.material.dispose(); this.gl.dispose(); this.gl.forceContextLoss(); }
+}

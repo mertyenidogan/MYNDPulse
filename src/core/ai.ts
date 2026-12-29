@@ -1,9 +1,10 @@
 /** Eskizi Claude ve ChatGPT'ye anlatan metin; dönen yanıtı yeni öneriye çeviren okuyucu. */
 import { bicimle, donusu, merdivenDegis, merdivenMi, merdivenOzet, merdivenPlan, yeniMerdiven } from './merdiven';
-import type { Area, BaseModel, Box, Dim, El, Furn, Line, Merdiven, Note, Stroke, Wall, XY } from './types';
+import type { Area, BaseModel, Box, Dim, El, Furn, Line, Merdiven, Note, Stroke, Wall, XY, Yuzey } from './types';
 import { area, boxGrow, boxOf, centroid, dist, normDeg, pathLen, r1, rot, simplify, unpackStroke } from './geom';
 import { item, TEFRIS, KATEGORILER } from './tefris';
 import type { NewEl } from './legacy';
+import type { YuzeyOzet } from './hacim';
 import { TAKIMLAR } from './types';
 
 export const AI_FORMAT = 'mynd-eskiz-oneri';
@@ -29,8 +30,9 @@ export function odaBul(m: BaseModel | null, p: XY): string {
   return '';
 }
 
-export function aiText(meta: AiMeta, base: BaseModel | null, els: El[]): string {
-  const L: string[] = [], id = shortIds(els), in_ = (p: XY) => { const o = odaBul(base, p); return o ? ` · mekân: ${o}` : ''; };
+/** els plandakilerdir; yuz yüzeylere çizilenler */
+export function aiText(meta: AiMeta, base: BaseModel | null, els: El[], yuz: YuzeyOzet[] = []): string {
+  const L: string[] = [], id = shortIds([...els, ...yuz.flatMap((y) => y.els)]), in_ = (p: XY) => { const o = odaBul(base, p); return o ? ` · mekân: ${o}` : ''; };
   const rev = meta.revision ? ` · revizyon ${meta.revision}` : '';
   L.push(`### ${meta.project}${meta.code ? ` (${meta.code})` : ''} · ${meta.sheet.toLocaleUpperCase('tr')} · Öneri ${meta.proposal}${meta.title ? ` “${one(meta.title)}”` : ''}`);
   L.push(`Kaynak: MYND Eskiz${rev}${base?.src.file ? ` · model ${base.src.file}` : ''}${base?.src.rev ? ` · model revizyonu ${base.src.rev}` : ''}`);
@@ -50,27 +52,31 @@ export function aiText(meta: AiMeta, base: BaseModel | null, els: El[]): string 
   for (const f of furn) L.push(`- [${id.get(f.id)}] ${one(f.lab ?? item(f.f)?.ad ?? f.f)} (${f.f}) · at ${J(P(f.at))} · açı ${Math.round(normDeg(f.r))} · ${Math.round(f.w)}x${Math.round(f.d)}${f.mer ? ` · merdiven ${J(merdivenOzet(f.f, f.mer))}` : ''}${f.mx ? ' · aynalı' : ''}${in_(f.at)}`);
   const w = els.filter((e): e is Wall => e.k === 'wall');
   if (w.length) { L.push('', `Eskizde eklenen duvarlar (${w.length}):`); for (const e of w) L.push(`- [${id.get(e.id)}] kalınlık ${r1(e.t)} · ${n2(pathLen(e.p, !!e.closed) / 100)} m · plan_cm ${J(e.p.map(P))}`); }
-  const mk = els.filter((e) => ['stroke', 'line', 'area', 'dim', 'note'].includes(e.k)) as (Stroke | Line | Area | Dim | Note)[];
-  if (mk.length) {
-    L.push('', `İşaretler (${mk.length}):`);
-    for (const e of mk) {
+  const yaz = (els: El[], k: string, in_: (p: XY) => string) => {
+    for (const e of els) {
       const h = `- [${id.get(e.id)}] `;
-      if (e.k === 'note') L.push(`${h}NOT${e.pin ? ' (iğne)' : ''} · “${one(e.t)}” · renk ${colName(e.col)} · at ${J(P(e.at))}${in_(e.at)}`);
-      else if (e.k === 'area') L.push(`${h}ALAN · ${n2(area(e.p) / 1e4)} m2${e.name ? ` · “${one(e.name)}”` : ''} · renk ${colName(e.col)} · plan_cm ${J(e.p.map(P))}${in_(centroid(e.p))}`);
-      else if (e.k === 'dim') L.push(`${h}ÖLÇÜ · ${n2(dist(e.a, e.b) / 100)} m · plan_cm ${J([P(e.a), P(e.b)])}`);
-      else if (e.k === 'line') L.push(`${h}ÇİZGİ · renk ${colName(e.col)} · ${n2(pathLen(e.p, !!e.closed) / 100)} m · plan_cm ${J(e.p.map(P))}`);
-      else {
+      if (e.k === 'note') L.push(`${h}NOT${e.pin ? ' (iğne)' : ''} · “${one(e.t)}” · renk ${colName(e.col)} · ${k === 'plan_cm' ? 'at' : k} ${J(P(e.at))}${in_(e.at)}`);
+      else if (e.k === 'area') L.push(`${h}${e.h ? `KÜTLE · yükseklik ${r1(e.h)} cm` : 'ALAN'} · ${n2(area(e.p) / 1e4)} m2${e.name ? ` · “${one(e.name)}”` : ''} · renk ${colName(e.col)} · ${k} ${J(e.p.map(P))}${in_(centroid(e.p))}`);
+      else if (e.k === 'dim') L.push(`${h}ÖLÇÜ · ${n2(dist(e.a, e.b) / 100)} m · ${k} ${J([P(e.a), P(e.b)])}`);
+      else if (e.k === 'line') L.push(`${h}ÇİZGİ · renk ${colName(e.col)} · ${n2(pathLen(e.p, !!e.closed) / 100)} m · ${k} ${J(e.p.map(P))}`);
+      else if (e.k === 'stroke') {
         const pts = unpackStroke(e.p, e.u).map((q) => [q.x, q.y] as XY); let tol = 4, s = simplify(pts, tol); while (s.length > 30 && tol < 1e4) { tol *= 1.6; s = simplify(pts, tol); }
-        L.push(`${h}${KALEM_AD[e.m] ?? 'KALEM'} · renk ${colName(e.col)} · kutu_cm ${J(boxOf(pts).map(Math.round))} · plan_cm(${s.length}/${pts.length} nokta) ${J(s.map(P))}${in_(centroid(pts))}`);
+        L.push(`${h}${KALEM_AD[e.m] ?? 'KALEM'} · renk ${colName(e.col)} · kutu_cm ${J(boxOf(pts).map(Math.round))} · ${k}(${s.length}/${pts.length} nokta) ${J(s.map(P))}${in_(centroid(pts))}`);
       }
     }
+  };
+  const mk = els.filter((e) => ['stroke', 'line', 'area', 'dim', 'note'].includes(e.k)) as (Stroke | Line | Area | Dim | Note)[];
+  if (mk.length) { L.push('', `İşaretler (${mk.length}):`); yaz(mk, 'plan_cm', in_); }
+  if (yuz.length) {
+    const U3 = (v: number[], k = 1) => J(v.map((q) => Math.round(q * k) / k)); L.push('', `Yüzeylere çizilenler (${yuz.length} yüzey). Her yüzey karşıdan bakılan bir kâğıttır: uv_cm = [sağa, yukarı]. Uzaydaki yer O + u·U + v·V; Z kottur, 0 bu katın döşemesidir. Görselde her yüzeyin karşıdan görünüşü kimliğiyle verilir.`);
+    for (const y of yuz) { L.push(`Yüzey [${y.no}] ${one(y.ad)}${y.guid ? ` · BIM nesnesi ${y.guid} · yüz ${y.yuz}` : y.nesne ? ` · eskiz nesnesi [${id.get(y.nesne) ?? y.nesne}] · yüz ${y.yuz}` : ''}${y.mekan ? ` · ${y.mekan} tarafı` : ''} · yüzün baktığı yön ${y.bak}${y.kay ? ` · yüzden ${y.kay} cm ${y.kay > 0 ? 'öne' : 'geriye'} kaydırılmış` : ''} · O ${U3(y.d.o)} U ${U3(y.d.u, 1000)} V ${U3(y.d.v, 1000)}`); yaz(y.els, 'uv_cm', () => ''); }
   }
   L.push('', '--- İSTEK ---', meta.istek.trim() || 'Bu eskizi incele; mimari açıdan değerlendir ve yerleşim öner.');
   L.push('', `Bu isteğe göre ${meta.adet} ayrı öneri hazırla. Önce kısaca gerekçeni yaz, sonra tek bir \`\`\`json bloğu ver. Eskiz programı bu bloğu okuyup her öneriyi ayrı bir seçenek olarak açacak:`);
   L.push('```json', J({ format: AI_FORMAT, version: 1, proposals: [{ title: 'kısa ad', why: 'bir iki cümle gerekçe', ops: [
     { op: 'add', item: 'koltuk-uclu', at: [0, 0], angle: 0, width: 220, depth: 90 }, { op: 'move', id: 'yukarıdaki [kimlik]', at: [0, 0], angle: 90 }, { op: 'move', id: 'yukarıdaki [kimlik]', item: 'koltuk-ikili' }, { op: 'delete', id: 'yukarıdaki [kimlik]' },
     { op: 'wall', points: [[0, 0], [100, 0]], thickness: 10 }, { op: 'line', points: [[0, 0], [100, 0]], color: '#D7262B' }, { op: 'area', name: 'ad', points: [[0, 0], [100, 0], [100, 100]] }, { op: 'note', at: [0, 0], text: 'kısa not' }] }] }), '```');
-  L.push('Kurallar: ölçüler cm. Yalnızca değişeni yaz; yazmadığın nesne yerinde kalır. “move” ile width, depth ve angle da değiştirebilirsin; “item” verirsen nesne yerinde o tefrişe döner (ör. masa-4 yerine masa-6). Merdiven (merdiven düz, merdiven-l, merdiven-u, merdiven-uc üç kollu, merdiven-doner) ölçüsünü “stair” ile alır: {"height":300,"risers":18,"tread":28,"width":110,"first":9}; width/depth yazma. Alanlar: height çıkılan yükseklik, risers rıht sayısı, tread basış, width kol genişliği, first ilk kolun rıhtı, middle üç kolluda orta kol, gap U’da kollar arası, landing sahanlık, winders dönel köşe, dönerde turn toplam dönüş açısı ve inner iç yarıçap. Açı 0 iken çıkış yukarı (+Y) başlar ve sağa döner; sola dönmesi için mirrored: true. Duvardan geçme, kapı açılışını ve dolaşımı kapatma. BIM duvarlarını taşıyamazsın; kaldırılmasını istiyorsan “note” ile belirt.');
+  L.push('Kurallar: ölçüler cm. Yalnızca değişeni yaz; yazmadığın nesne yerinde kalır. “move” ile width, depth ve angle da değiştirebilirsin; “item” verirsen nesne yerinde o tefrişe döner (ör. masa-4 yerine masa-6). Merdiven (merdiven düz, merdiven-l, merdiven-u, merdiven-uc üç kollu, merdiven-doner) ölçüsünü “stair” ile alır: {"height":300,"risers":18,"tread":28,"width":110,"first":9}; width/depth yazma. Alanlar: height çıkılan yükseklik, risers rıht sayısı, tread basış, width kol genişliği, first ilk kolun rıhtı, middle üç kolluda orta kol, gap U’da kollar arası, landing sahanlık, winders dönel köşe, dönerde turn toplam dönüş açısı ve inner iç yarıçap. Açı 0 iken çıkış yukarı (+Y) başlar ve sağa döner; sola dönmesi için mirrored: true. Duvardan geçme, kapı açılışını ve dolaşımı kapatma. BIM duvarlarını taşıyamazsın; kaldırılmasını istiyorsan “note” ile belirt. Dolap, seki, ada gibi kütle için “area” işlemine height (cm) ekle.' + (yuz.length ? ' Bir yüzeye çizmek için line, area ve note işlemine o yüzeyin kimliğini ekle: “surface”: “' + yuz[0].no + '”; points ve at o yüzeyin uv_cm’si olur, height yüzeyden çıkma boyudur (eksi: niş).' : ''));
   L.push('Tefriş kodları (genişlik x derinlik cm): ' + KATEGORILER.map((k) => TEFRIS.filter((t) => t.kat === k).map((t) => `${t.id} ${t.w}x${t.d}`).join(', ')).join('; '));
   L.push('### SON');
   return L.join('\n');
@@ -88,9 +94,9 @@ export type Op =
   | { op: 'move'; id: string; item?: string; at?: XY; angle?: number; width?: number; depth?: number; mirrored?: boolean; stair?: StairOp }
   | { op: 'delete'; id: string }
   | { op: 'wall'; points: XY[]; thickness?: number }
-  | { op: 'line'; points: XY[]; color?: string }
-  | { op: 'area'; points: XY[]; name?: string }
-  | { op: 'note'; at: XY; text: string };
+  | { op: 'line'; points: XY[]; color?: string; surface?: string }
+  | { op: 'area'; points: XY[]; name?: string; height?: number; surface?: string }
+  | { op: 'note'; at: XY; text: string; surface?: string };
 export interface AiProposal { title: string; why: string; ops: Op[]; bad: string[] }
 
 /** Metnin içinden dengeli süslü parantezli JSON parçalarını çıkarır. */
@@ -121,13 +127,14 @@ export function parseAi(text: string): AiProposal[] {
     const ops: Op[] = [], bad: string[] = [];
     for (const o of Array.isArray(p?.ops) ? p.ops.slice(0, 2000) : []) {
       const w = o?.width, d = o?.depth, opt = { ...(num(o?.angle) ? { angle: o.angle } : {}), ...(num(w) && w > 0 && w < 5000 ? { width: w } : {}), ...(num(d) && d > 0 && d < 5000 ? { depth: d } : {}), ...(typeof o?.mirrored === 'boolean' ? { mirrored: o.mirrored } : {}), ...(stairOku(o?.stair) ? { stair: stairOku(o.stair) } : {}) };
+      const sf = typeof o?.surface === 'string' && o.surface.trim() ? { surface: o.surface.slice(0, 40) } : {};
       if (o?.op === 'add' && typeof o.item === 'string' && xy(o.at)) ops.push({ op: 'add', item: o.item.slice(0, 60), at: [o.at[0], o.at[1]], ...opt, ...(o.label ? { label: String(o.label).slice(0, 80) } : {}) });
       else if (o?.op === 'move' && typeof o.id === 'string') ops.push({ op: 'move', id: o.id, ...(typeof o.item === 'string' ? { item: o.item.slice(0, 60) } : {}), ...(xy(o.at) ? { at: [o.at[0], o.at[1]] as XY } : {}), ...opt });
       else if (o?.op === 'delete' && typeof o.id === 'string') ops.push({ op: 'delete', id: o.id });
       else if (o?.op === 'wall' && pts(o.points, 2)) ops.push({ op: 'wall', points: o.points, thickness: num(o.thickness) && o.thickness > 0 && o.thickness < 200 ? o.thickness : 10 });
-      else if (o?.op === 'line' && pts(o.points, 2)) ops.push({ op: 'line', points: o.points, color: o.color });
-      else if (o?.op === 'area' && pts(o.points, 3)) ops.push({ op: 'area', points: o.points, name: String(o.name ?? '').slice(0, 200) });
-      else if (o?.op === 'note' && xy(o.at) && o.text) ops.push({ op: 'note', at: [o.at[0], o.at[1]], text: String(o.text).slice(0, 1500) });
+      else if (o?.op === 'line' && pts(o.points, 2)) ops.push({ op: 'line', points: o.points, color: o.color, ...sf });
+      else if (o?.op === 'area' && pts(o.points, 3)) ops.push({ op: 'area', points: o.points, name: String(o.name ?? '').slice(0, 200), ...(num(o.height) && Math.abs(o.height) >= 1 && Math.abs(o.height) <= 2000 ? { height: o.height } : {}), ...sf });
+      else if (o?.op === 'note' && xy(o.at) && o.text) ops.push({ op: 'note', at: [o.at[0], o.at[1]], text: String(o.text).slice(0, 1500), ...sf });
       else bad.push(`okunamayan işlem: ${JSON.stringify(o)?.slice(0, 80)}`);
     }
     return { title: String(p?.title ?? `AI önerisi ${i + 1}`).slice(0, 120), why: String(p?.why ?? '').slice(0, 3000), ops, bad };
@@ -135,13 +142,14 @@ export function parseAi(text: string): AiProposal[] {
 }
 
 /** Öneriyi bir kopya üzerinde uygular: özgün öneri değişmez. */
-export function applyAi(els: El[], p: AiProposal, box: Box | null, kat = 300): { els: NewEl[]; warnings: string[] } {
+export function applyAi(els: El[], p: AiProposal, box: Box | null, kat = 300, yuzler: Iterable<Yuzey> = []): { els: NewEl[]; warnings: string[] } {
   const warnings = [...p.bad], by = new Map(els.map((e) => [e.id, { ...e } as any]));
   const find = (q: string) => { const k = q.replace(/[[\]\s]/g, ''); if (by.has(k)) return k; const h = [...by.keys()].filter((i) => k.length >= 4 && i.startsWith(k)); return h.length === 1 ? h[0] : null; };
   const lim = box ? boxGrow(box, 1500) : null, uzak = (q: XY) => !!lim && (q[0] < lim[0] || q[1] < lim[1] || q[0] > lim[2] || q[1] > lim[3]);
   let z = Math.max(0, ...els.map((e) => e.z || 0)); const yeni: any[] = [];
-  for (const o of p.ops) {
-    const nk: XY | undefined = 'points' in o ? o.points.find(uzak) : 'at' in o && o.at && uzak(o.at) ? o.at : undefined;
+  const Y = [...yuzler]; for (const o of p.ops) {
+    let yz: { yz?: string } = {}; if ('surface' in o && o.surface) { const k = o.surface.replace(/[[\]\s]/g, ''), l = Y.filter((y) => k.length >= 5 && y.id.startsWith(k)); if (l.length !== 1) { warnings.push(`“${o.surface}” yüzeyi bu öneride yok`); continue; } yz = { yz: l[0].id }; }
+    const nk: XY | undefined = yz.yz ? undefined : 'points' in o ? o.points.find(uzak) : 'at' in o && o.at && uzak(o.at) ? o.at : undefined;
     if (nk) { warnings.push(`plan dışında kalan ${o.op} atlandı (${nk.map(Math.round).join(', ')})`); continue; }
     if (o.op === 'add') {
       const t = item(o.item); if (!t) warnings.push(`“${o.item}” kütüphanede yok, ölçülü kutu olarak eklendi`);
@@ -156,11 +164,11 @@ export function applyAi(els: El[], p: AiProposal, box: Box | null, kat = 300): {
       else if (e.k === 'note') { if (o.at) e.at = o.at; }
       else warnings.push(`“${o.id}” taşınamadı: yalnızca tefriş ve not taşınır`);
     } else if (o.op === 'wall') yeni.push({ k: 'wall', L: 'yapi', z: ++z, p: o.points, t: o.thickness });
-    else if (o.op === 'line') yeni.push({ k: 'line', L: 'eskiz', z: ++z, p: o.points, w: 3, col: /^#[0-9a-f]{6}$/i.test(o.color ?? '') ? o.color : '#D7262B' });
-    else if (o.op === 'area') yeni.push({ k: 'area', L: 'eskiz', z: ++z, p: o.points, name: o.name ?? '', col: '#1F5FBF' });
-    else if (o.op === 'note') yeni.push({ k: 'note', L: 'notlar', z: ++z, at: o.at, t: o.text, col: '#D7262B', pin: 1, s: 15 });
+    else if (o.op === 'line') yeni.push({ k: 'line', L: 'eskiz', ...yz, z: ++z, p: o.points, w: 3, col: /^#[0-9a-f]{6}$/i.test(o.color ?? '') ? o.color : '#D7262B' });
+    else if (o.op === 'area') yeni.push({ k: 'area', L: 'eskiz', ...yz, z: ++z, p: o.points, name: o.name ?? '', ...(o.height ? { h: r1(o.height) } : {}), col: '#1F5FBF' });
+    else if (o.op === 'note') yeni.push({ k: 'note', L: 'notlar', ...yz, z: ++z, at: o.at, t: o.text, col: '#D7262B', pin: 1, s: 15 });
   }
-  return { els: [...[...by.values()].map(({ id: _i, c: _c, ...r }) => r), ...yeni], warnings };
+  return { els: [...[...by.values()].map(({ c: _c, ...r }) => r), ...yeni], warnings };
 }
 
 /** İki öneri ya da revizyon arasındaki tefriş ve çizim farkı */

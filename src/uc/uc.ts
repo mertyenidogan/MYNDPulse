@@ -1,0 +1,314 @@
+/**
+ * 3B çizim: plan ayağa kalkar, her yüzey bir kâğıt olur.
+ * Kalem neye değerse onun üstüne çizer; dokunulan yüzey kilitlenir, paraleline kaydırılabilir, karşısına geçilebilir.
+ * Canlı mürekkep 2B tuvale basılır: çizerken 3B sahne yeniden çizilmez.
+ */
+import type { App } from '../app';
+import type { Area, Box, El, Stroke, XY, XYZ } from '../core/types';
+import { area, boxGrow, boxHit, boxOf, boxOk, boxUnion, closestOnSeg, dist, inPoly, mt, ortho, packStroke, r1, snapGrid, thinStroke, type PP } from '../core/geom';
+import { ayniDuzlem, dikDuzlem, duzleme, isabet, isinKes, modelKutusu, nesnesi, normal, otele, uzaklik, uzaya, V, zemindeKalir, ZEMIN, type Duzlem, type Kenar, type Model, type Yuz } from '../core/hacim';
+import { drawBase, drawEl, drawEls, elsBox, KAGIT, murekkep, type Draw } from '../canvas/render';
+import { BasincOku, CanliCizgi, ortu, uc as ucBilgi } from '../canvas/murekkep';
+import { hitEl, silgiBol, yaziyor, type Editor } from '../canvas/editor';
+import { araDurus, GOZ, ICFOV, Kamera, type Durus } from './kamera';
+import { Sahne, type Yaprak } from './sahne';
+
+const MAVI = '#2563EB', UYARI = '#D7262B', UC = 200, KALEMLER = ['kalem', 'kursun', 'kara', 'komur', 'firca', 'kece', 'sulu', 'fosfor'], /** alçak duvar, cm */ ALCAK = 120, /** uzaktan çizilen çizgi yakından kalas gibi görünmesin: kalınlık en az bu ölçekte sayılır, piksel/cm */ INCE = 1.25;
+/** Kalemin tuttuğu yüzey. d: yüze paralel kaydırma */
+export interface Tutulan { ref: string; ad: string; tab: Duzlem; d: number; en?: number }
+type Bakis = 'izo' | 'ust' | 'goz';
+type Drag =
+  | { t: 'ciz'; id: number; cz: CanliCizgi; tahmin: PP[]; bs: BasincOku; m: Stroke['m']; col: string; w: number; pen: boolean; at: number; hold?: ReturnType<typeof setTimeout>; duz?: [XY, XY]; from: XY; y: Tutulan; d: Duzlem; z: number; uzak: number }
+  | { t: 'sekil'; id: number; k: 'cizgi' | 'dikdortgen' | 'olcu' | 'kur'; a: XY; b: XY; moved: boolean; y: Tutulan; d: Duzlem; z: number }
+  | { t: 'sil'; id: number; last: XY; hit: Map<string, El[] | null>; tol: number }
+  | { t: 'cek'; id: number; e: Area; o: XYZ; n: XYZ; s0: number; h: number }
+  | { t: 'dondur' | 'kaydir'; id: number; last: XY; from: XY; p: XYZ | null; tap: boolean; esik: number };
+
+export class UcEditor {
+  K = new Kamera(); readonly kok: HTMLElement; private s: Sahne; private ust: HTMLElement; private m: HTMLCanvasElement; private u: HTMLCanvasElement; private l: HTMLCanvasElement; private mc: CanvasRenderingContext2D; private uk: CanvasRenderingContext2D; private lc: CanvasRenderingContext2D;
+  private D = 1; private raf = 0; private dM = true; private dY = true; private dC = true; private dL = true; private dU = false; private hareket = false; private durT?: ReturnType<typeof setTimeout>; private bos?: ReturnType<typeof setTimeout>; private yavas?: ReturnType<typeof setTimeout>; private asili = false; private temiz: (() => void)[] = []; private yer = { x: 0, y: 0 };
+  private mod: Model | null = null; private onbellek = new Map<string, { els: El[]; ek: string; kutu: Box; imza: object }>(); private drag: Drag | null = null; private touches = new Map<number, XY>(); private pinch: { d: number; c: XY; p: XYZ | null } | null = null; private tap: { n: number; t: number; son: number; moved: boolean; bas: Map<number, XY>; k: Durus } | null = null;
+  private penAt = -1e9; private penTemas = -1e9; private hover: { y: Tutulan; p: XY; s: XY } | null = null; private hoverS: XY | null = null; private space = false; private anim = 0; private snapAt: XY | null = null; private noktalar: { d: Duzlem; l: XY[] } | null = null;
+  /** dokunarak tutulan yüzey: kalem nereye değerse değsin buna çizer */ kilit: Tutulan | null = null; /** son çizilen yüzey: aynı düzlemdeki komşu yüzde de sürer */ private son: Tutulan | null = null; /** çekilecek alan ya da kütle */ secili: string | null = null; /** çizilecek çizgiden yeni düzlem kurulur */ kur = false; bakis: Bakis = 'izo';
+  /** true: 3B önde; false: plan ya da karşıdan bakılan yüzey önde */ onde = false; private sakla: { d: Durus; goz: boolean } | null = null;
+
+  constructor(host: HTMLElement, private app: App, private ed: Editor) {
+    const mk = (n: string, k: HTMLElement) => { const c = document.createElement('canvas'); c.className = n; c.setAttribute('aria-hidden', 'true'); k.append(c); return c; };
+    this.kok = document.createElement('div'); this.kok.className = 'tuval uc gizle'; this.kok.setAttribute('role', 'application'); this.kok.setAttribute('aria-label', '3B çizim alanı'); host.after(this.kok); const c = mk('uc-sahne', this.kok);
+    try { this.s = new Sahne(c, this.K); } catch (e) { this.kok.remove(); throw e; }
+    this.ust = document.createElement('div'); this.ust.className = 'tuval-ust'; this.kok.append(this.ust); this.m = mk('tuval-murekkep', this.ust); this.u = mk('tuval-uc', this.ust); this.l = mk('tuval-canli', this.ust); this.mc = this.m.getContext('2d')!; this.uk = this.u.getContext('2d')!; this.lc = this.l.getContext('2d')!;
+    const ro = new ResizeObserver(() => this.resize()); ro.observe(this.kok); this.temiz.push(() => ro.disconnect(), () => { ed.ucDus = null; }); ed.ucDus = (id, e, son) => { app.place = son === 'surukle' ? id : null; if (son === 'birak' && this.ust.contains(document.elementFromPoint(e.clientX, e.clientY))) this.tefrisKoy(this.pos(e), id); };
+    this.temiz.push(app.onCanvas((k) => { if (k === 'sayfa') { this.birak(); this.onbellek.clear(); if (!app.kagit && !this.anim) this.yeniSayfa(); } if (k !== 'ustte') { this.dM = this.dY = true; if (this.asili && app.mesgul) return; } if (k === 'ustte' && this.kur && !['cizgi', 'sec', 'el'].includes(app.prefs.tool)) this.kur = false; this.dL = this.dC = true; this.ask(); }));
+    const on = (t: EventTarget, e: string, f: (x: any) => void, o?: AddEventListenerOptions) => { t.addEventListener(e, f, o); this.temiz.push(() => t.removeEventListener(e, f, o)); }, cek = (v: boolean) => { clearTimeout(this.yavas); this.yavas = setTimeout(() => document.body.classList.toggle('ciziyor', v), v ? 120 : 420); };
+    on(this.ust, 'pointerdown', (e) => { this.down(e); if (this.drag || this.pinch) cek(true); }); on(this.ust, 'pointermove', (e) => this.mv(e)); on(this.ust, 'pointerup', (e) => { this.up(e); if (!this.drag) cek(false); }); on(this.ust, 'pointercancel', (e) => { this.up(e, true); if (!this.drag) cek(false); }); on(this.ust, 'lostpointercapture', (e) => { if (this.drag?.id === e.pointerId || this.touches.has(e.pointerId)) this.up(e, true); });
+    on(this.ust, 'pointerleave', () => { this.hover = this.hoverS = null; this.dC = this.dL = true; this.ask(); }); on(this.ust, 'wheel', (e) => this.wheel(e), { passive: false }); on(this.ust, 'contextmenu', (e) => e.preventDefault()); on(this.ust, 'touchstart', (e) => e.preventDefault(), { passive: false }); on(this.ust, 'dblclick', (e) => { if (['sec', 'el'].includes(app.prefs.tool)) { const y = this.altinda(this.pos(e)); if (y && y.y.ref !== 'zemin') { this.tut(y.y); this.karsidan(); } } });
+    on(window, 'keydown', (e) => { if (e.code === 'Space' && this.onde && !yaziyor(e.target)) { this.space = true; e.preventDefault(); } }); on(window, 'keyup', (e) => { if (e.code === 'Space') this.space = false; }); on(window, 'blur', () => { this.space = false; });
+    on(c, 'webglcontextlost', (e) => e.preventDefault()); on(c, 'webglcontextrestored', () => { this.dM = this.dY = this.dC = true; this.onbellek.clear(); this.ask(); });
+    on(document, 'pointerdown', (e) => { if (this.asili && !app.kalemde && !this.ust.contains(e.target)) this.isle(); }, { capture: true }); this.resize();
+  }
+  destroy() { this.temiz.forEach((f) => f()); cancelAnimationFrame(this.raf); cancelAnimationFrame(this.anim); clearTimeout(this.durT); clearTimeout(this.bos); clearTimeout(this.yavas); document.body.classList.remove('ciziyor'); this.app.kalemde = false; this.app.setMesgul(false); this.s.yok(); this.kok.remove(); this.ed.uyku = false; }
+  private resize() { const r = this.kok.getBoundingClientRect(); if (!r.width || !r.height) return; this.yer = { x: r.left, y: r.top }; this.D = Math.min(3, devicePixelRatio || 1, Math.max(1, Math.sqrt(7e6 / (r.width * r.height)))); this.K.w = r.width; this.K.h = r.height; this.s.boy(r.width, r.height, this.D); for (const c of [this.m, this.l]) { c.width = Math.round(r.width * this.D); c.height = Math.round(r.height * this.D); } this.u.width = this.u.height = Math.round(UC * this.D); this.u.style.cssText = `width:${UC}px;height:${UC}px;visibility:hidden`; this.dC = this.dL = true; this.ask(); }
+  get sayac() { return this.s.sayac; }
+  private get tema() { return KAGIT[this.app.prefs.paper]; }
+  private get kes() { return this.app.prefs.tamDuvar || this.K.goz || this.app.kagit || this.tamGecici ? 0 : ALCAK; } private tamGecici = false;
+  /** Arayüz durumu değişti */ private haber() { this.dL = this.dC = true; this.ask(); this.app.changed(); }
+
+  /* ================= kare ================= */
+  private ask() { if (!this.raf && this.onde) this.raf = requestAnimationFrame(() => { this.raf = 0; this.kare(); }); }
+  private temaAd = '';
+  private kare() {
+    if (this.dM) { this.dM = false; const m = this.app.model(this.kes), t = this.app.prefs.paper; if (t !== this.temaAd) { this.temaAd = t; this.s.tema(this.tema); this.mod = null; this.onbellek.clear(); this.dY = true; } if (m !== this.mod) { this.mod = m; this.s.model(m, this.kutu(), m.h); this.dY = this.dC = true; this.noktalar = null; this.kilitTaze(); } }
+    if (this.dY) { this.dY = false; this.s.yaprakKoy(this.yaprakListe()); this.dC = true; }
+    if (this.dC) { this.dC = false; this.vurgula(); this.s.uydur(this.hareket, this.solukId()); this.s.ciz(); if (!this.drag || this.drag.t !== 'ciz') this.murekkepSil(); this.dL = true; }
+    if (this.dL) { this.dL = false; this.paintL(); } if (this.dU) this.paintU();
+  }
+  /** Sahnenin kapladığı yer */
+  private kutu(): Box { const m = this.app.model(this.kes); let b = modelKutusu(m); const e = elsBox(this.app.plan()); if (boxOk(e)) b = boxOk(m.kutu) ? boxUnion(b, e) : e; return boxOk(b) ? b : [-300, -200, 300, 200]; }
+
+  /* ---- yüzeylerin resmi ---- */
+  private yaprakListe(): Yaprak[] {
+    const { app } = this, P = app.prefs, gr = new Map<string, El[]>(), sil = this.drag?.t === 'sil' ? this.drag.hit : null, out: Yaprak[] = []; for (const e0 of app.gorunen()) { if (!e0.yz && !(e0.k === 'stroke' || e0.k === 'line' || e0.k === 'dim' || e0.k === 'note' || e0.k === 'img' || e0.k === 'area' || zemindeKalir(e0))) continue; if (e0.k === 'area' && e0.h) continue; const l = sil?.has(e0.id) ? sil.get(e0.id) ?? [] : [e0], k = e0.yz ?? ''; if (l.length) { const g = gr.get(k); if (g) g.push(...l); else gr.set(k, [...l]); } }
+    const A = P.baseGor ? app.base : null, vis = { ...P.baseVis, duvar: false, tefris: false }, altta = !!A && (A.lines.length > 0 || A.images.length > 0 || A.texts.length > 0 || A.axes.length > 0 || (P.baseVis.mekan && A.rooms.length > 0)); if (altta && !gr.has('')) gr.set('', []);
+    for (const [id, els] of gr) {
+      const d = id ? app.duzlem(id) : ZEMIN; if (!d) continue; const ek = [P.paper, P.baseOp, id ? '' : JSON.stringify(vis) + altta, app.layers.map((l) => l.id + l.op).join(), els.filter((e) => e.k === 'img').map((e) => !!app.image((e as { hash: string }).hash)).join()].join('|'), once = this.onbellek.get(id); let o = once;
+      if (!o || o.ek !== ek || o.els.length !== els.length || o.els.some((e, i) => e !== els[i]) || (!id && (o as any).A !== A)) { let b = elsBox(els); if (!id && altta) { const q = [...A!.rooms.flatMap((r) => r.outline), ...A!.images.flatMap((i): XY[] => [[i.x, i.y], [i.x + i.w, i.y + i.h]]), ...A!.texts.flatMap((t): XY[] => [[t.at[0] - 50, t.at[1] - 50], [t.at[0] + 300, t.at[1] + t.h * 2]]), ...A!.axes.flatMap((a) => [a.a, a.b]), ...A!.lines.flatMap((l) => { const p: XY[] = []; for (let i = 0; i + 1 < l.p.length; i += 2) p.push([l.p[i], l.p[i + 1]]); return p; })]; if (q.length) { const k = boxOf(q); b = boxOk(b) ? boxUnion(b, k) : k; } } if (!boxOk(b)) continue; b = boxGrow(b, 6).map((v, i) => (i < 2 ? Math.floor(v / 10) : Math.ceil(v / 10)) * 10) as Box; o = Object.assign({ els, ek, kutu: b, imza: {} }, { A }); this.onbellek.set(id, o); }
+      const kopya = o; out.push({ id, d: id ? d : { ...ZEMIN, o: [0, 0, 0.2] }, kutu: kopya.kutu, imza: kopya.imza, ciz: (c, b, k) => this.yaprakCiz(c, b, k, kopya.els, id ? null : altta ? A : null) });
+    }
+    for (const id of this.onbellek.keys()) if (!gr.has(id)) this.onbellek.delete(id); return out;
+  }
+  private yaprakCiz(c: CanvasRenderingContext2D, b: Box, k: number, els: El[], A: App['base']) {
+    const { app } = this, P = app.prefs, ops = new Map(app.layers.map((l) => [l.id, l.op])), sira = new Map(app.layers.map((l, i) => [l.id, i])), d: Draw = { c, z: k / this.D, t: this.tema, img: (h) => app.image(h) }; c.save(); c.setTransform(k, 0, 0, -k, -b[0] * k, b[3] * k); c.lineCap = c.lineJoin = 'round';
+    for (const e of els) if (e.k === 'img') { c.globalAlpha = ops.get(e.L) ?? 1; drawEl(d, e, b); } c.globalAlpha = 1; if (A) { c.globalAlpha = P.baseOp; drawBase(d, A, { ...P.baseVis, duvar: false, tefris: false }, b); c.globalAlpha = 1; }
+    drawEls(d, els, { base: A && P.baseVis.mekan ? A : null, hepsi: app.tum, op: (l) => ops.get(l) ?? 1, sira: (l) => sira.get(l) ?? 99, view: b }); c.restore();
+  }
+
+  /* ================= yüzey ================= */
+  /** Yüzeyin kaydı; plan zemini için null */
+  private yid(y: Tutulan): string | null { return y.ref === 'zemin' && !y.d ? null : this.app.yuzeyAday(y.ref, y.ad, y.tab, y.d, y.en); }
+  /** Kaydı olan yüzey kayıttaki başlangıca göre ölçülür: duvar uzamışsa eski çizimle aynı koordinat kullanılır */
+  private duz(y: Tutulan): Duzlem { const id = this.yid(y); return id ? this.app.duzlem(id) ?? otele(y.tab, y.d) : ZEMIN; }
+  private tutulan = (f: Yuz): Tutulan => ({ ref: f.key, ad: f.ad, tab: f.d, d: 0, ...(f.en !== undefined ? { en: f.en } : {}) });
+  private zemin = (d = 0): Tutulan => ({ ref: 'zemin', ad: 'Zemin', tab: ZEMIN, d });
+  /** Plan değişince tutulan yüzey yeni yerine gider; nesnesi silindiyse bırakılır */
+  private kilitTaze() { const f = (y: Tutulan | null) => { if (!y || y.ref === 'zemin' || y.ref.startsWith('s:')) return y; const n = this.mod!.bul.get(y.ref); return n ? { ...y, tab: n.d, ...(n.en !== undefined ? { en: n.en } : {}) } : null; }; this.kilit = f(this.kilit); this.son = f(this.son); if (this.secili && !this.app.hepsi.some((e) => e.id === this.secili)) this.secili = null; }
+  /** Tutulan ya da son çizilen yüzeyde eşyanın arkasında kalan çizgi soluk görünür */
+  private solukId() { const y = this.kilit ?? this.son; return y ? this.yid(y) : null; }
+  /** Kalemin altındaki yüzey ve üstündeki yeri. Kilit varsa hep odur; yoksa ilk değen yüz, hiçbiri yoksa zemin. */
+  private altinda(s: XY, kilitli = true): { y: Tutulan; d: Duzlem; p: XY; t: number } | null {
+    const { o, y } = this.K.isin(s), ver = (k: Tutulan) => { const d = this.duz(k), h = isinKes(o, y, d); return h && { y: k, d, p: h.p, t: h.t }; }; if (kilitli && this.kilit) return ver(this.kilit); if (kilitli && this.surer(s)) { const k = ver(this.suren!.y), b = k && this.yuzKutusu(k.y); if (k && (!b || boxHit(boxGrow(b, 5), [...k.p, ...k.p]))) return k; }
+    const h = this.mod && isabet(this.mod, o, y); if (h) { const w = V.art(o, y, h.t), n = h.yuz; if (this.son && !this.son.d) { const d = this.duz(this.son); if (Math.abs(uzaklik(d, w)) < 0.4 && ayniDuzlem(d, n.d)) return ver(this.son); } return ver(this.tutulan(n)); }
+    const z = ver(this.zemin()); return z && z.t < Math.max(6000, this.K.r * 6) ? z : null;
+  }
+  /** Süren çizim: az önceki çizginin dibinden başlayan yeni çizgi, önünde eşya da dursa aynı yüzeyde kalır */
+  private suren: { y: Tutulan; at: number; n: number; l: XYZ[] } | null = null;
+  private surer(s: XY) { const q = this.suren; if (!q || performance.now() - q.at > 3500 || this.app.hepsi.length < q.n) return false; return q.l.some((w) => { const v = this.K.ekran(w); return !!v && dist(v, s) < 26; }); }
+  private surdur(y: Tutulan, d: Duzlem, l: XY[]) { const a = Math.max(1, Math.ceil(l.length / 40)); this.suren = { y, at: performance.now(), n: this.app.hepsi.length, l: l.filter((_, i) => i % a === 0 || i === l.length - 1).map((p) => uzaya(d, p)) }; }
+  /** Kaydırılmış ya da serbest yüzeydeki çizime dokunuldu mu */
+  private asiliYuzey(s: XY, tMax: number): { y: Tutulan; t: number } | null {
+    const { o, y } = this.K.isin(s); let en: { y: Tutulan; t: number } | null = null; for (const [id, g] of this.onbellek) { const k = id && this.app.yuzey(id); if (!k || (!k.d && this.mod?.bul.has(k.ref))) continue; const d = this.app.duzlem(id)!, h = isinKes(o, y, d); if (!h || h.t > tMax || (en && en.t < h.t)) continue; const tol = 12 / this.K.olcek(uzaya(d, h.p)); if (g.els.some((e) => hitEl(e, h.p, tol))) en = { y: { ref: k.ref, ad: k.ad, tab: this.mod?.bul.get(k.ref)?.d ?? { o: k.o, u: k.u, v: k.v }, d: k.d ?? 0, en: k.en }, t: h.t }; } return en;
+  }
+  /** Yüzeyi kilitler; null bırakır */
+  tut(y: Tutulan | null) { this.kilit = y; this.kur = false; this.hover = null; this.noktalar = null; if (y) this.son = y; this.suren = null; this.haber(); }
+  /** Kilitli yüzeyi baktığı yönde kaydırır */
+  kaydirYuzey(k: number) { const y = this.kilit; if (!y) return; this.kilit = this.son = { ...y, d: r1(y.d + k) }; this.noktalar = null; this.haber(); }
+  kurBasla() { this.kur = !this.kur; this.haber(); }
+  private duzlemKurBitir(d: Duzlem, a: XY, b: XY) { const n = dikDuzlem(d, a, b, this.K.goz3), k = [...n.o, ...normal(n)].map((v) => Math.round(v * 100) / 100); this.kur = false; const Y = Math.abs(normal(n)[2]) > 0.99; this.tut({ ref: 's:' + k.join(','), ad: Y ? 'Yatay düzlem' : 'Düzlem', tab: n, d: 0 }); this.kon = duzleme(n, uzaya(d, [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2])); }
+  private kon: XY = [0, 0];
+  private yuzKenari(y: Tutulan, d: Duzlem): Kenar[] { return this.mod && !y.d ? this.mod.kenar.filter((k) => y.ref.startsWith(k.id) && k.s !== 'cam' && Math.abs(uzaklik(d, k.a)) < 0.6 && Math.abs(uzaklik(d, k.b)) < 0.6) : []; }
+  private vurgula() {
+    const l: Parameters<Sahne['vurgu']>[0] = [], ek = (y: Tutulan, koyu: boolean) => { if (y.ref === 'zemin') return; const f = this.mod?.yuz.filter((q) => q.key === y.ref) ?? []; l.push({ yuz: y.d ? f.map((q) => ({ ...q, d: otele(q.d, y.d) })) : f, kenar: this.yuzKenari(y, otele(y.tab, y.d)), koyu }); };
+    if (this.kilit) ek(this.kilit, true); else if (this.hover && !this.drag && !this.hareket) ek(this.hover.y, false); this.s.vurgu(l);
+    const g = this.drag, y = this.kilit ?? (g && 'y' in g ? g.y : this.ciziyorMu ? this.hover?.y ?? null : null); if (!y || !this.app.prefs.showGrid || (this.hareket && !this.kilit)) { this.s.izgara(null); return; } const d = this.duz(y), h = this.hoverS && isinKes(this.K.isin(this.hoverS).o, this.K.isin(this.hoverS).y, d); this.s.izgara(d, h ? h.p : this.kon, this.app.prefs.grid, this.app.prefs.gridTip === 'cizgi', this.yuzKutusu(y));
+  }
+  /** Izgara yüzün dışına taşmaz: kesik duvarda da tam boyu gösterir */
+  private yuzKutusu(y: Tutulan): Box | null { const l = y.ref === 'zemin' ? [] : this.app.model(0).yuz.filter((f) => f.key === y.ref).flatMap((f) => f.parca.flat()); return l.length ? boxOf(l) : null; }
+  private get ciziyorMu() { const t = this.app.prefs.tool; return this.kur || KALEMLER.includes(t) || ['cizgi', 'dikdortgen', 'olcu'].includes(t); }
+
+  /* ================= bakış ================= */
+  private pad(): [number, number, number, number] { const p = this.ed.pad(); return [p[0] + 14, p[1] + 14, p[2] + 14, p[3] + 14]; }
+  private sigar(yaw: number, pitch: number) { return this.K.sigdir(this.kutu(), this.kes || this.app.katH, yaw, pitch, this.pad()); }
+  private animate(b: Durus, ms: number, o: { kes?: [number, number]; son?: () => void } = {}) {
+    cancelAnimationFrame(this.anim); this.anim = 0; const a = this.K.durus, t0 = performance.now(), K = this.K; if (matchMedia('(prefers-reduced-motion: reduce)').matches) ms = 0; const bit = () => { this.anim = 0; K.koy(b); K.kes = o.kes?.[1] ?? 0; this.hareket = false; this.dC = this.dL = true; o.son?.(); this.ask(); }; if (!ms) { bit(); return; } this.isle(); this.hareket = true;
+    const f = () => { const k = Math.min(1, (performance.now() - t0) / ms); if (k >= 1) { bit(); return; } const q = k < 0.5 ? 4 * k ** 3 : 1 - (-2 * k + 2) ** 3 / 2; K.koy(araDurus(a, b, q)); K.kes = o.kes ? o.kes[0] + (o.kes[1] - o.kes[0]) * q : 0; this.dC = this.dL = true; this.anim = requestAnimationFrame(f); this.kareHemen(); }; this.anim = requestAnimationFrame(f);
+  }
+  private kareHemen() { if (this.raf) { cancelAnimationFrame(this.raf); this.raf = 0; } this.kare(); }
+  private goster(v: boolean) { this.onde = v; this.kok.classList.toggle('gizle', !v); this.ed.uyku = v; if (v) { this.dM = this.dY = this.dC = true; this.ask(); } else { this.iptal(); this.murekkepSil(); } }
+  /** Planın üstünden ayağa kalkar */
+  ac() { const c = this.ed.cam; this.K.goz = false; this.bakis = 'izo'; this.kilit = this.son = this.hover = null; this.secili = null; this.app.sel = new Set(); this.goster(true); this.K.koy(this.K.karsi(ZEMIN, c.x, c.y, c.z)); this.kareHemen(); this.animate(this.sakla && !this.sakla.goz ? this.sakla.d : this.sigar(-Math.PI / 2 + 0.52, 0.72), 620); this.app.changed('ustte'); }
+  /** Plana iner */
+  kapat(bitti: () => void) { if (!this.onde) { bitti(); return; } this.kilit = null; if (!this.K.goz) this.sakla = { d: this.K.durus, goz: false }; const c = this.ed.cam; this.K.goz = false; this.dM = true; this.animate(this.K.karsi(ZEMIN, c.x, c.y, c.z), 420, { son: () => { this.goster(false); bitti(); } }); }
+  private yeniSayfa() { this.kilit = this.son = this.hover = null; this.secili = null; this.sakla = null; this.mod = null; if (!this.onde) return; this.K.goz = false; this.bakis = 'izo'; this.dM = this.dY = true; this.K.koy(this.sigar(-Math.PI / 2 + 0.52, 0.72)); }
+  /** Kilitli yüzeyin karşısına geçer: orada bütün 2B araçlar çalışır */
+  karsidan() {
+    const y = this.kilit; if (!y) return; const id = this.yid(y); if (!id) return; this.isle(); this.sakla = { d: this.K.durus, goz: this.K.goz }; const d = this.duz(y); this.K.goz = false; this.tamGecici = true; this.dM = true; this.anim = -1; this.app.kagitAc(id); this.anim = 0; this.ed.uyku = false; const B = this.bolum(d); if (B) this.ed.fit(B); const c = this.ed.cam, b = this.K.karsi(d, c.x, c.y, c.z);
+    this.animate(b, 460, { kes: [0, Math.max(3, b.r - 130)], son: () => { this.kok.classList.add('solan'); setTimeout(() => { this.kok.classList.remove('solan'); this.tamGecici = false; this.goster(!this.app.kagit); }, 130); } });
+  }
+  /** Uzun duvarda yalnız dokunulan odanın bölümüne bakılır: iki yandaki kesilen duvarların arası */
+  private bolum(d: Duzlem): Box | null {
+    const g = this.app.gorunus?.gor; if (!g || Math.abs(normal(d)[2]) > 0.1) return null; const u = this.kon[0]; let a = -Infinity, b = Infinity; for (const k of g.parca) if (k.t === 'kesit') { const q = boxOf(k.p); if (q[2] <= u + 1) a = Math.max(a, q[2]); else if (q[0] >= u - 1) b = Math.min(b, q[0]); } return isFinite(a) && isFinite(b) && b - a > 60 ? [a - 25, -25, b + 25, this.app.katH + 25] : null;
+  }
+  /** Karşıdan bakıştan 3B'ye döner */
+  don() { const id = this.app.kagit; if (!id) return; const d = this.app.duzlem(id), c = { ...this.ed.cam }; this.anim = -1; this.app.kagitAc(null); this.anim = 0; const s = this.sakla; this.goster(true); if (!d) { this.yeniSayfa(); this.ask(); return; } const b = this.K.karsi(d, c.x, c.y, c.z); this.K.goz = false; this.K.koy(b); this.K.kes = Math.max(3, b.r - 130); this.K.goz = !!s?.goz; this.kareHemen(); this.animate(s?.d ?? this.sigar(-Math.PI / 2 + 0.52, 0.72), 460, { kes: [Math.max(3, b.r - 130), 0] }); this.app.changed(); }
+  bak(b: Bakis) {
+    this.isle(); const K = this.K, once = K.goz; this.bakis = b; K.goz = false; this.dM = true; if (b === 'izo') { const y = once || K.pitch > 1.4 ? -Math.PI / 2 + 0.52 : (Math.floor((K.yaw - 0.52) / (Math.PI / 2) + 1.001) * Math.PI) / 2 + 0.52; this.animate(this.sigar(y, 0.72), 420); } else if (b === 'ust') { const c = this.ed.cam; this.animate(once ? K.karsi(ZEMIN, c.x, c.y, c.z) : { ...this.sigar(-Math.PI / 2, Math.PI / 2) }, 420); }
+    else { const g = this.odaIci(); this.animate(g, 620, { son: () => { K.goz = true; K.yere(); this.dM = true; } }); } this.haber();
+  }
+  /** Göz hizası: bakılan odada, en uzağı gören yerde durur; koridordaysa en büyük odaya geçer */
+  private odaIci(): Durus {
+    const od = this.app.base?.rooms ?? [], t = this.K.t, b = this.kutu(), G = (y: number, c: XY, s: number): Durus => { const u: XY = [Math.cos(y), Math.sin(y)]; return { t: [c[0] + u[0] * (s - 200), c[1] + u[1] * (s - 200), GOZ - 6], yaw: y, pitch: 0.03, r: 200, fov: ICFOV }; };
+    if (!od.length) return G(this.K.yaw, [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2], 0.55 * Math.hypot(b[2] - b[0], b[3] - b[1])); const buyuk = [...od].sort((x, y) => area(y.outline) - area(x.outline))[0], alt = od.find((o) => inPoly([t[0], t[1]], o.outline)), dar = (o: XY[]) => { const q = boxOf(o); return Math.min(q[2] - q[0], q[3] - q[1]) < 200; }, r = (alt && !dar(alt.outline) ? alt : buyuk).outline, q = boxOf(r); let c: XY = [(q[0] + q[2]) / 2, (q[1] + q[3]) / 2]; if (!inPoly(c, r)) c = [t[0], t[1]]; if (!inPoly(c, r)) c = r.reduce((a, p) => [a[0] + p[0] / r.length, a[1] + p[1] / r.length] as XY, [0, 0] as XY);
+    const esya = this.app.model(0).kati.filter((k) => k.s !== 'duvar' && k.z1 > 95 && k.z0 < GOZ).map((k) => ({ p: k.p, b: boxGrow(boxOf(k.p), 25) })), bos = (p: XY) => !esya.some(({ p: l, b }) => p[0] > b[0] && p[0] < b[2] && p[1] > b[1] && p[1] < b[3] && (inPoly(p, l) || l.some((a, i) => closestOnSeg(p, a, l[(i + 1) % l.length]).d < 25))), at = (y: number, s: number): XY => [c[0] + Math.cos(y) * s, c[1] + Math.sin(y) * s], kac = (y: number) => { let s = 0, son = 0; while (s < 1500 && inPoly(at(y, s + 45), r)) { s += 15; if (bos(at(y, s))) son = s; } return son; }; let en = { p: -1, y: 0, s: 0 }; for (let i = 0; i < 24; i++) { const y = this.K.yaw + (i * Math.PI) / 12, s = kac(y), p = s + kac(y + Math.PI) - 60 * Math.min(i, 24 - i) / 12; if (p > en.p) en = { p, y, s }; } return G(en.y, c, en.s);
+  }
+  sigdir() { if (this.K.goz) { this.bak('izo'); return; } this.animate(this.sigar(this.K.yaw, this.K.pitch), 320); }
+  yakinlas(k: number) { this.K.yaklas(k, null); this.oynadi(); }
+  private oynadi() { this.isle(); if (this.bakis === 'ust' && this.K.pitch < 1.5) { this.bakis = 'izo'; this.app.changed(); } this.hareket = true; this.dC = this.dL = true; this.ask(); clearTimeout(this.durT); this.durT = setTimeout(() => { this.hareket = false; this.dC = true; this.ask(); }, 150); }
+  duvarBoy() { this.app.setPrefs({ tamDuvar: !this.app.prefs.tamDuvar }); this.dM = true; this.haber(); }
+
+  /* ================= mürekkep ================= */
+  private kurTuval(c: CanvasRenderingContext2D, d: Duzlem, q: XY, kx = 0, ky = 0) { const y = this.K.yama(d, q); if (!y) return false; const D = this.D; c.setTransform(y[0] * D, y[1] * D, y[2] * D, y[3] * D, (y[4] - kx) * D, (y[5] - ky) * D); return true; }
+  private murekkepSil() { if (!this.asili && !this.mDolu) return; this.asili = this.mDolu = false; this.mc.setTransform(1, 0, 0, 1, 0, 0); this.mc.clearRect(0, 0, this.m.width, this.m.height); } private mDolu = false;
+  /** Bekleyen çizgileri yüzeyin resmine işler */
+  private isle() { clearTimeout(this.bos); if (this.asili) { this.dM = this.dY = this.dC = true; this.kareHemen(); } if (this.app.mesgul && !this.app.kalemde) this.app.setMesgul(false); }
+  private katman(m: Stroke['m'] | null) { const o = m && ortu(m) < 1 ? String(ortu(m)) : '', b = m && ucBilgi(m).carp ? (this.tema.koyu ? 'screen' : 'multiply') : ''; if (this.ust.style.opacity !== o) this.ust.style.opacity = o; if (this.ust.style.mixBlendMode !== b) this.ust.style.mixBlendMode = b; }
+  private yeniCizgi(w: number, m: Stroke['m'], z: number) { const t = this.tema, col = this.app.prefs.col; return new CanliCizgi(w, m, ucBilgi(m).carp ? col : murekkep(col, t), t.bg, 1 / z, this.D, Math.floor(Math.random() * 100)); }
+  private paintU() {
+    this.dU = false; const g = this.drag; if (g?.t !== 'ciz' || g.duz) { this.u.style.visibility = 'hidden'; return; } const l = g.cz.uclar, c = this.uk, s = this.K.ekran(uzaya(g.d, [l[1].x, l[1].y])); if (!s) return; const X = Math.round(s[0] - UC / 2), Y = Math.round(s[1] - UC / 2);
+    c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, this.u.width, this.u.height); if (this.kurTuval(c, g.d, [l[1].x, l[1].y], X, Y)) g.cz.uc(c, [...l, ...g.tahmin]); this.u.style.transform = `translate(${X}px,${Y}px)`; this.u.style.visibility = 'visible';
+  }
+  private bitirCizgi(g: Extract<Drag, { t: 'ciz' }>, cz = g.cz) {
+    const u = g.z > 3 ? 100 : 10, b = ucBilgi(g.m), dk = b.kuru || b.sulu ? { d: +cz.olcek.toPrecision(3), f: cz.f } : {}; let p = cz.pts; if (p.length === 1) p = [p[0], { ...p[0], x: p[0].x + 1 / u }]; p = thinStroke(p, Math.max(0.5 / u, 0.15 / g.z)); const id = this.yid(g.y);
+    const son = cz.uclar[1]; if (this.kurTuval(this.mc, g.d, [son.x, son.y])) cz.uc(this.mc); this.asili = true; this.app.addStroke({ k: 'stroke', L: this.app.cizKat, m: g.m, col: g.col, w: g.w, p: packStroke(p, u), ...(u === 10 ? {} : { u }), ...dk, ...(id ? { yz: id } : {}) } as any); if (ortu(g.m) < 1) this.isle();
+  }
+
+  /* ================= yakalama ================= */
+  private adaylar(d: Duzlem, y: Tutulan): XY[] { if (this.noktalar && ayniDuzlem(this.noktalar.d, d) && this.noktalar.d.o.every((v, i) => v === d.o[i])) return this.noktalar.l; const l: XY[] = []; /* eşyanın köşesi yalnız o eşyaya çizerken yakalar */ for (const k of this.mod?.kenar ?? []) if (k.s === 'duvar' || k.s === 'kutle' || k.s === 'merdiven' || y.ref.startsWith(k.id)) for (const p of [k.a, k.b]) if (Math.abs(uzaklik(d, p)) < 0.6) l.push(duzleme(d, p)); const id = this.yid(y); for (const e of this.app.gorunen()) if ((e.yz ?? null) === id) { if (e.k === 'line' || e.k === 'area') l.push(...e.p); else if (e.k === 'dim') l.push(e.a, e.b); } this.noktalar = { d, l }; return l; }
+  private yakala(p: XY, d: Duzlem, y: Tutulan, z: number, from?: XY, serbest = false): XY {
+    this.snapAt = null; if (serbest) return p; const P = this.app.prefs, dik = from && P.dik ? ortho(from, p, 180, 90) : null; if (P.snap) { let en = 10 / z, q: XY | null = null; for (const a of this.adaylar(d, y)) { const u = dist(a, p); if (u < en && !(from && dist(a, from) < 0.01)) { en = u; q = a; } } if (q) { const o = dik ?? (from && ortho(from, p, 4)); if (from && o && o !== p) { const yat = Math.abs(o[1] - from[1]) < 1e-6, dus = Math.abs(o[0] - from[0]) < 1e-6; if ((yat && Math.abs(q[1] - from[1]) > 0.5) || (dus && Math.abs(q[0] - from[0]) > 0.5)) { this.snapAt = q; return yat ? [r1(q[0]), from[1]] : [from[0], r1(q[1])]; } } this.snapAt = q; return q; } }
+    if (from) { const o = dik ?? (P.snap ? ortho(from, p, 4) : p); if (o !== p) { const L = dist(from, o); if (P.grid && L > 0) { const k = (Math.round(L / P.grid) * P.grid) / L; return [r1(from[0] + (o[0] - from[0]) * k), r1(from[1] + (o[1] - from[1]) * k)]; } return [r1(o[0]), r1(o[1])]; } } const g = snapGrid(p, P.grid); return [r1(g[0]), r1(g[1])];
+  }
+
+  /* ================= yardımcı katman ================= */
+  private yol(c: CanvasRenderingContext2D, l: XYZ[], kapa = false) { c.beginPath(); let ilk = true; for (const p of kapa ? [...l, l[0]] : l) { const s = this.K.ekran(p); if (!s) { ilk = true; continue; } if (ilk) c.moveTo(...s); else c.lineTo(...s); ilk = false; } }
+  private etiket(c: CanvasRenderingContext2D, s: XY, t: string) { c.font = "500 13px 'IBM Plex Mono', monospace"; const w = c.measureText(t).width + 16, x = Math.min(Math.max(6, s[0] + 16), this.K.w - w - 6), y = Math.max(8, s[1] - 38); c.fillStyle = '#1E2530'; c.beginPath(); c.roundRect(x, y, w, 26, 7); c.fill(); c.fillStyle = '#fff'; c.textBaseline = 'middle'; c.fillText(t, x + 8, y + 13.5); }
+  /** Seçili alanın ya da kütlenin çekme kolu */
+  private kol(): { e: Area; o: XYZ; n: XYZ; uc: XYZ } | null { const e = this.secili && !this.app.readonly ? this.app.hepsi.find((x) => x.id === this.secili) : undefined; if (e?.k !== 'area') return null; const d = e.yz ? this.app.duzlem(e.yz) : ZEMIN; if (!d) return null; const p = e.p.reduce((a, q) => [a[0] + q[0] / e.p.length, a[1] + q[1] / e.p.length] as XY, [0, 0] as XY), n = normal(d), o = uzaya(d, p), h = this.drag?.t === 'cek' ? this.drag.h : e.h ?? 0; return { e, o, n, uc: V.art(o, n, h) }; }
+  private paintL() {
+    const c = this.lc, D = this.D, g = this.drag, K = this.K, kol = this.anim ? null : this.kol(), z = this.app.prefs.tool === 'silgi' && !this.app.prefs.silNesne && this.hoverS; c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, this.l.width, this.l.height); const dolu = !!(kol || z || (g && g.t !== 'dondur' && g.t !== 'kaydir') || this.snapAt); this.l.style.visibility = dolu ? '' : 'hidden'; if (!dolu) return; c.setTransform(D, 0, 0, D, 0, 0); c.lineCap = c.lineJoin = 'round';
+    const d = g && 'd' in g ? g.d : null; if (g?.t === 'ciz' && g.duz) { c.strokeStyle = murekkep(g.col, this.tema); c.lineWidth = g.w * g.z; this.yol(c, g.duz.map((p) => uzaya(g.d, p))); c.stroke(); }
+    if (g?.t === 'sekil' && d) { const b = g.k === 'dikdortgen', l: XY[] = b ? [g.a, [g.b[0], g.a[1]], g.b, [g.a[0], g.b[1]]] : [g.a, g.b], S = K.ekran(uzaya(d, g.b)); c.strokeStyle = g.k === 'kur' || g.k === 'olcu' ? MAVI : murekkep(this.app.prefs.col, this.tema); c.lineWidth = g.k === 'cizgi' ? Math.max(1, this.app.prefs.w.cizgi) : 1.8; if (g.k === 'kur') c.setLineDash([7, 5]); this.yol(c, l.map((p) => uzaya(d, p)), b); if (b) { c.save(); c.globalAlpha = 0.13; c.fillStyle = c.strokeStyle as string; c.fill(); c.restore(); } c.stroke(); c.setLineDash([]); const dv = Math.abs(d.v[2]) > 0.9; if (S && g.moved) this.etiket(c, S, b ? `${Math.round(Math.abs(g.b[0] - g.a[0]))} × ${Math.round(Math.abs(g.b[1] - g.a[1]))}` : `${mt(dist(g.a, g.b))}${dv ? ` · kot ${Math.round(g.b[1])}` : ''}`); }
+    if (kol) {
+      const h = g?.t === 'cek' ? g.h : null, d0 = kol.e.yz ? this.app.duzlem(kol.e.yz)! : ZEMIN, alt = kol.e.p.map((p) => uzaya(d0, p)); c.strokeStyle = MAVI; c.lineWidth = 1.8; if (h !== null) { const ust = alt.map((p) => V.art(p, kol.n, h)); this.yol(c, alt, true); c.stroke(); this.yol(c, ust, true); c.fillStyle = 'rgba(37,99,235,.1)'; c.fill(); c.stroke(); alt.forEach((p, i) => { this.yol(c, [p, ust[i]]); c.stroke(); }); } else { this.yol(c, alt.map((p) => V.art(p, kol.n, kol.e.h ?? 0)), true); c.stroke(); }
+      const u = K.ekran(kol.uc), v = this.kolUcu(kol); if (u && v) { c.beginPath(); c.moveTo(...u); c.lineTo(...v); c.stroke(); c.fillStyle = MAVI; c.beginPath(); c.arc(...v, 8, 0, 7); c.fill(); const a = Math.atan2(v[1] - u[1], v[0] - u[0]); c.strokeStyle = '#fff'; c.beginPath(); for (const q of [-1, 1]) { c.moveTo(v[0] + 3.5 * Math.cos(a), v[1] + 3.5 * Math.sin(a)); c.lineTo(v[0] + 3.5 * Math.cos(a + (q * 2.3)), v[1] + 3.5 * Math.sin(a + (q * 2.3))); } c.stroke(); if (h !== null) this.etiket(c, v, `${Math.round(h)} cm`); }
+    }
+    if (this.snapAt && d) { const s = K.ekran(uzaya(d, this.snapAt)); if (s) { c.strokeStyle = MAVI; c.lineWidth = 2; c.strokeRect(s[0] - 5, s[1] - 5, 10, 10); } }
+    if (z) { c.strokeStyle = this.tema.soft; c.lineWidth = 1.2; c.beginPath(); c.arc(...z, this.app.prefs.w.silgi / 2, 0, 7); c.stroke(); } if (g?.t === 'sil' && this.app.prefs.silNesne) { c.strokeStyle = UYARI; c.lineWidth = 1.4; c.beginPath(); c.arc(...g.last, 9, 0, 7); c.stroke(); }
+  }
+  /** Kolun ekrandaki ucu: yüzeyden dışarı 34 piksel; yön göze bakıyorsa yukarı */
+  private kolUcu(k: { uc: XYZ; n: XYZ }): XY | null { const a = this.K.ekran(k.uc), b = this.K.ekran(V.art(k.uc, k.n, 20)); if (!a) return null; const L = b ? dist(a, b) : 0, u: XY = b && L > 2 ? [(b[0] - a[0]) / L, (b[1] - a[1]) / L] : [0, -1]; return [a[0] + u[0] * 34, a[1] + u[1] * 34]; }
+
+  /* ================= giriş ================= */
+  private pos(e: { clientX: number; clientY: number }): XY { return [e.clientX - this.yer.x, e.clientY - this.yer.y]; }
+  private tutNokta(s: XY): XYZ | null { const { o, y } = this.K.isin(s), h = (this.mod && isabet(this.mod, o, y)) || isinKes(o, y, ZEMIN); return h && h.t < this.K.r * 3 ? V.art(o, y, h.t) : null; }
+  private down(e: PointerEvent) {
+    if (this.anim) { if (this.app.kagit) return; cancelAnimationFrame(this.anim); this.anim = 0; this.hareket = false; this.K.kes = 0; if (this.bakis === 'goz') { this.K.goz = true; this.K.yere(); this.dM = true; } } const { app } = this, s = this.pos(e), P = app.prefs, t = performance.now(), odak = document.activeElement; if (odak instanceof HTMLElement && odak !== document.body) odak.blur();
+    if (e.pointerType === 'pen') { this.penAt = this.penTemas = t; if (this.drag && this.touches.has(this.drag.id)) this.iptal(); if (this.touches.size) { if (this.tap && t - this.tap.t < 700) { this.K.koy(this.tap.k); this.oynadi(); } this.touches.clear(); this.pinch = null; this.tap = null; } }
+    try { this.ust.setPointerCapture(e.pointerId); } catch { /* bitti */ }
+    if (e.pointerType === 'touch') {
+      if ((this.drag as any)?.pen || t - this.penTemas < 250 || (t - this.penAt < 500 && Math.max(e.width || 0, e.height || 0) > 44)) return; this.touches.set(e.pointerId, s); if (this.touches.size === 1) this.tap = { n: 1, t, son: t, moved: false, bas: new Map(), k: this.K.durus }; else if (this.tap) { this.tap.n = Math.max(this.tap.n, this.touches.size); this.tap.son = t; } this.tap?.bas.set(e.pointerId, s);
+      if (this.touches.size >= 2) { const g = this.drag; if (g && !(g.t === 'ciz' && g.cz.pts.length > 25 && t - g.at > 350)) this.iptal(); if (!this.drag) { const [a, b] = [...this.touches.values()], c: XY = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]; this.pinch = { d: dist(a, b), c, p: this.tutNokta(c) }; } return; }
+    }
+    if (this.drag) return; const finger = e.pointerType === 'touch', id = e.pointerId, don = (k: 'dondur' | 'kaydir', tap: boolean) => { this.drag = { t: k, id, last: s, from: s, p: this.tutNokta(s), tap, esik: finger ? 9 : 4 }; };
+    if (e.pointerType === 'mouse' && (e.button === 1 || this.space || (e.button === 2 && e.shiftKey))) { don('kaydir', false); return; } if (e.pointerType === 'mouse' && e.button === 2) { don('dondur', false); return; }
+    const kol = this.kol(), kv = kol && this.kolUcu(kol); if (kol && kv && dist(kv, s) < (finger ? 26 : 18)) { this.drag = { t: 'cek', id, e: kol.e, o: kol.o, n: kol.n, s0: this.eksende(s, kol.o, kol.n) - (kol.e.h ?? 0), h: kol.e.h ?? 0 }; this.dL = true; this.ask(); return; }
+    const barrel = e.pointerType === 'pen' && (e.button === 5 || e.button === 2 || (e.buttons & 34) !== 0), tool = barrel ? 'silgi' : this.kur ? 'kur' : P.tool; if (app.readonly || tool === 'sec' || tool === 'el' || (finger && P.parmak === 'kaydir' && tool !== 'kur')) { don(P.tool === 'el' && e.pointerType !== 'touch' && !this.kur ? 'kaydir' : 'dondur', true); return; }
+    if (tool === 'silgi') { this.drag = { t: 'sil', id, last: s, hit: new Map(), tol: finger ? 13 : 8 }; this.sil(s, s); return; }
+    if (tool === 'tefris' && app.place) { this.tefrisKoy(s, app.place); return; }
+    if (!KALEMLER.includes(tool) && !['cizgi', 'dikdortgen', 'olcu', 'kur'].includes(tool)) { const y = this.altinda(s); app.toast(tool === 'duvar' ? 'Duvar planda çizilir; 3B’de hemen ayağa kalkar.' : 'Bu araç planda ve karşıdan bakışta çalışır.', undefined, y && y.y.ref !== 'zemin' && tool !== 'duvar' ? { ad: 'Karşıdan bak', f: () => { this.tut(y.y); this.karsidan(); } } : { ad: 'Plana dön', f: () => app.uzay(false) }); don('dondur', true); return; }
+    const kat = tool === 'olcu' ? 'yapi' : app.cizKat, L = app.layer(kat); if (!L.vis || L.lock) { app.toast(`“${L.name}” katmanı ${L.vis ? 'kilitli' : 'gizli'}. Çizmek için katmanı aç.`, 'hata', { ad: 'Aç', f: () => app.setLayer({ ...L, vis: 1, lock: 0 }) }); return; }
+    const y = this.altinda(s); if (!y) { app.toast('Kalemin altında yüzey yok. Bir duvara, zemine ya da eşyaya çiz.'); return; } this.son = y.y; this.kon = y.p; const w = uzaya(y.d, y.p), z = this.K.olcek(w); this.hoverS = s; if (this.secili) { this.secili = null; this.dL = true; }
+    if (!KALEMLER.includes(tool)) { const a = this.yakala(y.p, y.d, y.y, z, undefined, e.altKey); this.drag = { t: 'sekil', id, k: tool as 'cizgi', a, b: a, moved: false, y: y.y, d: y.d, z }; this.dC = this.dL = true; this.ask(); return; }
+    const m = tool as Stroke['m'], pen = e.pointerType === 'pen', kal = Math.max(0.02, Math.round((P.w[tool] / Math.max(z, INCE)) * 100) / 100), g: Extract<Drag, { t: 'ciz' }> = { t: 'ciz', id, m, col: P.col, w: kal, pen, at: t, cz: this.yeniCizgi(kal, m, Math.max(z, INCE)), tahmin: [], from: s, bs: new BasincOku(m, P.basinc, pen), y: y.y, d: y.d, z, uzak: y.t * 5 }; if (ortu(m) < 1) this.isle(); clearTimeout(this.bos); this.drag = g; app.kalemde = true; app.setMesgul(true); this.katman(m); this.mDolu = true; this.nokta(g, s, e); this.dU = true; this.ask();
+  }
+  private uzakta(g: { d: Duzlem }, s: XY): { p: XY; t: number } | null { const { o, y } = this.K.isin(s); return isinKes(o, y, g.d); }
+  private nokta(g: Extract<Drag, { t: 'ciz' }>, s: XY, e: PointerEvent, yol = 0) { const h = this.uzakta(g, s); if (!h || h.t > g.uzak) return; const q: PP = { x: h.p[0], y: h.p[1], p: g.bs.oku(e.pressure, e.timeStamp, yol), e: g.pen ? this.ed.yatik(e) : 0 }, k = g.cz.pts.at(-1); if (this.kurTuval(this.mc, g.d, k ? [(k.x + q.x) / 2, (k.y + q.y) / 2] : h.p)) g.cz.ekle(this.mc, q); this.sonS = s; }
+  private sonS: XY = [0, 0];
+  /** Işının düşey ya da yatay bir eksene en yakın yeri: kolu çekerken boy */
+  private eksende(s: XY, o: XYZ, n: XYZ) { const { o: O, y } = this.K.isin(s), w = V.cik(o, O), b = V.ic(n, y), c = 1 - b * b; return c < 1e-4 ? 0 : (V.ic(y, w) * b - V.ic(n, w)) / c; }
+
+  private mv(e: PointerEvent) {
+    const s = this.pos(e), K = this.K; if (e.pointerType === 'pen') { this.penAt = performance.now(); if (e.buttons) this.penTemas = this.penAt; }
+    if (this.touches.has(e.pointerId)) {
+      this.touches.set(e.pointerId, s); const T = this.tap, bas = T?.bas.get(e.pointerId), ilk = !!T && !T.moved && !!bas && dist(s, bas) > 14; if (T && ilk) T.moved = true;
+      if (this.pinch && this.touches.size >= 2) { const [a, b] = [...this.touches.values()], d = dist(a, b), c: XY = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], p = this.pinch; if (ilk) this.pinch = { d, c, p: p.p }; else if (!T || T.moved) { K.kaydir(c[0] - p.c[0], c[1] - p.c[1], p.p); if (p.d > 1) K.yaklas(d / p.d, p.p); this.pinch = { d, c, p: p.p }; this.oynadi(); } return; }
+    }
+    const g = this.drag; if (!g) { if (e.pointerType !== 'touch') { this.hoverS = s; const y = this.altinda(s); this.hover = y && { y: y.y, p: y.p, s }; if (y) this.kon = y.p; const im = this.app.prefs.tool, c = this.space ? 'grab' : im === 'silgi' && !this.app.prefs.silNesne ? 'none' : im === 'sec' || im === 'el' ? 'default' : 'crosshair'; if (this.ust.style.cursor !== c) this.ust.style.cursor = c; if (!this.asili) this.dC = true; this.dL = true; this.ask(); } return; }
+    if (g.id !== e.pointerId) return; this.hoverS = s;
+    switch (g.t) {
+      case 'dondur': case 'kaydir': { if (g.esik) { if (dist(s, g.from) < g.esik) return; g.esik = 0; g.last = s; g.tap = false; if (this.tap) this.tap.moved = true; return; } if (g.t === 'dondur') K.dondur(s[0] - g.last[0], s[1] - g.last[1], g.p); else K.kaydir(s[0] - g.last[0], s[1] - g.last[1], g.p); g.last = s; this.oynadi(); return; }
+      case 'ciz': {
+        if (g.duz) { const h = this.uzakta(g, s); if (h) g.duz[1] = this.yakala(h.p, g.d, g.y, g.z, g.duz[0]); this.dL = true; this.ask(); return; }
+        const co = e.getCoalescedEvents?.(); for (const q of co?.length ? co : [e]) { const v = this.pos(q), y = dist(v, this.sonS); if (y < 0.6) { const l = g.cz.pts.at(-1); if (g.pen && l && g.cz.pts.length === 1) l.p = Math.max(l.p, g.bs.oku(q.pressure, q.timeStamp, y)); continue; } this.nokta(g, v, q, y); }
+        const son = g.cz.pts.at(-1); g.tahmin = []; if (g.pen && son) for (const q of (e.getPredictedEvents?.() ?? []).slice(0, 2)) { const v = this.pos(q), h = dist(v, this.sonS) < 16 ? this.uzakta(g, v) : null; if (h && h.t < g.uzak) g.tahmin.push({ x: h.p[0], y: h.p[1], p: son.p, e: son.e }); }
+        if (dist(s, g.from) > 5) { g.from = s; clearTimeout(g.hold); g.hold = setTimeout(() => this.duzle(g), 520); }
+        if (g.cz.pts.length > 4000 && son) { const once = g.cz; g.cz = this.yeniCizgi(g.w, g.m, Math.max(g.z, INCE)); this.bitirCizgi(g, once); if (this.kurTuval(this.mc, g.d, [son.x, son.y])) g.cz.ekle(this.mc, son); this.mDolu = true; } this.dU = true; this.ask(); return;
+      }
+      case 'sekil': { const h = this.uzakta(g, s); if (!h) return; g.b = this.yakala(h.p, g.d, g.y, g.z, g.k === 'dikdortgen' ? undefined : g.a, e.altKey); g.moved ||= dist(s, K.ekran(uzaya(g.d, g.a)) ?? s) > 5; this.dL = true; this.ask(); return; }
+      case 'sil': this.sil(g.last, s); g.last = s; this.dL = true; this.ask(); return;
+      case 'cek': { const G = this.app.prefs.grid || 1, h = this.eksende(s, g.o, g.n) - g.s0; g.h = Math.max(-600, Math.min(2000, Math.round(h / G) * G)); this.dL = true; this.ask(); }
+    }
+  }
+  /** Çizginin sonunda bekleyince düz çizgiye döner */
+  private duzle(g: Extract<Drag, { t: 'ciz' }>) { const Q = g.cz.pts; if (this.drag !== g || g.duz || Q.length < 8) return; const A: XY = [Q[0].x, Q[0].y], B: XY = [Q.at(-1)!.x, Q.at(-1)!.y], L = dist(A, B); if (L * g.z < 40 || Q.some((q) => closestOnSeg([q.x, q.y], A, B).d > L * 0.09)) return; const a = this.yakala(A, g.d, g.y, g.z); g.duz = [a, this.yakala(B, g.d, g.y, g.z, a)]; this.snapAt = null; navigator.vibrate?.(12); const as = this.asili; this.mDolu = true; if (as) this.isle(); else this.murekkepSil(); this.u.style.visibility = 'hidden'; this.dL = true; this.ask(); }
+
+  private up(e: PointerEvent, iptal = false) {
+    const s = this.pos(e), touch = this.touches.delete(e.pointerId), { app } = this; if (this.touches.size < 2) this.pinch = null;
+    if (touch && this.tap && !this.touches.size) { const t = this.tap; this.tap = null; const an = performance.now(); if (!iptal && t.n >= 2 && t.n < 4 && !t.moved && an - t.son < 400 && an - t.t < 800) { this.iptal(); const l = [...t.bas.values()], w = t.n === 2 ? 'undo' : 'redo', ol = app.can(w) && (app[w](), true); this.ed.hareket?.(w, [l.reduce((o, q) => o + q[0], 0) / l.length, l.reduce((o, q) => o + q[1], 0) / l.length], ol); return; } if (t.n >= 2 && this.drag?.t !== 'ciz') { if (this.drag?.id === e.pointerId) this.iptal(); return; } }
+    const g = this.drag; if (!g || g.id !== e.pointerId) return; this.drag = null; this.dL = true; if (iptal && g.t !== 'ciz') { if (g.t === 'sil') this.dY = true; this.snapAt = null; this.dC = true; this.ask(); return; }
+    switch (g.t) {
+      case 'dondur': case 'kaydir': if (g.tap) this.dokun(s); break;
+      case 'ciz': { clearTimeout(g.hold); const id = this.yid(g.y), yz = id ? { yz: id } : {}; this.u.style.visibility = 'hidden'; if (g.duz) { if (dist(...g.duz) > 1) app.add((ortu(g.m) < 1 || ucBilgi(g.m).kuru ? { k: 'stroke', L: app.cizKat, m: g.m, col: g.col, w: g.w, p: packStroke(g.duz.map(([x, y]) => ({ x, y, p: 0.5 }))), ...(ucBilgi(g.m).kuru || ucBilgi(g.m).sulu ? { d: +g.cz.olcek.toPrecision(3), f: g.cz.f } : {}), ...yz } : { k: 'line', L: app.cizKat, col: g.col, w: g.w, p: g.duz, ...yz }) as any); this.asili = true; } else if (g.cz.pts.length && (!iptal || g.cz.pts.length > 12)) this.bitirCizgi(g); else this.murekkepSil(); if (this.asili) { const q = g.duz; this.surdur(g.y, g.d, q ? Array.from({ length: 13 }, (_, i) => [q[0][0] + ((q[1][0] - q[0][0]) * i) / 12, q[0][1] + ((q[1][1] - q[0][1]) * i) / 12] as XY) : g.cz.pts.map((v) => [v.x, v.y] as XY)); } this.snapAt = null; this.katman(null); app.kalemde = false; clearTimeout(this.bos); this.bos = setTimeout(() => this.isle(), 320); if (!this.asili) this.isle(); break; }
+      case 'sekil': {
+        this.snapAt = null; if (!g.moved) break; const id = this.yid(g.y), yz = id ? { yz: id } : {}, P = app.prefs; if (g.k === 'kur') { this.duzlemKurBitir(g.d, g.a, g.b); return; } this.noktalar = null; if (g.k === 'cizgi') { if (dist(g.a, g.b) > 0.5) app.add({ k: 'line', L: app.cizKat, col: P.col, w: r1(P.w.cizgi / Math.max(g.z, INCE)), p: [g.a, g.b], ...(P.dash ? { dash: 1 } : {}), ...yz } as any); }
+        else if (g.k === 'olcu') app.add({ k: 'dim', L: 'yapi', a: g.a, b: g.b, off: 0, ...yz } as any); else if (Math.abs(g.a[0] - g.b[0]) > 0.5 && Math.abs(g.a[1] - g.b[1]) > 0.5) { this.secili = app.add({ k: 'area', L: app.cizKat, col: P.col, name: '', p: [g.a, [g.b[0], g.a[1]], g.b, [g.a[0], g.b[1]]], ...yz } as any); app.changed(); } { const L: XY[] = g.k === 'dikdortgen' ? [g.a, [g.b[0], g.a[1]], g.b, [g.a[0], g.b[1]], g.a] : [g.a, g.b]; this.surdur(g.y, g.d, L.slice(1).flatMap((p, i) => Array.from({ length: 9 }, (_, k): XY => [L[i][0] + ((p[0] - L[i][0]) * k) / 8, L[i][1] + ((p[1] - L[i][1]) * k) / 8]))); } break;
+      }
+      case 'sil': { const recs: any[] = []; for (const [id, l] of g.hit) { const o = app.hepsi.find((x) => x.id === id); if (!o) continue; recs.push({ id, k: o.k, x: 1 }); l?.forEach((n) => recs.push(n)); } this.dY = true; app.commit(recs); break; }
+      case 'cek': this.boyVer(g.e, g.h); break;
+    }
+    this.dC = !this.asili; this.ask();
+  }
+  /** Alanın yüzeyden çıkma boyu; 0 düz alan */
+  boyVer(e: Area, h: number) { if (h === (e.h ?? 0)) return; this.suren = null; const { h: _h, ...o } = e; this.app.commit([(h ? { ...o, h } : o) as any]); this.app.changed(); }
+  /** Dokunuş: kütle ya da alan seçilir, yüzey kilitlenir; boşa ya da aynı yüzeye dokununca bırakılır */
+  private dokun(s: XY) {
+    const { app } = this, { o, y } = this.K.isin(s), h = this.mod && isabet(this.mod, o, y), as = this.asiliYuzey(s, h ? h.t + 1 : Infinity);
+    if (!as && h?.yuz.s === 'kutle') { const id = nesnesi(h.yuz.key).slice(2); if (this.secili !== id) { this.secili = id; this.kilit = null; this.haber(); return; } this.secili = null; this.tut(this.tutulan(h.yuz)); return; }
+    const a = as ? this.duzVer(as.y, s) : this.altinda(s, false); if (this.K.goz && !as && a?.y.ref === 'zemin') { const w = uzaya(ZEMIN, a.p), g = this.K.goz3, d = this.K.durus; this.animate({ ...d, t: [d.t[0] + w[0] - g[0], d.t[1] + w[1] - g[1], d.t[2]] }, 420, { son: () => this.K.yere() }); return; }
+    if (a) { const id = this.yid(a.y), tol = 10 / this.K.olcek(uzaya(a.d, a.p)), e = [...app.gorunen()].reverse().find((x) => x.k === 'area' && !x.h && (x.yz ?? null) === id && app.editable(x) && hitEl(x, a.p, tol)); if (e && this.secili !== e.id) { this.secili = e.id; this.kilit = null; this.haber(); return; } this.kon = a.p; }
+    this.secili = null; const ayni = a && this.kilit && this.kilit.ref === a.y.ref && this.kilit.d === a.y.d, icinde = a && (h || as || app.plan().length || this.app.base); this.tut(ayni || !a || !icinde || (!h && !as) ? null : a.y);
+  }
+  private duzVer(k: Tutulan, s: XY) { const d = this.duz(k), h = this.uzakta({ d }, s); return h && { y: k, d, p: h.p, t: h.t }; }
+
+  /** Tefriş 3B'de de zeminde dokunulan yere konur, duvara yaslanır */
+  private tefrisKoy(s: XY, id: string) { const { o, y } = this.K.isin(s), h = this.mod && isabet(this.mod, o, y), w = h ? V.art(o, y, h.t) : null, z = w ? [w[0], w[1]] as XY : isinKes(o, y, ZEMIN)?.p; if (z) this.ed.placeAt(z, id); this.app.sel = new Set(); this.haber(); }
+  /** Silgi her yüzeyde çalışır; önünde gövde duran çizgiye ulaşmaz */
+  private sil(a: XY, b: XY) {
+    const g = this.drag; if (g?.t !== 'sil') return; const { app } = this, { o, y } = this.K.isin(b), h = this.mod && isabet(this.mod, o, y), tM = (h?.t ?? Infinity) + 3, nesne = app.prefs.silNesne; let degisti = false;
+    if (nesne && h?.yuz.s === 'kutle') { const id = nesnesi(h.yuz.key).slice(2), e = app.hepsi.find((x) => x.id === id); if (e && app.editable(e) && !g.hit.has(id)) { g.hit.set(id, null); degisti = true; } }
+    const liste = [...this.onbellek].map(([id, k]) => ({ id, d: id ? app.duzlem(id) : ZEMIN, els: k.els })); let en: { e: El; t: number } | null = null;
+    for (const { id, d } of liste) {
+      if (!d) continue; const q = isinKes(o, y, d); if (!q || q.t > tM) continue; const p = this.uzakta({ d }, a)?.p ?? q.p, z = this.K.olcek(uzaya(d, q.p)), r = app.prefs.w.silgi / 2 / z;
+      for (const e of app.gorunen()) { if ((e.yz ?? '') !== id || e.k === 'furn' || e.k === 'wall' || e.k === 'img' || (e.k === 'area' && e.h) || !app.editable(e)) continue; if (nesne) { if (!g.hit.has(e.id) && hitEl(e, q.p, g.tol / z) && (e.k !== 'area' || !inPoly(q.p, e.p)) && (!en || q.t <= en.t)) en = { e, t: q.t }; continue; } const cur = g.hit.has(e.id) ? g.hit.get(e.id)! : [e], n = cur && silgiBol(cur, p, q.p, r); if (n) { g.hit.set(e.id, n.length ? n : null); degisti = true; } }
+    }
+    if (en) { g.hit.set(en.e.id, null); degisti = true; } if (degisti && !this.silT) this.silT = setTimeout(() => { this.silT = undefined; this.dY = true; this.ask(); }, 40); this.dL = true; this.ask();
+  }
+  private silT?: ReturnType<typeof setTimeout>;
+  private wheel(e: WheelEvent) { e.preventDefault(); if (this.anim) return; const k = e.deltaMode === 1 ? 30 : 1, s = this.pos(e); if (e.shiftKey && !e.ctrlKey) this.K.kaydir(-(e.deltaY || e.deltaX) * k, 0, null); else this.K.yaklas(Math.exp(-e.deltaY * k * (e.ctrlKey ? 0.01 : 0.0016)), this.tutNokta(s)); this.oynadi(); }
+  private iptal() { const g = this.drag; this.drag = null; this.snapAt = null; if (g?.t === 'ciz') { clearTimeout(g.hold); this.u.style.visibility = 'hidden'; this.katman(null); this.app.kalemde = false; const as = this.asili; if (as) this.isle(); else { this.mDolu = true; this.murekkepSil(); } this.app.setMesgul(false); } if (g?.t === 'sil') this.dY = true; this.dC = this.dL = true; this.ask(); }
+  private birak() { this.iptal(); clearTimeout(this.bos); this.murekkepSil(); this.touches.clear(); this.pinch = null; this.app.setMesgul(false); }
+  /** Esc: adım adım bırakır. false: bırakacak bir şey yok */
+  geri(): boolean { if (this.kur) { this.kur = false; this.haber(); return true; } if (this.secili) { this.secili = null; this.haber(); return true; } if (this.kilit) { this.tut(null); return true; } return false; }
+  silSecili() { const id = this.secili; if (!id) return; this.secili = null; this.app.del(new Set([id])); this.haber(); }
+  /** Görünümün resmi: AI'a ve çıktıya */
+  resim(): HTMLCanvasElement | null { if (!this.onde) return null; const v = this.hover, k = this.kilit; this.hover = this.kilit = null; this.dM = this.dY = this.dC = true; this.hareket = false; this.kareHemen(); /* boş kenarlar atılır: dik telefonda model resmin ortasında ufak kalmasın */ let q: Box = [0, 0, this.K.w, this.K.h]; if (!this.K.goz) { const b = this.kutu(), l = [b[0], b[2]].flatMap((x) => [b[1], b[3]].flatMap((y) => [0, this.kes || this.app.katH].map((z) => this.K.ekran([x, y, z])))); if (l.every((s) => s)) { const k = boxGrow(boxOf(l as XY[]), 30); q = [Math.max(0, k[0]), Math.max(0, k[1]), Math.min(this.K.w, k[2]), Math.min(this.K.h, k[3])]; if (q[2] - q[0] < 60 || q[3] - q[1] < 60) q = [0, 0, this.K.w, this.K.h]; } }
+    const X = this.s.c.width / this.K.w, W = Math.round((q[2] - q[0]) * X), H = Math.round((q[3] - q[1]) * X), c = document.createElement('canvas'); c.width = W; c.height = H; c.getContext('2d')!.drawImage(this.s.c, q[0] * X, q[1] * X, W, H, 0, 0, W, H); this.hover = v; this.kilit = k; this.dC = true; this.ask(); return c; }
+}

@@ -9,6 +9,8 @@
  */
 export type Clock = [lamport: number, actor: string];
 export type XY = [number, number];
+/** Z yukarı, kat döşemesi 0 */
+export type XYZ = [number, number, number];
 export type Box = [x0: number, y0: number, x1: number, y1: number];
 
 export interface Rec {
@@ -56,6 +58,8 @@ interface ElBase extends Rec {
   z: number;
   /** BIM kimliği: nesne BIM'den geldiyse */
   ref?: string;
+  /** üstüne çizildiği yüzey (Yuzey.id); yoksa plan. Koordinatlar o yüzeyin (u,v) düzlemindedir. */
+  yz?: string;
 }
 export interface Stroke extends ElBase {
   k: 'stroke'; /** kalem: keçe uçlu, kara: 6B, kece: kesik uçlu marker, sulu: suluboya */ m: 'kalem' | 'kursun' | 'kara' | 'komur' | 'firca' | 'kece' | 'sulu' | 'fosfor'; col: string; w: number;
@@ -70,7 +74,7 @@ export interface Stroke extends ElBase {
 }
 export interface Line extends ElBase { k: 'line'; col: string; w: number; p: XY[]; closed?: 1; dash?: 1 }
 export interface Wall extends ElBase { k: 'wall'; p: XY[]; t: number; closed?: 1 }
-export interface Area extends ElBase { k: 'area'; p: XY[]; col: string; name: string }
+export interface Area extends ElBase { k: 'area'; p: XY[]; col: string; name: string; /** kütle yüksekliği: 3B'de çizildiği yüzeyden dışarı çıkar, eksi ise içeri girer */ h?: number }
 export interface Dim extends ElBase { k: 'dim'; a: XY; b: XY; off: number }
 export interface Note extends ElBase { k: 'note'; at: XY; t: string; col: string; pin?: 1; s: number }
 /** Merdiven ölçüleri, cm. Biçimi nesnenin kodu söyler; rıht yüksekliği h / n'dir. */
@@ -84,13 +88,18 @@ export interface Img extends ElBase { k: 'img'; hash: string; at: XY; w: number;
 /** Katman ayarı da eşitlenir */
 export interface LayerRec extends Rec { k: 'layer'; name: string; o: number; vis: 0 | 1; lock: 0 | 1; op: number }
 export type El = Stroke | Line | Wall | Area | Dim | Note | Furn | Img;
-export type PropRec = El | LayerRec;
+/**
+ * Üstüne çizilen yüzey. `ref` 3B modeldeki yüzün anahtarıdır (nesne kimliği | yüz); yüz yerinden oynarsa çizim onunla gider.
+ * o,u,v yüzeyin ilk çizildiği andaki düzlemidir: yüz artık yoksa çizim orada kalır, kaybolmaz.
+ */
+export interface Yuzey extends Rec { k: 'yuzey'; ad: string; ref: string; o: XYZ; u: XYZ; v: XYZ; /** yüze paralel kaydırma, cm; yüzün baktığı yönde artı */ d?: number; /** duvar yüzünün çizildiği andaki boyu */ en?: number }
+export type PropRec = El | LayerRec | Yuzey;
 
-export const isEl = (r: Rec): r is El => r.k !== 'layer';
+export const isEl = (r: Rec): r is El => r.k !== 'layer' && r.k !== 'yuzey';
 
 /* ---- Altlık (değişmez blob) ---- */
 export interface BWall { guid: string; a: XY; b: XY; t: number; type?: string; bearing?: boolean; outline?: XY[] }
-export interface BOpening { guid: string; kind: 'door' | 'window' | 'opening'; wall?: string; at: XY; angle: number; width: number; depth: number; hinge?: 'left' | 'right'; side?: 1 | -1; leaf?: 'single' | 'double' | 'sliding' }
+export interface BOpening { guid: string; kind: 'door' | 'window' | 'opening'; wall?: string; at: XY; angle: number; width: number; depth: number; hinge?: 'left' | 'right'; side?: 1 | -1; leaf?: 'single' | 'double' | 'sliding'; /** parapet: boşluğun altı, döşemeden cm */ sill?: number; /** boşluğun kendi yüksekliği */ height?: number }
 export interface BRoom { guid: string; no?: string; name: string; outline: XY[]; area?: number }
 export interface BFurn { guid: string; type: string; name?: string; at: XY; angle: number; width: number; depth: number; mirrored?: boolean }
 export interface BStair { guid: string; outline: XY[]; lines?: [XY, XY][]; up?: XY[] }
@@ -106,6 +115,8 @@ export interface BaseModel {
   walls: BWall[]; openings: BOpening[]; columns: BColumn[]; stairs: BStair[];
   rooms: BRoom[]; furniture: BFurn[]; axes: BAxis[];
   lines: BPoly[]; texts: BText[]; images: BImage[];
+  /** yalnız ekranda: karşıdan bakılan yüzeyin görünüşü, arkadan öne boyanır */
+  gor?: { parca: { p: XY[]; t: 'kesit' | 'yuz' }[]; cizgi: [XY, XY][] };
 }
 export const emptyBase = (name: string, app: string): BaseModel => ({
   v: 1, src: { app }, level: { name }, walls: [], openings: [], columns: [], stairs: [],

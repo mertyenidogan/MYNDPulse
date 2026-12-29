@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { app } from '../app';
 import { Editor, yaziyor } from '../canvas/editor';
+import type { UcEditor } from '../uc/uc';
 import type { Area, El, Furn, Img, Note } from '../core/types';
 import { area, dist, m2, mt, normDeg, pathLen, r1, rot } from '../core/geom';
 import { aileBul, boyYazi, komsu } from '../core/aile';
@@ -31,6 +32,13 @@ export function Ana({ bag }: { bag: Baglanti }) {
     e.kalibre = (p, q) => { const g = app.els.find((x) => app.sel.has(x.id) && x.k === 'img') as Img | undefined ?? app.els.filter((x) => x.k === 'img').at(-1) as Img | undefined; if (!g) return; setKal({ d: dist(p, q), f: (cm) => { const k = cm / dist(p, q); app.commit([{ ...g, at: [r1(p[0] + (g.at[0] - p[0]) * k), r1(p[1] + (g.at[1] - p[1]) * k)], w: r1(g.w * k), h: r1(g.h * k) }]); app.tool('sec'); app.changed('sayfa'); } }); };
     setEd(e); e.fit(); (window as any).__mynd = { app, ed: e, bag }; void canliBagla(app, e, cihazAdi()); return () => e.destroy();
   }, []);
+  // 3B görünüm ilk istendiğinde yüklenir, sonra hazır bekler
+  const [uc, setUc] = useState<UcEditor | null>(null), ucR = useRef<UcEditor | null>(null);
+  useEffect(() => {
+    if (!ed) return; let on = true; if (!a.uc) { ucR.current?.kapat(() => {}); return; }
+    void (async () => { try { const { UcEditor } = await import('../uc/uc'); if (!on) return; const u = (ucR.current ??= new UcEditor(host.current!, app, ed)); (window as any).__mynd.uc = u; setUc(u); u.ac(); if (!app.prefs.ucSoy) { app.setPrefs({ ucSoy: true }); app.toast('Kalem neye değerse ona çizer. Bir yüzeye dokununca kilitlenir, karşısına geçebilirsin.'); } } catch (e) { console.error(e); if (on) { app.uzay(false); app.toast('3B görünüm bu cihazda açılamadı.', 'hata'); } } })(); return () => { on = false; };
+  }, [a.uc, ed]);
+  useEffect(() => () => { ucR.current?.destroy(); ucR.current = null; }, []);
   useEffect(() => { if (!a.project) setPr(true); }, [a.project?.id]);
   // Dosya bırakma, yapıştırma, kısayollar
   useEffect(() => {
@@ -46,29 +54,30 @@ export function Ana({ bag }: { bag: Baglanti }) {
     const F: Record<string, () => void> = { F3: () => app.setPrefs({ snap: !app.prefs.snap }), F4: () => app.setPrefs(app.prefs.snap ? { snapBase: !app.prefs.snapBase } : { snap: true, snapBase: true }), F7: () => app.setPrefs({ showGrid: !app.prefs.showGrid }, 'icerik'), F8: () => app.setPrefs({ dik: !app.prefs.dik }), F9: () => { son.current = app.prefs.grid || son.current; app.setPrefs({ grid: app.prefs.grid ? 0 : son.current }, 'icerik'); } };
     const k = (e: KeyboardEvent) => {
       if (yaziyor(e.target) || document.querySelector('dialog[open], .projeler')) return; const z = e.ctrlKey || e.metaKey, t = e.key.toLocaleLowerCase('tr');
+      const u = app.uc && !app.kagit ? ucR.current : null; if (u && !z && !e.altKey) { const d = app.prefs.grid || 1, f = ({ Escape: () => u.geri(), Delete: () => !!u.secili && (u.silSecili(), true), Backspace: () => !!u.secili && (u.silSecili(), true), Enter: () => !!u.kilit && (u.karsidan(), true), '0': () => (u.sigdir(), true), '+': () => (u.yakinlas(1.25), true), '-': () => (u.yakinlas(0.8), true), '.': () => !!u.kilit && (u.kaydirYuzey(d), true), ',': () => !!u.kilit && (u.kaydirYuzey(-d), true) } as Record<string, () => boolean>)[e.key]; if (f?.()) { e.preventDefault(); return; } }
       if (F[e.key] && !e.repeat && !z && !e.altKey) { e.preventDefault(); F[e.key](); ed?.redrawLive(); } else if (!z && !e.altKey && ed?.yaz(e.key)) e.preventDefault();
       else if (z && t === 'z') { e.preventDefault(); if (e.shiftKey) app.redo(); else if (!ed?.polyGeri()) app.undo(); } else if (z && t === 'y') { e.preventDefault(); app.redo(); }
       else if (z && t === 'd') { e.preventDefault(); cogalt(); } else if (z && t === 'a') { e.preventDefault(); app.tool('sec'); app.sel = new Set(app.visible().filter((x) => app.editable(x) && x.k !== 'img').map((x) => x.id)); app.changed('ustte'); }
       else if (z || e.altKey) return;
-      else if (e.key === 'Escape') { if (ref.current.yay) yayAc(null); else if (ed?.poly) { ed.cancel(); app.changed('ustte'); } else if (app.place) app.tool('sec'); else if (app.sel.size) { app.sel = new Set(); app.changed('ustte'); } else if (app.ghost && !ref.current.panel) void app.compare(null); else ac(null); }
+      else if (e.key === 'Escape') { if (ref.current.yay) yayAc(null); else if (ed?.poly) { ed.cancel(); app.changed('ustte'); } else if (app.place) app.tool('sec'); else if (app.sel.size) { app.sel = new Set(); app.changed('ustte'); } else if (app.ghost && !ref.current.panel) void app.compare(null); else if (ref.current.panel) ac(null); else if (app.kagit) ucR.current?.don(); }
       else if (e.key === 'Enter' && ed?.poly) ed.bitir(); else if ((e.key === 'Delete' || e.key === 'Backspace') && app.sel.size) { e.preventDefault(); app.del(app.sel); }
       else if (e.key.startsWith('Arrow') && app.sel.size) { e.preventDefault(); const s = e.shiftKey ? 50 : app.prefs.grid || 1; kaydir(e.key === 'ArrowLeft' ? -s : e.key === 'ArrowRight' ? s : 0, e.key === 'ArrowUp' ? s : e.key === 'ArrowDown' ? -s : 0); }
-      else if (t === 'r' && ed?.koyDondur(e.shiftKey ? -90 : 90)) return; else if (t === 'r' && app.sel.size) dondur(e.shiftKey ? -90 : 90); else if ((t === '.' || t === ',') && app.sel.size) boyla(t === '.' ? 1 : -1); else if (t === 't') ac((x) => (x === 'tefris' ? null : 'tefris')); else if (t === '0') ed?.fit(); else if (t === '+') ed?.zoom(1.25); else if (t === '-') ed?.zoom(0.8); else if (TUSLAR[t] && !e.repeat) { yayAc(null); if (ref.current.panel === 'tefris') ac(null); if (t === 'e' && app.prefs.tool === 'silgi') app.setPrefs({ silNesne: !app.prefs.silNesne }); else app.tool(TUSLAR[t]); }
+      else if (t === 'r' && ed?.koyDondur(e.shiftKey ? -90 : 90)) return; else if (t === 'r' && app.sel.size) dondur(e.shiftKey ? -90 : 90); else if ((t === '.' || t === ',') && app.sel.size) boyla(t === '.' ? 1 : -1); else if (t === '3') app.uzay(); else if (t === 't') ac((x) => (x === 'tefris' ? null : 'tefris')); else if (t === '0') ed?.fit(); else if (t === '+') ed?.zoom(1.25); else if (t === '-') ed?.zoom(0.8); else if (TUSLAR[t] && !e.repeat) { yayAc(null); if (ref.current.panel === 'tefris') ac(null); if (t === 'e' && app.prefs.tool === 'silgi') app.setPrefs({ silNesne: !app.prefs.silNesne }); else app.tool(TUSLAR[t]); }
     }; addEventListener('keydown', k); return () => removeEventListener('keydown', k);
   }, [ed]);
   useLayoutEffect(() => { document.documentElement.dataset.theme = a.prefs.paper === 'siyah' ? 'dark' : 'light'; }, [a.prefs.paper]);
-  const ui = useMemo<Ui>(() => ({ ed, bag, panel, ac, pencere, pen, dosyaSec, dar, yay, yayAc, tefKat, tefKatSec }), [ed, panel, pencere, dar, dosyaSec, yay, tefKat]);
+  const ui = useMemo<Ui>(() => ({ ed, uc, bag, panel, ac, pencere, pen, dosyaSec, dar, yay, yayAc, tefKat, tefKatSec }), [ed, uc, panel, pencere, dar, dosyaSec, yay, tefKat]);
   const P = panel === 'tefris' ? <TefrisPanel /> : panel === 'katman' ? <KatmanPanel /> : panel === 'oneri' ? <OneriPanel /> : panel === 'revizyon' ? <RevizyonPanel key={a.prop?.id} /> : panel === 'merdiven' ? <MerdivenPanel /> : null;
   // Kalem kâğıttayken ekrana değen avuç düğmelere basmasın
   const avuc = (e: Event) => { if ((e as PointerEvent).pointerType === 'touch' && ed?.avuc(e as PointerEvent) && !(e.target as Element).closest('.tuval')) { e.stopPropagation(); e.preventDefault(); } };
   return <UiCtx.Provider value={ui}><div class={`uyg kagit-${a.prefs.paper}${a.prefs.sag ? ' sag' : ''}${panel ? ' panelli' : ''}${dar ? ' dar' : ''}`} onPointerDownCapture={avuc} onClickCapture={avuc}>
-    <div class="tuval" ref={host} role="application" aria-label="Çizim alanı" tabIndex={-1} onPointerDownCapture={() => { if (yay) yayAc(null); }} />
+    <div class="tuval" ref={host} aria-hidden={a.uc && !a.kagit} role="application" aria-label="Çizim alanı" tabIndex={-1} onPointerDownCapture={() => { if (yay) yayAc(null); }} />
     {!pr && a.project && <>
       <header class="ust"><div class="ust-sol yuzen"><button class="marka" aria-label="MYND Eskiz, projeler" title="Projeler" onClick={() => setPr(true)}><Logo h={12} /></button><PaftaMenu projeler={() => setPr(true)} /></div>
         {!dar && <OneriSekme />}
         <div class="ust-sag yuzen">{!dar && <Gecmis ed={ed} />}<EsitDugme /><button class="ai-d" disabled={!a.prop} onClick={() => pen('ai')}><Ikon ad="gonder" b={18} /><span>AI’a sor</span></button></div></header>
       {dar && <OneriSekme />}{dar && <div class="gecmis yuzen"><Gecmis ed={ed} /></div>}
-      <Basliklar /><KatmanSerit /><Anahtarlar /><PolyCubuk />{ed && <Olcek ed={ed} />}
+      <Basliklar /><KatmanSerit /><Anahtarlar /><PolyCubuk />{ed && <Olcek ed={ed} />}<YuzeyCubuk />
       {P && <aside class={'panel yuzen' + (panel === 'tefris' ? ' yan' : '')} aria-label="Panel">{P}</aside>}
       {har && <div key={har.n} class={'hareket' + (har.ol ? '' : ' yok')} style={{ left: har.at[0] + 'px', top: har.at[1] + 'px' }} aria-hidden="true" onAnimationEnd={() => setHar(null)}><Ikon ad={har.w === 'undo' ? 'gerial' : 'yinele'} b={26} /></div>}<Bilgi />{ed && <SecimCubugu ed={ed} />}{ed && a.edit && <YaziKutusu ed={ed} key={a.edit.id ?? 'yeni'} />}</>}
     {pr && <Projeler kapat={a.project ? () => setPr(false) : null} git={() => { setPr(false); requestAnimationFrame(() => ed?.fit()); }} />}
@@ -92,16 +101,27 @@ function EsitDugme() {
 /* ---- ölçek çubuğu ve yakınlaştırma ---- */
 function Olcek({ ed }: { ed: Editor }) {
   const [, s] = useState(0), im = useRef<HTMLElement>(null); useEffect(() => { let r = 0; ed.onImlec = (w) => { if (im.current) im.current.textContent = `X ${(w[0] / 100).toFixed(2)}  Y ${(w[1] / 100).toFixed(2)}`.replaceAll('.', ','); }; ed.onCam = () => { r ||= requestAnimationFrame(() => { r = 0; s((n) => n + 1); }); }; return () => { ed.onCam = ed.onImlec = null; cancelAnimationFrame(r); }; }, [ed]);
+  const a = useApp(), ui = useUi(); if (a.uc && !a.kagit) return <div class="olcek yuzen"><IB ikon="sigdir" b={19} ad="Hepsini göster (0)" on={() => ui.uc?.sigdir()} /></div>;
   const z = ed.cam.z, adim = [1, 5, 10, 50, 100, 200, 500, 1000, 2000, 5000, 10000].find((x) => x * z >= 48) ?? 10000;
   return <div class="olcek yuzen"><IB ikon="sigdir" b={19} ad="Paftayı sığdır (0)" on={() => ed.fit()} /><span class="cizgisel" style={{ width: adim * z + 'px' }}>{adim >= 100 ? adim / 100 + ' m' : adim + ' cm'}</span><span class="imlec" ref={im} /></div>;
 }
 /** Ortadaki durum şeridi: revizyon, bindirme, yerleştirme */
 function Bilgi() {
   const a = useApp(), t = a.place ? item(a.place) : null;
+  const ui = useUi(); if (a.kagit) return <div class="bilgi yuzen gorunus"><b>{a.yuzey(a.kagit)?.ad ?? 'Yüzey'}</b>{!!a.yuzey(a.kagit)?.d && <span>{a.yuzey(a.kagit)!.d} cm önünde</span>}<button onClick={() => ui.uc?.don()}>3B’ye dön</button><button onClick={() => a.uzay(false)}>Plan</button></div>; if (a.uc && (ui.uc?.kilit || ui.uc?.secili || ui.uc?.kur)) return null;
   if (a.viewRev) return <div class="bilgi rev yuzen"><b>{a.meta().revision}</b><span>Salt okunur</span><button onClick={() => void a.duplicate(a.meta().revision + ' üzerinden')}>Öneri olarak aç</button><button onClick={() => void a.openRev(null)}>Canlıya dön</button></div>;
   if (t) return <div class="bilgi yuzen"><b>{t.ad}</b><span>Yerine dokun{t.duvar ? '; duvara kendi yaslanır' : t.bosluk ? '; duvarın içine oturur' : ''}</span><button onClick={() => a.tool('sec')}>Vazgeç</button></div>;
   if (a.ghost) return <div class="bilgi yuzen"><b>{a.ghost.ad}</b><span>Mavi ve soluk</span><button onClick={() => void a.compare(null)}>Kaldır</button></div>;
   if (a.baseState === 'yukleniyor' || a.baseState === 'bekliyor') return <div class="bilgi yuzen"><span>{a.baseState === 'bekliyor' ? 'Altlık öbür cihazdan bekleniyor…' : 'Altlık açılıyor…'}</span></div>; return null;
+}
+
+/** 3B'de tutulan yüzey ya da seçilen kütle */
+function YuzeyCubuk() {
+  const a = useApp(), { uc } = useUi(); if (!uc || !a.uc || a.kagit) return null; const y = uc.kilit, d = a.prefs.grid || 1, e = uc.secili ? a.hepsi.find((x): x is Area => x.id === uc.secili && x.k === 'area') : undefined;
+  if (uc.kur) return <div class="bilgi yuzen"><b>Yeni düzlem</b><span>Yüzeyde bir çizgi çek; üstüne dik düzlem kalkar</span><button onClick={() => uc.kurBasla()}>Vazgeç</button></div>;
+  if (e) return <div class="bilgi yuzen yuzey"><b>{e.name || (e.h ? 'Kütle' : 'Alan')}</b><span class="ks-b"><IB ikon="eksi" b={16} ad="Alçalt" on={() => uc.boyVer(e, (e.h ?? 0) - d)} /><em>{e.h ?? 0} cm</em><IB ikon="arti" b={16} ad="Yükselt" on={() => uc.boyVer(e, (e.h ?? 0) + d)} /></span><IB ikon="sil" cls="kir" b={18} ad="Sil" on={() => uc.silSecili()} /></div>;
+  if (!y) return null;
+  return <div class="bilgi yuzen yuzey dz" role="toolbar" aria-label={`Tutulan yüzey: ${y.ad}`}><b>{y.ad}</b><span class="ks-b"><IB ikon="eksi" b={16} ad="Geri it (,)" on={() => { titre(4); uc.kaydirYuzey(-d); }} /><em>{y.d} cm</em><IB ikon="arti" b={16} ad="Öne çek (.)" on={() => { titre(4); uc.kaydirYuzey(d); }} /></span>{(y.ref !== 'zemin' || !!y.d) && <button onClick={() => uc.karsidan()}>Karşıdan bak</button>}<button onClick={() => uc.kurBasla()}>Dik düzlem</button><IB ikon="x" b={17} ad="Yüzeyi bırak (Esc)" on={() => uc.tut(null)} /></div>;
 }
 
 /* ---- seçim ---- */
@@ -116,7 +136,7 @@ function cogalt() { const l = secili(); if (!l.length) return; const z = app.zTo
 function SecimCubugu({ ed }: { ed: Editor }) {
   const a = useApp(), ui = useUi(), r = useRef<HTMLDivElement>(null), l = a.readonly ? [] : a.els.filter((e) => a.sel.has(e.id)), e = l.length === 1 ? l[0] : null, donen = l.some((x) => x.k === 'furn' || x.k === 'img');
   useLayoutEffect(() => { if (!l.length) return; let f = 0; const y = () => { f = requestAnimationFrame(y); const n = r.current, b = ed.selBox(); if (!n || !b) return; const g = ed.busy; n.classList.toggle('sakli', g); if (g || document.querySelector('.uyg.dar')) return; const w = n.offsetWidth, h = n.offsetHeight, W = innerWidth, H = innerHeight, bos = ed.pad(), sol = bos[3], sag = Math.max(sol + w, W - bos[1]); let t = b[1] - h - 18; if (t < 64) t = b[3] + 48; if (t + h > H - 62) t = Math.max(64, H - h - 62); const s = `translate(${Math.round(Math.max(sol, Math.min(sag - w, (b[0] + b[2]) / 2 - w / 2)))}px,${Math.round(t)}px)`; if (n.style.transform !== s) n.style.transform = s; }; y(); return () => cancelAnimationFrame(f); });
-  if (!l.length || a.edit || a.prefs.tool !== 'sec') return null; const f = e?.k === 'furn' ? e : null, t = f && item(f.f), mob = l.filter((x): x is Furn => x.k === 'furn');
+  if (!l.length || a.edit || a.prefs.tool !== 'sec' || (a.uc && !a.kagit)) return null; const f = e?.k === 'furn' ? e : null, t = f && item(f.f), mob = l.filter((x): x is Furn => x.k === 'furn');
   return <div class="secim-cubuk yuzen" ref={r} role="toolbar" aria-label="Seçim">
     <span class="sc-ad"><b>{f ? t?.ad ?? f.lab ?? f.f : e ? { stroke: 'Kalem çizgisi', line: 'Çizgi', wall: 'Duvar', area: (e as Area).name || 'Alan', dim: 'Ölçü', note: 'Not', img: 'Görsel' }[e.k as 'line'] : `${l.length} nesne`}</b>{e?.k === 'wall' || e?.k === 'line' ? <small>{mt(pathLen(e.p, !!e.closed))}</small> : e?.k === 'area' ? <small>{m2(area(e.p))}</small> : null}</span>
     {mob.length > 0 && mob.length === l.length && <Boy l={mob} />}{f && (merdivenMi(f.f) ? <MerdivenDugme e={f} /> : <Olcu f={f} sabit={!!t?.sabit} />)}{e?.k === 'wall' && <label class="sayi"><span>Kalınlık</span><Sayi v={e.t} on={(v) => a.commit([{ ...e, t: v }])} ad="Duvar kalınlığı" /></label>}{e?.k === 'note' && <label class="sayi"><span>Yazı</span><Sayi v={e.s} on={(v) => a.commit([{ ...e, s: v }])} ad="Yazı yüksekliği" /></label>}

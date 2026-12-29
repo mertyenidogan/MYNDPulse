@@ -136,6 +136,8 @@ export interface BaseVis { duvar?: boolean; tefris?: boolean; mekan?: boolean; c
 const baseCache = new WeakMap<BaseModel, { walls: Path2D; cols: Path2D; layers: { col: string; p: Path2D; b: Box }[] }>();
 export function drawBase(d: Draw, m: BaseModel, vis: BaseVis = {}, view?: Box) {
   const { c, t, z } = d; let k = baseCache.get(m);
+  // Karşıdan bakılan yüzey: yüzün kendi çizgileri, sonra önündekiler uzaktan yakına
+  if (m.gor) { c.lineJoin = 'round'; c.strokeStyle = t.soft; c.lineWidth = 1.2 / z; c.beginPath(); for (const [a, b] of m.gor.cizgi) { c.moveTo(a[0], a[1]); c.lineTo(b[0], b[1]); } c.stroke(); c.strokeStyle = t.faint; c.lineWidth = 1 / z; for (const q of m.gor.parca) { const p = polyPath(q.p, true); c.fillStyle = q.t === 'kesit' ? t.wall : t.bg; c.fill(p); if (q.t === 'yuz') c.stroke(p); } return; }
   if (!k) {
     const walls = new Path2D(), cols = new Path2D(), ly: { col: string; p: Path2D; b: Box }[] = [], open = new Map<string, { col: string; p: Path2D; b: Box; n: number }>();
     for (const w of m.walls) walls.addPath(w.outline ? polyPath(w.outline, true) : polyPath([...offsetPath([w.a, w.b], w.t / 2), ...offsetPath([w.a, w.b], -w.t / 2).reverse()], true));

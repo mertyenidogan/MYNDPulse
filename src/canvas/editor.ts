@@ -82,7 +82,7 @@ export class Editor {
   }
   destroy() { this.clean.forEach((f) => f()); cancelAnimationFrame(this.raf); clearTimeout(this.bos); clearTimeout(this.cekT); document.body.classList.remove('ciziyor'); this.app.kalemde = false; this.app.setMesgul(false); this.s.remove(); this.ust.remove(); }
   private resize() { const r = this.host.getBoundingClientRect(); if (!r.width || !r.height) return; const first = this.cam.w === 1; this.yer = { x: r.left, y: r.top }; this.dpr = Math.min(3, window.devicePixelRatio || 1, Math.max(1, Math.sqrt(9e6 / (r.width * r.height)))); for (const c of [this.s, this.m, this.l]) { c.width = Math.round(r.width * this.dpr); c.height = Math.round(r.height * this.dpr); } this.u.width = this.u.height = Math.round(UC * this.dpr); this.u.style.cssText = `width:${UC}px;height:${UC}px;visibility:hidden`; this.cam.w = r.width; this.cam.h = r.height; if (first) this.fit(); this.dirtyS = this.dirtyL = true; this.yenidenMurekkep(); this.ask(); }
-  fit() { this.cam.fit(this.app.home(), this.pad()); this.camChanged(); }
+  fit(b = this.app.home()) { this.cam.fit(b, this.pad()); this.camChanged(); }
   /** Kutu görünen alanda değilse kaydırır, sığmıyorsa uzaklaşır; pad: panellerin kapladığı kenarlar */
   gorunsun(b: Box, pad: [number, number, number, number]) {
     const c = this.cam, [t, r, bt, l] = pad, W = Math.max(60, c.w - l - r), H = Math.max(60, c.h - t - bt), p = c.toScreen([b[0], b[3]]), q = c.toScreen([b[2], b[1]]); if (p[0] >= l && p[1] >= t && q[0] <= c.w - r && q[1] <= c.h - bt) return;
@@ -106,7 +106,9 @@ export class Editor {
     const w = this.hover; if (P) { const f = P.p.at(-1)!; P.cur = this.hedef(f, w ?? P.cur); } else if (s) s.b = this.hedef(s.a, w ?? s.b); this.redrawLive(); return true;
   }
   redrawLive() { this.dirtyL = true; this.ask(); }
-  private ask() { if (!this.raf) this.raf = requestAnimationFrame(() => { this.raf = 0; if (this.dirtyS) this.paintS(); else if (this.hasar) this.paintS(this.hasar); if (this.dirtyL) this.paintL(); else if (this.dirtyU) this.paintU(); }); }
+  /** 3B görünüm üstteyken plan boyanmaz */
+  get uyku() { return this._uyku; } set uyku(v) { if (v === this._uyku) return; this._uyku = v; if (v) this.cancel(); else { this.dirtyS = this.dirtyL = true; this.ask(); } } private _uyku = false;
+  private ask() { if (!this.raf && !this._uyku) this.raf = requestAnimationFrame(() => { this.raf = 0; if (this.dirtyS) this.paintS(); else if (this.hasar) this.paintS(this.hasar); if (this.dirtyL) this.paintL(); else if (this.dirtyU) this.paintU(); }); }
   private hasarla(b: Box) { if (!boxOk(b)) return; this.hasar = this.hasar ? boxUnion(this.hasar, b) : b; this.ask(); }
   /** Sabit tuval şu anki görünümle mi çizilmiş (yakınlaştırma sırasında gerilmiş olabilir) */
   private get guncel() { const c = this.cam, d = this.drawn; return !this.dirtyS && c.x === d.x && c.y === d.y && c.z === d.z; }
@@ -122,17 +124,17 @@ export class Editor {
     } else { this.s.style.transform = ''; this.sayac.tam++; }
     c.save(); c.setTransform(1, 0, 0, 1, 0, 0); if (h) { c.beginPath(); c.rect(px[0], px[1], px[2] - px[0], px[3] - px[1]); c.clip(); }
     c.globalAlpha = 1; c.fillStyle = d.t.bg; c.fillRect(px[0], px[1], px[2] - px[0], px[3] - px[1]); cam.apply(c, D);
-    if (app.prefs.showGrid) drawGrid(d, v, app.prefs.grid, app.prefs.gridTip, cam, D); const s = app.sheet; c.save(); this.kirp(c);
+    if (app.prefs.showGrid) drawGrid(d, v, app.prefs.grid, app.prefs.gridTip, cam, D); const s = app.kagit ? undefined : app.sheet; c.save(); this.kirp(c);
     const ops = new Map(app.layers.map((l) => [l.id, l.op])), sira = new Map(app.layers.map((l, i) => [l.id, i])), els = app.visible(), gizli = this.hidden();
     for (const e of els) if (e.k === 'img' && !gizli.has(e.id)) { c.globalAlpha = ops.get(e.L) ?? 1; drawEl(d, e, v); } c.globalAlpha = 1;
     if (app.altlik) { c.globalAlpha = app.prefs.baseOp; drawBase(d, app.altlik, app.prefs.baseVis, v); c.globalAlpha = 1; }
-    if (app.ghost) { c.save(); c.globalAlpha = 0.32; for (const e of app.ghost.els) if (e.k === 'furn') drawFurn(d, e, { col: MAVI }); else if (e.k !== 'img') drawEl(d, e, v); c.restore(); }
+    if (app.ghost) { c.save(); c.globalAlpha = 0.32; for (const e of app.golge) if (e.k === 'furn') drawFurn(d, e, { col: MAVI }); else if (e.k !== 'img') drawEl(d, e, v); c.restore(); }
     drawEls(d, els, { base: app.prefs.baseVis.mekan ? app.altlik : null, hepsi: app.shown, op: (l) => ops.get(l) ?? 1, sira: (l) => sira.get(l) ?? 99, view: v, gizli }); c.restore();
     if (s?.box) { c.strokeStyle = d.t.faint; c.lineWidth = 1 / cam.z; c.setLineDash([10 / cam.z, 6 / cam.z]); c.strokeRect(s.box[0], s.box[1], s.box[2] - s.box[0], s.box[3] - s.box[1]); c.setLineDash([]); } c.restore();
     // Boyama komuttan sonra sürer: gerçek süre bir sonraki kareye kadar geçendir
     if (!h) { this.drawn = { x: cam.x, y: cam.y, z: cam.z }; requestAnimationFrame(() => { this.cost = this.cost * 0.6 + (performance.now() - t0) * 0.4; }); }
   }
-  private kirp(c: CanvasRenderingContext2D) { const s = this.app.sheet; if (s?.clip && s.box) { c.beginPath(); c.rect(s.box[0], s.box[1], s.box[2] - s.box[0], s.box[3] - s.box[1]); c.clip(); } }
+  private kirp(c: CanvasRenderingContext2D) { const s = this.app.kagit ? undefined : this.app.sheet; if (s?.clip && s.box) { c.beginPath(); c.rect(s.box[0], s.box[1], s.box[2] - s.box[0], s.box[3] - s.box[1]); c.clip(); } }
   /** Mürekkep tuvalinde bekleyen çizgileri plana işler. Üstünde başka nesne yoksa plan yenilenmez, çizgi doğrudan basılır. */
   private isle() {
     const l = this.asili; if (!l.length) return; this.asili = []; if (!this.dirtyS) {
@@ -147,7 +149,7 @@ export class Editor {
 
   private renk(g: Extract<Drag, { t: 'ciz' }>) { return uc(g.m).carp ? g.col : murekkep(g.col, KAGIT[this.app.prefs.paper]); }
   /** Kalemin yatıklığı: 48° altında ucun yanı değmeye başlar, 20°’de tam yan */
-  private yatik(e: PointerEvent) { let a = (e as any).altitudeAngle as number | undefined; if (a === undefined || (!e.tiltX && !e.tiltY && !a)) { const x = Math.tan(rad(e.tiltX || 0)), y = Math.tan(rad(e.tiltY || 0)); a = Math.atan(1 / Math.max(1e-6, Math.hypot(x, y))); } return Math.max(0, Math.min(1, (0.84 - a) / 0.49)); }
+  yatik(e: PointerEvent) { let a = (e as any).altitudeAngle as number | undefined; if (a === undefined || (!e.tiltX && !e.tiltY && !a)) { const x = Math.tan(rad(e.tiltX || 0)), y = Math.tan(rad(e.tiltY || 0)); a = Math.atan(1 / Math.max(1e-6, Math.hypot(x, y))); } return Math.max(0, Math.min(1, (0.84 - a) / 0.49)); }
   /** Çizginin kesinleşmemiş ucu: küçük tuval kalemin altına taşınır ve yalnız o yenilenir */
   private paintU() {
     this.dirtyU = false; const g = this.drag, c = this.uk, D = this.dpr, cam = this.cam; if (g?.t !== 'ciz' || g.duz) { this.ucGizle(); return; }
@@ -410,8 +412,9 @@ export class Editor {
   /** Yerleştirirken R: parçayı koymadan döndürür */
   koyDondur(d: number) { if (!this.app.place) return false; this.koyR = normDeg(this.koyR + d); if (this.koyAt) this.preview(this.koyAt); this.redrawLive(); return true; }
   placeAt(w: XY, id = this.app.place) { const t = item(id ?? ''); if (!t || this.app.readonly || !this.canDraw('tefris')) return; this.app.place = t.id; this.preview(w); const { id: _i, c: _c, z: _z, ...f } = this.ghostFurn!; const n = this.app.add(f as any); this.app.place = null; this.ghostFurn = null; this.koyId = ''; this.app.tool('sec'); this.app.sel = new Set([n]); this.app.changed('ustte'); }
+  /** 3B önde iken bırakılan tefriş */ ucDus: ((id: string, ev: { clientX: number; clientY: number }, end: 'surukle' | 'birak' | 'iptal') => void) | null = null;
   /** Kütüphaneden sürükle-bırak */
-  dragFrom(id: string, ev: { clientX: number; clientY: number }, end: 'surukle' | 'birak' | 'iptal') { this.yerOlc(); const r = this.host.getBoundingClientRect(), s = this.pos(ev), ic = this.ust.contains(document.elementFromPoint(ev.clientX, ev.clientY)) && s[0] >= 0 && s[1] >= 0 && s[0] <= r.width && s[1] <= r.height; if (this.app.readonly) return; this.app.place = id; if (end === 'iptal' || (end === 'birak' && !ic)) { this.app.place = null; this.ghostFurn = null; } else if (end === 'birak') this.placeAt(this.cam.toWorld(s), id); else if (ic) this.preview(this.cam.toWorld(s)); else this.ghostFurn = null; this.redrawLive(); }
+  dragFrom(id: string, ev: { clientX: number; clientY: number }, end: 'surukle' | 'birak' | 'iptal') { if (this._uyku) { this.ucDus?.(id, ev, end); return; } this.yerOlc(); const r = this.host.getBoundingClientRect(), s = this.pos(ev), ic = this.ust.contains(document.elementFromPoint(ev.clientX, ev.clientY)) && s[0] >= 0 && s[1] >= 0 && s[0] <= r.width && s[1] <= r.height; if (this.app.readonly) return; this.app.place = id; if (end === 'iptal' || (end === 'birak' && !ic)) { this.app.place = null; this.ghostFurn = null; } else if (end === 'birak') this.placeAt(this.cam.toWorld(s), id); else if (ic) this.preview(this.cam.toWorld(s)); else this.ghostFurn = null; this.redrawLive(); }
 
   /* ---- seçim ve silme ---- */
   private pick(p: XY, tol: number): El | null { const v = this.app.visible(); let alan: El | null = null; for (let i = v.length - 1; i >= 0; i--) { const e = v[i]; if (!this.app.editable(e) || !hitEl(e, p, tol)) continue; if (e.k === 'area' || e.k === 'img') { alan ??= pathHit(e, p, tol) ? e : alan ?? e; if (e.k === 'area' && pathHit(e, p, tol)) return e; continue; } return e; } return alan; }
@@ -436,16 +439,10 @@ export class Editor {
   private erase(a: XY, b: XY) {
     const g = this.drag; if (g?.t !== 'sil') return;
     if (g.nesne) { const n = Math.max(1, Math.ceil((dist(a, b) * this.cam.z) / 6)); for (let i = 1; i <= n; i++) { const e = this.pickSil([a[0] + ((b[0] - a[0]) * i) / n, a[1] + ((b[1] - a[1]) * i) / n], g.tol / this.cam.z, g.hit); if (e) this.silEkle(g, e); } return; }
-    const r = this.app.prefs.w.silgi / 2 / this.cam.z, box = boxOf([a, b]), v: [number, number, number, number] = [box[0] - r, box[1] - r, box[2] + r, box[3] + r];
+    const r = this.app.prefs.w.silgi / 2 / this.cam.z;
     for (const e0 of this.app.visible()) {
-      if (e0.k === 'furn' || e0.k === 'wall' || e0.k === 'img' || !this.app.editable(e0)) continue; const cur = g.hit.has(e0.id) ? g.hit.get(e0.id)! : [e0]; if (!cur) continue; let ch = false; const next: El[] = [];
-      for (const e of cur) {
-        if (!boxHit(elBox(e), v)) { next.push(e); continue; }
-        if (e.k !== 'stroke') { const hit = e.k === 'note' ? closestOnSeg(e.at, a, b).d < r + 12 : e.k === 'dim' ? closestOnSeg([(e.a[0] + e.b[0]) / 2, (e.a[1] + e.b[1]) / 2], a, b).d < r + 6 || pathHit(e, b, r) : pathHit(e, b, r) || (e as Line).p.some((p, i, A) => i > 0 && segHit(A[i - 1], p, a, b)); if (hit) ch = true; else next.push(e); continue; }
-        const pts = sik(strokePts(e), Math.max(0.5, r / 2)), parts: PP[][] = []; let p: PP[] = [], hit = false; for (const q of pts) { if (closestOnSeg([q.x, q.y], a, b).d < r + e.w / 4) { hit = true; if (p.length > 1) parts.push(p); p = []; } else p.push(q); } if (p.length > 1) parts.push(p); if (!hit) { next.push(e); continue; }
-        ch = true; for (const q of parts) next.push({ ...e, id: newId(), p: packStroke(thinStroke(q, 0.5 / (e.u ?? 10)), e.u) });
-      }
-      if (ch) { if (!g.hit.has(e0.id)) this.hasarla(elBox(e0)); g.hit.set(e0.id, next.length ? next : null); }
+      if (e0.k === 'furn' || e0.k === 'wall' || e0.k === 'img' || !this.app.editable(e0)) continue; const cur = g.hit.has(e0.id) ? g.hit.get(e0.id)! : [e0], next = cur && silgiBol(cur, a, b, r);
+      if (next) { if (!g.hit.has(e0.id)) this.hasarla(elBox(e0)); g.hit.set(e0.id, next.length ? next : null); }
     }
   }
   private wheel(e: WheelEvent) { e.preventDefault(); const k = e.deltaMode === 1 ? 30 : 1; if (e.shiftKey && !e.ctrlKey) this.cam.pan(-(e.deltaY || e.deltaX) * k, 0); else this.cam.zoomAt(this.pos(e), Math.exp(-e.deltaY * k * (e.ctrlKey ? 0.01 : 0.0016))); this.camChanged(); }
@@ -453,6 +450,17 @@ export class Editor {
   /** Seçimin ekrandaki kutusu: bağlam çubuğu bunun yanına oturur */
   selBox(): [number, number, number, number] | null { const s = this.selEls(); if (!s.length) return null; const p = s.flatMap((e) => { const b = elBox(e); return [this.cam.toScreen([b[0], b[1]]), this.cam.toScreen([b[2], b[3]])]; }); if (s.length === 1) for (const h of this.handles(s[0])) if (h.t === 'don') p.push(this.cam.toScreen(h.p)); return boxOf(p); }
   get busy() { return !!this.drag && this.drag.t !== 'kaydir'; }
+}
+/** Silginin a'dan b'ye geçişi: kalem çizgisini böler, öbür çizimi bütün kaldırır. Hiçbirine değmediyse null. */
+export function silgiBol(cur: El[], a: XY, b: XY, r: number): El[] | null {
+  const box = boxOf([a, b]), v: Box = [box[0] - r, box[1] - r, box[2] + r, box[3] + r], next: El[] = []; let ch = false;
+  for (const e of cur) {
+    if (!boxHit(elBox(e), v)) { next.push(e); continue; }
+    if (e.k !== 'stroke') { const hit = e.k === 'note' ? closestOnSeg(e.at, a, b).d < r + 12 : e.k === 'dim' ? closestOnSeg([(e.a[0] + e.b[0]) / 2, (e.a[1] + e.b[1]) / 2], a, b).d < r + 6 || pathHit(e, b, r) : pathHit(e, b, r) || (e as Line).p.some((p, i, A) => i > 0 && segHit(A[i - 1], p, a, b)); if (hit) ch = true; else next.push(e); continue; }
+    const pts = sik(strokePts(e), Math.max(0.5, r / 2)), parts: PP[][] = []; let p: PP[] = [], hit = false; for (const q of pts) { if (closestOnSeg([q.x, q.y], a, b).d < r + e.w / 4) { hit = true; if (p.length > 1) parts.push(p); p = []; } else p.push(q); } if (p.length > 1) parts.push(p); if (!hit) { next.push(e); continue; }
+    ch = true; for (const q of parts) next.push({ ...e, id: newId(), p: packStroke(thinStroke(q, 0.5 / (e.u ?? 10)), e.u) });
+  }
+  return ch ? next : null;
 }
 const altUst = (f: string) => (/^(sandalye|bar-taburesi|puf)$/.test(f) ? 1 : /^(masa|ada|tezgah|calisma|ofis-masa|toplanti|makyaj)/.test(f) ? 2 : /^(evye|ocak|bulasik)$/.test(f) ? 1 : 0);
 const pathHit = (e: El, p: XY, tol: number) => (e.k === 'area' ? pathDist(p, e.p, true) < tol : e.k === 'line' ? pathDist(p, e.p, !!e.closed) < tol + e.w / 2 : e.k === 'dim' ? closestOnSeg(p, ...dimPts(e)).d < tol : false);

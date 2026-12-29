@@ -175,8 +175,8 @@ export class CanliCizgi {
   get uclar(): PP[] { return [this.son!, this.pts[this.pts.length - 1]]; }
   /** Ucu basar; kalem kalkınca aynı işlev çizgiyi kapatır */
   uc(c: CanvasRenderingContext2D, l = this.uclar) { const o = l.map((q) => this.bir(q)); if (this.pts.length === 1) o[1][0] += this.w * 0.01; this.bas(c, o, false); }
-  /** Tuval silindiyse baştan basar */
-  hepsi(c: CanvasRenderingContext2D) { this.yon = null; let s = this.pts[0]; for (let i = 1; i < this.pts.length; i++) { const b = orta(this.pts[i - 1], this.pts[i]); this.parca(c, s, this.pts[i - 1], b); s = b; } }
+  /** Tuval silindiyse baştan basar. kur: 3B yüzeyde her parçanın önünde tuvalin dönüşümünü yeniler */
+  hepsi(c: CanvasRenderingContext2D, kur?: (q: PP) => void) { this.yon = null; let s = this.pts[0]; for (let i = 1; i < this.pts.length; i++) { const b = orta(this.pts[i - 1], this.pts[i]); kur?.(b); this.parca(c, s, this.pts[i - 1], b); s = b; } }
 }
 export type Basinc = 'hafif' | 'normal' | 'sert' | 'sabit';
 /** S Pen yazarken çoğunlukla %15-45 basınç verir; eğri bu aralığı kalemin bütün kalınlığına yayar. Üs büyüdükçe daha çok bastırmak gerekir. */

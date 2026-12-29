@@ -6,7 +6,8 @@ import { merdivenOzet, merdivenPlan } from './merdiven';
 import { primPath } from './dxf';
 import type { BaseModel, BAxis, BColumn, BFurn, BOpening, BPoly, BRoom, BStair, BText, BWall, El, Furn, Merdiven, Note, Wall, Area, XY } from './types';
 import { emptyBase } from './types';
-import { area, dist, normDeg, r1, rot } from './geom';
+import { area, dist, normDeg, r1, rot, simplify, unpackStroke } from './geom';
+import { uzaya, type YuzeyOzet } from './hacim';
 import { eslestir } from './tefris';
 
 export const BIM_FORMAT = 'mynd-bim-exchange';
@@ -71,6 +72,8 @@ export function parseBim(j: unknown): BimImport {
       if (q.wall) op.wall = str(q.wall);
       op.hinge = q.hinge === 'right' ? 'right' : 'left'; op.side = q.side === -1 ? -1 : 1;
       op.leaf = q.leaf === 'double' ? 'double' : q.leaf === 'sliding' ? 'sliding' : 'single';
+      // Parapet ve yükseklik verilirse 3B ölçüsünü bunlardan alır; verilmezse tipik değer kullanılır
+      if (num(q.sill) && q.sill >= 0) op.sill = q.sill * k; if (num(q.height) && q.height > 0) op.height = q.height * k;
       m.openings.push(op);
     });
     for (const q of list(lv.columns)) need(ring(q.outline), (p) => m.columns.push({ guid: gid(q, 'c'), outline: SR(p) } satisfies BColumn));
@@ -118,8 +121,17 @@ export function furnFromBase(m: BaseModel): Omit<Furn, 'c' | 'id'>[] {
 
 export interface DeltaMeta { project: string; code: string; sheet: string; proposal: string; revision: string; at: string; status?: string }
 
-/** Önerinin BIM'e göre farkı: eklenen, taşınan, silinen tefriş; eklenen duvar, alan ve notlar. */
-export function bimDelta(base: BaseModel | null, els: El[], meta: DeltaMeta) {
+/** Kâğıda çizilenler. Yüzeyde points u,v; world aynı noktaların uzaydaki yeri (x, y, z; z bu katın döşemesinden) */
+function cizimler(els: El[], W: ((p: XY) => number[]) | null) {
+  const N = (l: XY[]) => { const q = l.map((v): XY => [r1(v[0]), r1(v[1])]); return { points: q, ...(W ? { world: q.map((v) => W(v).map(r1)) } : {}) }; };
+  return els.flatMap((e): J[] => { const o = { id: e.id };
+    if (e.k === 'stroke') return [{ ...o, kind: 'stroke', tool: e.m, color: e.col, width: r1(e.w), ...N(simplify(unpackStroke(e.p, e.u).map((q): XY => [q.x, q.y]), 0.8)) }];
+    if (e.k === 'line') return [{ ...o, kind: 'line', color: e.col, closed: !!e.closed, ...N(e.p) }]; if (e.k === 'area') return [{ ...o, kind: e.h ? 'mass' : 'area', name: e.name, ...(e.h ? { height: r1(e.h) } : {}), ...N(e.p) }];
+    if (e.k === 'dim') return [{ ...o, kind: 'dimension', length: r1(dist(e.a, e.b)), ...N([e.a, e.b]) }]; if (e.k === 'note') return [{ ...o, kind: 'note', text: e.t, ...N([e.at]) }]; return []; });
+}
+
+/** Önerinin BIM'e göre farkı: eklenen, taşınan, silinen tefriş; eklenen duvar, alan ve notlar; plana ve yüzeylere çizilenler. */
+export function bimDelta(base: BaseModel | null, els: El[], meta: DeltaMeta, yuz: YuzeyOzet[] = []) {
   const src = new Map((base?.furniture ?? []).map((f) => [f.guid, f]));
   const furn = els.filter((e): e is Furn => e.k === 'furn' && !e.mer), basamak = els.filter((e): e is Furn & { mer: Merdiven } => e.k === 'furn' && !!e.mer);
   const kalan = new Set(furn.map((f) => f.ref).filter(Boolean));
@@ -148,7 +160,10 @@ export function bimDelta(base: BaseModel | null, els: El[], meta: DeltaMeta) {
     // Ölçülü merdivenler: parametreleri ve plan izi (dış çizgi, basamak çizgileri, çıkış yönü)
     stairs: basamak.map((e) => { const q = merdivenPlan(e.f, { ...e.mer, kes: 0 }), W = ([x, y]: XY): XY => { const v = rot([e.mx ? -x : x, y], e.r); return p([e.at[0] + v[0], e.at[1] + v[1]]); }; return { op: 'add', id: e.id, ...merdivenOzet(e.f, e.mer), at: p(e.at), angle: r1(normDeg(e.r)), mirrored: !!e.mx, outline: primPath(q.o[0]).pts.map(W), lines: q.i.filter((l) => l[0] === 'l').map((l) => [W([l[1] as number, l[2] as number]), W([l[3] as number, l[4] as number])]), up: q.yol.map(W) }; }),
     walls: els.filter((e): e is Wall => e.k === 'wall').map((w) => ({ op: 'add', id: w.id, points: w.p.map(p), thickness: r1(w.t), closed: !!w.closed })),
-    areas: els.filter((e): e is Area => e.k === 'area').map((a) => ({ id: a.id, name: a.name, points: a.p.map(p), area: Math.round(area(a.p) / 100) / 100 })),
+    areas: els.filter((e): e is Area => e.k === 'area').map((a) => ({ id: a.id, name: a.name, points: a.p.map(p), area: Math.round(area(a.p) / 100) / 100, ...(a.h ? { height: r1(a.h) } : {}) })),
     notes: els.filter((e): e is Note => e.k === 'note').map((n) => ({ id: n.id, at: p(n.at), text: n.t })),
+    // Eskizin kendisi: BIM bunları yüzün üstünde gösterir, revizyonu isteyen çizgiyi nesnesine bağlar
+    sketches: [...(els.some((e) => e.k === 'stroke' || e.k === 'line' || e.k === 'dim') ? [{ surface: 'plan', items: cizimler(els.filter((e) => e.k !== 'area' && e.k !== 'note'), null) }] : []),
+      ...yuz.map((y) => ({ surface: y.id, name: y.ad, ...(y.guid ? { guid: y.guid } : {}), ...(y.nesne ? { element: y.nesne } : {}), face: y.yuz, offset: y.kay, ...(y.mekan ? { room: y.mekan } : {}), origin: y.d.o.map(r1), u: y.d.u.map((v) => Math.round(v * 1e6) / 1e6), v: y.d.v.map((v) => Math.round(v * 1e6) / 1e6), items: cizimler(y.els, (q) => uzaya(y.d, q)) }))],
   };
 }

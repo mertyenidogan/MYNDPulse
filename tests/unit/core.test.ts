@@ -166,7 +166,7 @@ describe('AI', () => {
   it('yanıtı okur, kopyada uygular, sorunları söyler', () => {
     const p = parseAi(yanit)[0], r = applyAi(els, p, [0, 0, 500, 400]) as { els: any[]; warnings: string[] };
     expect(r.els.map((e) => e.f)).toEqual(['koltuk-uclu', 'berjer']); expect(r.els[0]).toMatchObject({ at: [250, 55], r: 180 }); expect(els[0]).toMatchObject({ at: [250, 345] });
-    expect(r.warnings).toHaveLength(3); expect(r.els.every((e) => e.id === undefined && e.c === undefined)).toBe(true);
+    expect(r.warnings).toHaveLength(3); /* var olan nesne kimliğini korur: yüzeyine çizilenler kopyada da bağlı kalır */ expect(r.els.map((e) => e.id)).toEqual(['abcd1111zzzz', undefined]); expect(r.els.every((e) => e.c === undefined)).toBe(true);
   });
   it('bloksuz yanıt açık hata verir', () => expect(() => parseAi('Güzel olmuş')).toThrow(/bulunamadı/));
   it('metindeki örnek blok kendi okuyucusundan geçer', () => { const p = parseAi(aiText(meta, null, els))[0]; expect(p.bad).toEqual([]); expect(p.ops).toHaveLength(8); });
