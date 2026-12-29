@@ -5,8 +5,8 @@ import { hatNok, hatYaz } from './hat';
 import type { Box, El, Stroke, XY } from './types';
 
 /** c çevresinde k kat büyütür, a derece döndürür; ayna: önce düşey eksene göre aynalar */
-export interface Donusum { c: XY; k?: number; a?: number; ayna?: boolean }
-export const donNokta = ({ c, k = 1, a = 0, ayna }: Donusum) => { const [ux, uy] = rot([k, 0], a), s = ayna ? -1 : 1; return (p: XY): XY => { const x = (p[0] - c[0]) * s, y = p[1] - c[1]; return [c[0] + x * ux - y * uy, c[1] + x * uy + y * ux]; }; };
+export interface Donusum { c: XY; k?: number; a?: number; ayna?: boolean; /** en son eklenen öteleme */ t?: XY }
+export const donNokta = ({ c, k = 1, a = 0, ayna, t = [0, 0] }: Donusum) => { const [ux, uy] = rot([k, 0], a), s = ayna ? -1 : 1; return (p: XY): XY => { const x = (p[0] - c[0]) * s, y = p[1] - c[1]; return [c[0] + x * ux - y * uy + t[0], c[1] + x * uy + y * ux + t[1]]; }; };
 const kis = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
 /** Boyu gerçek hayatta değişmeyen nesne: klozet, ölçülü merdiven. Büyütülünce yalnız yeri değişir. */
 export const boyuSabit = (e: El) => e.k === 'furn' && (!!e.mer || !!item(e.f)?.sabit);

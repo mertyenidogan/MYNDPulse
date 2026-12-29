@@ -1,10 +1,11 @@
-/** 3B'nin iki kartı: kesit ve görünüşler, kamera ve kayıtlı bakışlar. Buzlu cam; tuvale dokununca kapanır. */
+/** 3B'nin kartları: kesit ve görünüşler, kamera ve kayıtlı bakışlar, ayna ve tekrar. Buzlu cam; ilk ikisi tuvale dokununca kapanır. */
 import { useState } from 'preact/hooks';
 import type { BakisSatir } from '../core/aydinger';
 import type { BakisRec } from '../core/types';
 import { EKSEN_RENK, kesitOlcu, type Eksen } from '../core/kesit';
 import type { UcEditor } from '../uc/uc';
 import { Ikon } from './ikon';
+import { Adim } from './MerdivenAyar';
 import { Anahtar, IB, Sor, titre, useApp } from './parca';
 
 const Dugme = ({ ad, on, cls = '', renk, children }: { ad: string; on: () => void; cls?: string; renk?: string; children: any }) => <button type="button" class={'uz-d ' + cls} aria-label={ad} title={ad} style={renk ? { '--r': renk } : undefined} onClick={() => { titre(); on(); }}>{children}</button>;
@@ -28,4 +29,15 @@ export function AciKart({ uc }: { uc: UcEditor }) {
     <div class="uz-bas"><h4>Bakışlar</h4><Dugme ad="Şu anki bakışı kaydet" on={() => void uc.bakisKaydet()}>Kaydet</Dugme><Dugme ad={uc.ayd ? 'Aydıngeri kaldır (G)' : 'Şu anki bakışın üstüne aydınger ser (G)'} cls={uc.ayd ? 'acik' : ''} on={() => uc.aydBasla()}><Ikon ad="aydinger" b={16} />Aydınger</Dugme></div>
     {liste.length ? <ul class="uz-l">{liste.map((b) => <li key={b.id} class={uc.ayd?.bakis === b.id ? 'acik' : ''}><button type="button" class="uz-ad" onClick={() => { titre(); uc.bakisGit(b); }}><b>{b.ad}</b><small>{b.goz ? 'göz hizası' : b.kesit?.length ? `${b.kesit.length} kesit` : ''}</small></button>{!a.readonly || b.cizili ? <IB ikon="aydinger" b={17} cls={b.cizili ? 'dolu' : ''} ad={b.cizili ? `${b.ad}: aydıngeri aç` : `${b.ad}: üstüne aydınger ser`} on={() => uc.bakisGit(b, true)} /> : null}{!b.oksuz && <IB ikon="kalem" b={15} ad={`${b.ad}: adını değiştir`} on={() => setAd(b)} />}<IB ikon="sil" b={16} cls="kir" ad={`${b.ad} bakışını sil`} on={() => a.bakisSil(b)} /></li>)}</ul> : <p class="uz-bos">Beğendiğin açıyı kaydet; açık kesitleriyle geri gelir. Aydınger, o açının üstüne yüzey düşünmeden çizdirir.</p>}
     {ad && <Sor ad="Bakışın adı" etiket="Ad" deger={ad.ad} kapat={() => setAd(null)} on={(v) => { const { cizili: _c, oksuz: _o, ...b } = ad as BakisSatir; a.bakisYaz({ ...b, ad: v.slice(0, 40) }); }} />}</div>;
+}
+
+/** Ayna ve tekrar. Bakış çevrilirken açık kalır: önizleme öbür cephede de görülür. */
+export function CokluKart({ uc }: { uc: UcEditor }) {
+  useApp(); const c = uc.cok; if (!c || !uc.cokluMu) return null; const K = uc.cokKatlar(), E = uc.cokEksenler(), Y = uc.cokYonler(), { n, dusen } = uc.cokKac, T: [typeof c.t, string][] = [...(K.length ? [['kat', 'Katlara'] as [typeof c.t, string]] : []), ['yana', 'Tekrarla'], ...(E.length ? [['ayna', 'Aynala'] as [typeof c.t, string]] : [])], sig = c.t === 'yana' ? uc.cokSigan() : 0, hepsi = K.every((k) => c.kat.includes(k.id));
+  return <div class="uz-kart cam cok" role="group" aria-label="Ayna ve tekrar"><div class="uz-ic"><div class="uz-s cok-t" role="tablist">{T.map(([k, ad]) => <button key={k} type="button" role="tab" aria-selected={c.t === k} class={'uz-d' + (c.t === k ? ' acik' : '')} onClick={() => { titre(); uc.cokAyar({ t: k }); }}>{ad}</button>)}</div>
+    {c.t === 'kat' && <div class="uz-s sar">{K.length > 2 && <Dugme ad={hepsi ? 'Hiçbiri' : 'Bütün katlar'} cls={hepsi ? 'acik' : ''} on={() => uc.cokAyar({ kat: hepsi ? [] : K.map((k) => k.id) })}>Hepsi</Dugme>}{K.map((k) => { const v = c.kat.includes(k.id); return <button key={k.id} type="button" class={'uz-d' + (v ? ' acik' : '')} aria-pressed={v} title={`${k.dz > 0 ? '+' : ''}${k.dz} cm`} onClick={() => { titre(); uc.cokAyar({ kat: v ? c.kat.filter((x) => x !== k.id) : [...c.kat, k.id] }); }}>{k.ad}</button>; })}</div>}
+    {c.t === 'yana' && <><div class="uz-s sar">{Y.map((y, i) => <Dugme key={y.ad} ad={`${y.ad} tekrarla`} cls={c.yon === i ? 'acik' : ''} on={() => uc.cokAyar({ yon: i, ara: 0 })}>{y.ad}</Dugme>)}</div><Adim ad="Kopya" v={c.adet} min={1} max={40} on={(v) => uc.cokAyar({ adet: Math.round(v) })} /><Adim ad="Aralık" v={uc.cokAra()} adim={5} min={1} max={5000} birim="cm" on={(v) => uc.cokAyar({ ara: v })} />{sig > 0 && <div class="uz-s"><Dugme ad={`Yüzeyin kenarına kadar ${sig} kopya`} cls={c.adet === sig ? 'acik' : ''} on={() => uc.cokAyar({ adet: sig })}>Kenara kadar doldur ({sig})</Dugme></div>}</>}
+    {c.t === 'ayna' && <><div class="uz-s sar">{E.map((e) => <Dugme key={e.k} ad={`Aynala: ${e.ad}`} cls={c.eksen === e.k ? 'acik' : ''} on={() => uc.cokAyar({ eksen: e.k, kay: 0 })}>{e.ad}</Dugme>)}</div><Adim ad="Ekseni kaydır" v={c.kay} adim={5} min={-3000} max={3000} birim="cm" on={(v) => uc.cokAyar({ kay: v })} /></>}
+    {dusen > 0 && <p class="uz-bos">{dusen} çizim bu yönde kopyalanamıyor.</p>}{dusen < 0 && <p class="uz-bos">Bu kadar çok kopya bir kerede çıkmaz; sayıyı azalt.</p>}
+    <div class="cok-a"><button type="button" class="d" onClick={() => uc.cokVer(false)}>Vazgeç</button><button type="button" class="d ana" disabled={!n} onClick={() => { titre(); uc.cokUygula(); }}>{n ? `Kopyala (${n})` : 'Kopya yok'}</button></div></div></div>;
 }

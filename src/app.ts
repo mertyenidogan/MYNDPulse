@@ -19,6 +19,7 @@ import { ALCAK, aydRef, degenler, type BakisSatir } from './core/aydinger';
 import { govdeli } from './core/serit';
 import { cizimYuzu, kesitliModel, kesitRef, kesModel, SABIT_KESIT, type Cephe, type Kesit } from './core/kesit';
 import { gorunusTam } from './core/gorunus';
+import { yansiyanlar } from './core/coklu';
 import { binaMi } from './core/govde';
 import { elsBox, type Kagit } from './canvas/render';
 import type { Basinc } from './canvas/murekkep';
@@ -357,6 +358,8 @@ export class App {
   uzay(v = !this.uc) { if (v === this.uc) return; this.uc = v; if (!v) this.kagitAc(null); this.edit = null; this.sel = new Set(); this.changed('ustte'); }
   /** Karşıdan bakılan yüzeyin çevresi: boşluklar, döşeme ve tavan, önündeki eşya, kesilen duvarlar */
   get gorunus(): BaseModel | null { const y = this.yuzey(this.kagit); if (!y) return null; const m = this.model(0), k = [y, m]; if (this.gor && k.every((v, i) => v === this.gor!.k[i])) return this.gor.m; const b = this.gorunusu(y); this.gor = { k, m: b }; return b; }
+  /** Açık görünüş ya da kesitte, arkadaki duvarların üstüne çizilmiş olanlar */
+  get yansiyan(): El[] { const y = this.yuzey(this.kagit); if (!y || !cizimYuzu(y.ref) || !this.prefs.baseGor) return []; const m = this.model(0), k = [y, m, this.tum, this.layers]; if (this.yan && k.every((v, i) => v === this.yan!.k[i])) return this.yan.l; const d = this.duzlem(y.id), l = d ? yansiyanlar(this.gorunen().filter((e) => e.yz !== y.id), d, m, (yz) => this.duzlem(yz), y.ref.startsWith('k:')) : []; this.yan = { k, l }; return l; } private yan: { k: unknown[]; l: El[] } | null = null;
   gorunusu(y: Yuzey): BaseModel {
     const m = this.model(0), yuz = m.bul.has(y.ref) && !cizimYuzu(y.ref), D = yuzeyDuzlemi(m, y);
     // Kesit, dış görünüş ve havada duran düzlem: arkasında görünen her şey, gizli çizgiler ayıklanmış
