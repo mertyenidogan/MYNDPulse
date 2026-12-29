@@ -31,7 +31,7 @@ function kur(A: { current: Ayar }) {
   };
   const git = (e: PointerEvent) => {
     const s = is.current; if (!s || e.pointerId !== s.no) return;
-    if (!s.l) { if (Math.hypot(e.clientX - s.x, e.clientY - s.y) < (e.pointerType === 'mouse' ? 5 : 8)) return; if (!s.hazir || !basla(s)) { temiz(); return; } }
+    if (!s.l) { if (Math.hypot(e.clientX - s.x, e.clientY - s.y) < (e.pointerType === 'mouse' ? 5 : 12)) return; if (!s.hazir || !basla(s)) { temiz(); return; } }
     e.preventDefault(); const K = s.kay; if (K) { const r = K.getBoundingClientRect(); if (e.clientY < r.top + 30) K.scrollTop -= 7; else if (e.clientY > r.bottom - 30) K.scrollTop += 7; }
     const kay = (K?.scrollTop ?? 0) - s.kay0, y = e.clientY + kay, l = s.l!, b = l[s.ben!], h = b.alt - b.ust, kap = s.kap.dataset.tk!; let ic: string | undefined, yak: HTMLElement | undefined, n = s.ben!, dis: Birak | null = null;
     // Gruptan taşıp başka grubun başlığına ya da ana listenin arasına

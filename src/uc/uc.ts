@@ -23,7 +23,7 @@ import { binaMi } from '../core/govde';
 import { cevir, duzMu, kacislar, noktasi, oturt, yapiYonleri, yonu as kacisa, yuzdekiler, type Kacis, type Yon } from '../core/kacis';
 import { bosYer, cevrik, cizimYuzu, eksenYonu, EKSEN_RENK, anaYon, kesitDuzlemi, kesitHarfi, kesitId, kesitOlcu, kesitRef, kesModel, type Cephe, type Eksen, type Kesit } from '../core/kesit';
 import { araDurus, Kamera, type Durus } from './kamera';
-import { Sahne, type Yaprak } from './sahne';
+import { BUTUN_ARA, Sahne, type Yaprak } from './sahne';
 
 const MAVI = '#2563EB', UYARI = '#D7262B', UC = 200, KALEMLER = ['kalem', 'kursun', 'kara', 'komur', 'firca', 'kece', 'sulu', 'fosfor'], /** uzaktan çizilen çizgi yakından kalas gibi görünmesin: kalınlık en az bu ölçekte sayılır, piksel/cm */ INCE = 1.25;
 /** Harf olmayan ad kısalır: “Boy kesiti” → Boy */
@@ -72,7 +72,7 @@ export class UcEditor {
     on(c, 'webglcontextlost', (e) => e.preventDefault()); on(c, 'webglcontextrestored', () => { this.mod = null; this.dM = this.dY = this.dC = true; this.onbellek.clear(); this.ask(); });
     on(document, 'pointerdown', (e) => { if (this.asili && !app.kalemde && !this.ust.contains(e.target)) this.isle(); }, { capture: true }); this.resize();
   }
-  destroy() { this.temiz.forEach((f) => f()); cancelAnimationFrame(this.raf); cancelAnimationFrame(this.anim); clearTimeout(this.durT); clearTimeout(this.bos); clearTimeout(this.yavas); clearTimeout(this.solT); clearTimeout(this.bellekT); document.body.classList.remove('ciziyor'); this.app.kalemde = false; this.app.setMesgul(false); this.s.yok(); this.kok.remove(); this.ed.uyku = false; }
+  destroy() { this.temiz.forEach((f) => f()); cancelAnimationFrame(this.raf); cancelAnimationFrame(this.anim); clearTimeout(this.durT); clearTimeout(this.bos); clearTimeout(this.yavas); clearTimeout(this.solT); clearTimeout(this.bellekT); clearTimeout(this.butunT); document.body.classList.remove('ciziyor'); this.app.kalemde = false; this.app.setMesgul(false); this.s.yok(); this.kok.remove(); this.ed.uyku = false; }
   private resize() { const r = this.kok.getBoundingClientRect(); if (!r.width || !r.height) return; this.yer = { x: r.left, y: r.top }; this.D = Math.min(3, devicePixelRatio || 1, Math.max(1, Math.sqrt(7e6 / (r.width * r.height)))); this.K.w = r.width; this.K.h = r.height; this.s.boy(r.width, r.height, this.D); for (const c of [this.m, this.l]) { c.width = Math.round(r.width * this.D); c.height = Math.round(r.height * this.D); } this.u.width = this.u.height = Math.round(UC * this.D); this.u.style.cssText = `width:${UC}px;height:${UC}px;visibility:hidden`; this.dC = this.dL = true; this.ask(); }
   get sayac() { return this.s.sayac; } private readonly rad = Math.PI / 180;
   private get tema() { return KAGIT[this.app.prefs.paper]; }
@@ -81,12 +81,12 @@ export class UcEditor {
 
   /* ================= kare ================= */
   private ask() { if (!this.raf && this.onde) this.raf = requestAnimationFrame(() => { this.raf = 0; this.kare(); }); }
-  private temaAd = ''; /** tepeden bakış: ağaç ve insan plandaki iziyle görünür */ private yatik = false;
+  private butunT: ReturnType<typeof setTimeout> | undefined; private temaAd = ''; /** tepeden bakış: ağaç ve insan plandaki iziyle görünür */ private yatik = false;
   private kare() {
     if (this.dM) { this.dM = false; const m = this.kesikModel(), t = this.app.prefs.paper; if (t !== this.temaAd) { this.temaAd = t; this.s.tema(this.tema); this.mod = null; this.onbellek.clear(); this.dY = true; } if (m !== this.mod) { this.mod = m; this.s.model(m, this.kutu(), m.h); this.dY = this.dC = true; this.noktalar = null; this.kilitTaze(); } }
     { const y = !!this.mod?.figur.length && !this.K.goz && this.K.pitch > 1.15; if (y !== this.yatik) { this.yatik = y; this.s.figurGorunur = !y; this.dY = this.dC = true; } }
     if (this.dY) { this.dY = false; this.s.yaprakKoy(this.yaprakListe()); this.hatKoy(); this.dC = true; }
-    this.gunesKoy(); if (this.dC) { this.dC = false; this.s.tavanGorunur = this.K.goz || this.K.pitch < 0; this.vurgula(); this.s.uydur(this.hareket, this.solukId()); this.s.aydinger = this.ayd ? this.app.prefs.aydOrtu : 0; this.s.kilavuz(this.kilavuz()); this.s.ciz(); if (!this.drag || this.drag.t !== 'ciz') this.murekkepSil(); this.dL = true; }
+    this.gunesKoy(); if (this.dC) { this.dC = false; this.s.tavanGorunur = this.K.goz || this.K.pitch < 0; this.vurgula(); this.s.canli = this.drag?.t === 'ciz'; this.s.geciyor = this.asili; this.s.uydur(this.hareket, this.solukId()); if (this.s.bekleyen && !this.s.canli) { clearTimeout(this.butunT); this.butunT = setTimeout(() => { /* kalem sürüyorsa bırakınca zaten gönderilir */ if (this.drag?.t !== 'ciz') { this.dC = true; this.ask(); } }, BUTUN_ARA + 20); } this.s.aydinger = this.ayd ? this.app.prefs.aydOrtu : 0; this.s.kilavuz(this.kilavuz()); this.s.ciz(); if (!this.drag || this.drag.t !== 'ciz') this.murekkepSil(); this.dL = true; }
     if (this.dL) { this.dL = false; this.paintL(); } if (this.dU) this.paintU();
   }
   /** Sahnenin kapladığı yer */

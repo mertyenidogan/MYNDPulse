@@ -2,7 +2,7 @@
  * 3B sahnenin çizimi (three.js). Yalnız gösterir: neyin çizileceğini uc.ts söyler, kamera kamera.ts'tedir.
  * Sürekli dönen bir döngü yoktur; kamera ya da çizim değişince bir kare basılır.
  */
-import { AmbientLight, BufferAttribute, BufferGeometry, CanvasTexture, CircleGeometry, Color, ColorManagement, CustomBlending, DirectionalLight, DoubleSide, FrontSide, GreaterDepth, Group, InstancedBufferAttribute, InstancedBufferGeometry, LinearFilter, LinearMipmapLinearFilter, LinearSRGBColorSpace, Matrix4, Mesh, MeshBasicMaterial, MeshLambertMaterial, NoColorSpace, OneFactor, OneMinusSrcAlphaFactor, PCFShadowMap, PerspectiveCamera, Scene, ShaderMaterial, Texture, Vector2, Vector3, Vector4, WebGLRenderer } from 'three';
+import { AmbientLight, BufferAttribute, BufferGeometry, CanvasTexture, CircleGeometry, Color, ColorManagement, CustomBlending, DataTexture, DirectionalLight, DoubleSide, FrontSide, GreaterDepth, Group, InstancedBufferAttribute, InstancedBufferGeometry, LinearFilter, LinearMipmapLinearFilter, LinearSRGBColorSpace, Matrix4, Mesh, MeshBasicMaterial, MeshLambertMaterial, NoColorSpace, OneFactor, OneMinusSrcAlphaFactor, PCFShadowMap, PerspectiveCamera, Scene, ShaderMaterial, Vector2, Vector3, Vector4, WebGLRenderer } from 'three';
 import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial.js';
 import { LineSegments2 } from 'three/examples/jsm/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/examples/jsm/lines/LineSegmentsGeometry.js';
@@ -21,11 +21,15 @@ ColorManagement.enabled = false;
 const MAVI = '#2563EB'; /** kılavuzda en çok yön */ const YON = 5;
 /** Yüzeye çizilenlerin saydam resmi */
 export interface Yaprak { id: string; d: Duzlem; /** resmin kapladığı yer, düzlemin cm'si */ kutu: Box; /** kutunun k piksel/cm ile resmi */ ciz: (c: CanvasRenderingContext2D, b: Box, k: number, /** yalnız bu bölüm */ gor?: Box) => void; /** içerik değişti mi: aynı nesneler aynı imza */ imza: unknown; /** onceki imzadan beri yalnız burası değişti */ hasar?: Box; onceki?: unknown; /** her şeyin üstünde durur: aydınger */ ustte?: boolean }
-interface Resim { mesh: Mesh<BufferGeometry, MeshBasicMaterial>; /** önünde gövde duran bölümü soluk gösterir */ arka: Mesh<BufferGeometry, MeshBasicMaterial>; doku: CanvasTexture; c: HTMLCanvasElement; k: number; kutu: Box }
+interface Resim { mesh: Mesh<BufferGeometry, MeshBasicMaterial>; /** önünde gövde duran bölümü soluk gösterir */ arka: Mesh<BufferGeometry, MeshBasicMaterial>; doku: CanvasTexture; c: HTMLCanvasElement; k: number; kutu: Box; /** yalnız bölüm bölüm gönderildi, bütünü bekliyor */ kirli: boolean; /** bütünü en son ne zaman gönderildi */ at: number }
 /** Güneşin yönü ve kuzey. tam: gölgeyi kesilmemiş yapı düşürür */
 export interface GunesHal { s: XYZ; kuzey: number; tam: Model | null }
 interface YaprakGL { y: Yaprak; genel: Resim | null; ince: Resim | null; hasar: Box | null }
 
+/** Yüzeylerin resmi işlemcinin belleğinde durur: ekran kartı belleği dolunca ya da sekme arkaya geçince içi silinmez */
+const YAZILIM: CanvasRenderingContext2DSettings = { willReadFrequently: true };
+/** Art arda değişirken resmin bütünü en sık bu kadar arayla gönderilir, ms */
+const DOKUN = matchMedia('(any-pointer: coarse)').matches; export const BUTUN_ARA = DOKUN ? 250 : 1500;
 const kar = (a: string, b: string, t: number) => new Color(a).lerp(new Color(b), t);
 /** Kâğıdın üstünde maket: yüzler kâğıt renginde, kesit planın duvar renginde */
 function boyalar(t: Theme): Record<Sinif, Color> {
@@ -37,7 +41,7 @@ export class Sahne {
   private maket = new Group(); private tavanC: LineSegments2 | null = null; private vurguG = new Group(); private figurG = new Group(); private figurB = new Map<string, { l: LineSegmentsGeometry; g: BufferGeometry }>(); private figurM: { l: LineMaterial; g: MeshBasicMaterial; y: MeshBasicMaterial; d: CircleGeometry } | null = null; private yapraklar = new Map<string, YaprakGL>(); private org: XYZ = [0, 0, 0]; private kose = 1000; private D = 1; private t!: Theme;
   private nokta: Mesh<BufferGeometry, ShaderMaterial>; /** aydıngerin kâğıdı: altındaki görünümü soluklaştırır */ private perde: Mesh<BufferGeometry, ShaderMaterial>; /** ufuk ve kaçışlara giden ince çizgiler */ private kac: Mesh<BufferGeometry, ShaderMaterial>; private enCok: number;
   private gun: GunesHal | null = null; private tarama = taramaDuzeni(); /** yalnız gölge düşürenler: tavan, kesilmemiş yapı, ağaç ve insan */ private golgeG = new Group(); private figG = new Group(); private kapakG: Mesh | null = null; private yerM: Mesh<BufferGeometry, MeshLambertMaterial> | null = null; private golgeK: Model | null = null; private kuzeyG = new Group(); private sinir: [Box, number] = [[0, 0, 0, 0], 0]; private uzak = 0; private mod: Model | null = null;
-  /** ölçüm */ sayac = { kare: 0, doku: 0, yama: 0, vurgu: 0 };
+  /** ölçüm */ sayac = { kare: 0, doku: 0, yama: 0, vurgu: 0, butun: 0 }; /** kalem sürüyor: yalnız değişen bölüm gönderilir */ canli = false; /** üstteki mürekkep bu karede yüzeyin resmine geçiyor */ geciyor = false;
 
   constructor(readonly c: HTMLCanvasElement, private K: Kamera) {
     this.gl = new WebGLRenderer({ canvas: c, antialias: true, powerPreference: 'high-performance' }); this.gl.outputColorSpace = LinearSRGBColorSpace; this.gl.shadowMap.enabled = true; this.gl.shadowMap.type = PCFShadowMap; this.gl.shadowMap.autoUpdate = false; this.gl.info.autoReset = true; this.enCok = Math.min(this.gl.capabilities.maxTextureSize, matchMedia('(pointer: coarse)').matches ? 2048 : 4096);
@@ -170,18 +174,27 @@ export class Sahne {
   }
   /** 3B arkadayken resimlerin belleği bırakılır; öne gelince yeniden çizilir */
   birakHepsi() { for (const y of this.yapraklar.values()) this.birakYaprak(y); this.yapraklar.clear(); }
-  /** Resmin yalnız değişen bölümünü çizer ve ekran kartına yalnız o bölümü gönderir */
+  /**
+   * Resmin bütününü yeni bir doku olarak gönderir. Bazı tabletlerin ekran kartı, var olan dokunun bir bölümü değişince yenisini göstermiyor;
+   * yeni açılan dokuyu her cihaz gösterir. Bu yüzden bölüm göndermek yalnız kalem sürerkenki ara çözümdür.
+   */
+  private butunle(r: Resim) { r.doku.dispose(); r.doku.needsUpdate = true; r.kirli = false; r.at = performance.now(); this.sayac.butun++; }
+  private sirasi(r: Resim) { return !this.canli && ((DOKUN && this.geciyor) || performance.now() - r.at >= BUTUN_ARA); }
+  /** Bütünü gönderilmeyi bekleyen resim var */
+  get bekleyen() { for (const g of this.yapraklar.values()) if (g.genel?.kirli || g.ince?.kirli) return true; return false; }
+  /** Resmin yalnız değişen bölümünü çizer */
   private yamala(r: Resim, y: Yaprak, h: Box) {
     const { k, c, kutu: b } = r, W = c.width, H = c.height, x0 = Math.max(0, Math.floor((h[0] - b[0]) * k) - 2), x1 = Math.min(W, Math.ceil((h[2] - b[0]) * k) + 2), y0 = Math.max(0, Math.floor((b[3] - h[3]) * k) - 2), y1 = Math.min(H, Math.ceil((b[3] - h[1]) * k) + 2), w = x1 - x0, q = y1 - y0; if (w <= 0 || q <= 0) return;
-    const x = c.getContext('2d')!; x.save(); x.setTransform(1, 0, 0, 1, 0, 0); x.beginPath(); x.rect(x0, y0, w, q); x.clip(); x.clearRect(x0, y0, w, q); y.ciz(x, b, k, [b[0] + x0 / k, b[3] - y1 / k, b[0] + x1 / k, b[3] - y0 / k]); x.restore(); this.sayac.yama++;
-    if (w * q > W * H * 0.4) { r.doku.needsUpdate = true; return; } const t = Object.assign(document.createElement('canvas'), { width: w, height: q }); t.getContext('2d')!.drawImage(c, x0, y0, w, q, 0, 0, w, q); this.gl.copyTextureToTexture(new Texture(t), r.doku, null, new Vector2(x0, H - y1)); t.width = t.height = 0;
+    const x = c.getContext('2d', YAZILIM)!; x.save(); x.setTransform(1, 0, 0, 1, 0, 0); x.beginPath(); x.rect(x0, y0, w, q); x.clip(); x.clearRect(x0, y0, w, q); y.ciz(x, b, k, [b[0] + x0 / k, b[3] - y1 / k, b[0] + x1 / k, b[3] - y0 / k]); x.restore(); this.sayac.yama++;
+    if (this.sirasi(r)) { this.butunle(r); return; } r.kirli = true; if (w * q > W * H * 0.4) r.doku.needsUpdate = true; else this.bolumGonder(r, x.getImageData(x0, y0, w, q), x0, H - y1);
   }
+  private bolumGonder(r: Resim, g: ImageData, x: number, y: number) { this.gl.copyTextureToTexture(new DataTexture(g.data, g.width, g.height), r.doku, null, new Vector2(x, y)); }
   private birakResim(r: Resim | null) { if (!r) return; this.s.remove(r.mesh, r.arka); r.mesh.geometry.dispose(); r.mesh.material.dispose(); r.arka.material.dispose(); r.doku.dispose(); r.c.width = r.c.height = 0; }
   private birakYaprak(g: YaprakGL) { this.birakResim(g.genel); this.birakResim(g.ince); }
   private resim(y: Yaprak, kutu: Box, k: number, eski: Resim | null): Resim {
     const w = Math.max(1, Math.ceil((kutu[2] - kutu[0]) * k)), h = Math.max(1, Math.ceil((kutu[3] - kutu[1]) * k)); if (eski && (eski.c.width !== w || eski.c.height !== h || eski.kutu.some((v, i) => v !== kutu[i]))) { this.birakResim(eski); eski = null; }
-    const c = eski?.c ?? Object.assign(document.createElement('canvas'), { width: w, height: h }), x = c.getContext('2d')!; x.setTransform(1, 0, 0, 1, 0, 0); if (eski) x.clearRect(0, 0, w, h); y.ciz(x, kutu, k); this.sayac.doku++; if (eski) { eski.doku.needsUpdate = true; eski.k = k; return eski; }
-    const doku = new CanvasTexture(c); doku.colorSpace = NoColorSpace; doku.premultiplyAlpha = true; doku.minFilter = LinearMipmapLinearFilter; doku.magFilter = LinearFilter; doku.anisotropy = Math.min(8, this.gl.capabilities.getMaxAnisotropy()); const o = { map: doku, transparent: true, /* resim saydamlıkla çarpılmış gelir */ blending: CustomBlending, blendSrc: OneFactor, blendDst: OneMinusSrcAlphaFactor, depthTest: !y.ustte, depthWrite: false, side: DoubleSide } as const, mesh = new Mesh(new BufferGeometry(), new MeshBasicMaterial(o)), arka = new Mesh(mesh.geometry, new MeshBasicMaterial({ ...o, depthFunc: GreaterDepth, opacity: 0.2, color: new Color(0.2, 0.2, 0.2) })); mesh.renderOrder = y.ustte ? 20 : 2; arka.renderOrder = 3; mesh.frustumCulled = arka.frustumCulled = false; this.s.add(mesh, arka); return { mesh, arka, doku, c, k, kutu };
+    const c = eski?.c ?? Object.assign(document.createElement('canvas'), { width: w, height: h }), x = c.getContext('2d', YAZILIM)!; x.setTransform(1, 0, 0, 1, 0, 0); if (eski) x.clearRect(0, 0, w, h); y.ciz(x, kutu, k); this.sayac.doku++; if (eski) { this.butunle(eski); eski.k = k; return eski; }
+    const doku = new CanvasTexture(c); doku.colorSpace = NoColorSpace; doku.premultiplyAlpha = true; doku.minFilter = LinearMipmapLinearFilter; doku.magFilter = LinearFilter; doku.anisotropy = Math.min(8, this.gl.capabilities.getMaxAnisotropy()); const o = { map: doku, transparent: true, /* resim saydamlıkla çarpılmış gelir */ blending: CustomBlending, blendSrc: OneFactor, blendDst: OneMinusSrcAlphaFactor, depthTest: !y.ustte, depthWrite: false, side: DoubleSide } as const, mesh = new Mesh(new BufferGeometry(), new MeshBasicMaterial(o)), arka = new Mesh(mesh.geometry, new MeshBasicMaterial({ ...o, depthFunc: GreaterDepth, opacity: 0.2, color: new Color(0.2, 0.2, 0.2) })); mesh.renderOrder = y.ustte ? 20 : 2; arka.renderOrder = 3; mesh.frustumCulled = arka.frustumCulled = false; this.s.add(mesh, arka); return { mesh, arka, doku, c, k, kutu, kirli: false, at: performance.now() };
   }
   /** Boyu değişmeyen nitelik yerinde yenilenir: her karede yeni tampon açılmaz */
   private nitelik(g: BufferGeometry, ad: string, v: number[], n: number) { const a = g.getAttribute(ad) as BufferAttribute | undefined; if (a && a.array.length === v.length) { a.set(v); a.needsUpdate = true; } else g.setAttribute(ad, new BufferAttribute(new Float32Array(v), n)); }
@@ -199,6 +212,7 @@ export class Sahne {
     const pay = this.enCok > 2048 ? 48e6 : 16e6; let top = 0, incePay = pay; if (!hareket) for (const g of this.yapraklar.values()) { const b = g.y.kutu, W = b[2] - b[0], H = b[3] - b[1]; top += W * H * Math.min(this.enCok / Math.max(W, H, 1), istek(g)) ** 2; } const oran = top > pay ? Math.sqrt(pay / top) : 1;
     for (const g of this.yapraklar.values()) {
       if (g.hasar) { const h = g.hasar; g.hasar = null; for (const r of [g.genel, g.ince]) if (r?.k) this.yamala(r, g.y, h); }
+      for (const r of [g.genel, g.ince]) if (r?.kirli && this.sirasi(r)) this.butunle(r);
       const { kutu: b, d } = g.y, W = b[2] - b[0], H = b[3] - b[1]; if (hareket && g.genel) { if (g.ince) { g.ince.mesh.visible = false; g.genel.mesh.visible = true; } if (g.genel.k) continue; }
       const ist = istek(g), tavan = this.enCok / Math.max(W, H, 1), k = Math.min(tavan, ist) * oran;
       if (!g.genel || !g.genel.k || k > g.genel.k * 1.3 || (k < g.genel.k / 4 && g.genel.c.width * g.genel.c.height > 1e6)) { g.genel = this.resim(g.y, b, Math.min(tavan, Math.max(k, Math.min(1, tavan))), g.genel); this.yerlestir(g.genel, d); }

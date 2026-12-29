@@ -121,7 +121,8 @@ export function cizgiYolu(pts: PP[], w: number, m: Mod): CizgiYolu {
 /** Kuru kalemin rengi kâğıdınkine biraz karışır: grafit hiçbir zaman mürekkep kadar koyu değildir */
 export function karis(a: string, b: string, t: number) { const f = (s: string, i: number) => parseInt(s.slice(i, i + 2), 16); return '#' + [1, 3, 5].map((i) => Math.round(f(a, i) + (f(b, i) - f(a, i)) * t).toString(16).padStart(2, '0')).join(''); }
 
-let ara_: HTMLCanvasElement | null = null;
+/** Ara tuval, çizilen tuvalle aynı bellektedir: biri ekran kartında öbürü işlemcide olsaydı her çizgide arada taşınırdı */
+const ara_: Record<string, HTMLCanvasElement> = {};
 /**
  * Bitmiş çizgiyi basar. z: piksel/cm, doku: çizildiği yakınlıkta bir ekran noktası kaç cm, f: kâğıda oturuşu.
  */
@@ -133,7 +134,7 @@ export function cizgiBas(c: CanvasRenderingContext2D, y: CizgiYolu, w: number, m
   c.globalAlpha *= u.ortu;
   if (u.sulu && y.ic && w * z > 5) {
     // Suluboya kuruyunca boya kenarda toplanır, ortası kâğıdın dokusuyla açılır
-    const T = c.canvas, k = (ara_ ??= document.createElement('canvas')); if (k.width !== T.width || k.height !== T.height) { k.width = T.width; k.height = T.height; } const x = k.getContext('2d')!;
+    const T = c.canvas, wr = !!c.getContextAttributes?.().willReadFrequently, k = (ara_[+wr] ??= document.createElement('canvas')); if (k.width !== T.width || k.height !== T.height) { k.width = T.width; k.height = T.height; } const x = k.getContext('2d', { willReadFrequently: wr })!;
     // Yalnız çizginin ekrandaki kutusu işlenir
     const q = y.kutu!, ks = [[q[0], q[1]], [q[2], q[1]], [q[0], q[3]], [q[2], q[3]]].map(([X, Y]) => [M.a * X + M.c * Y + M.e, M.b * X + M.d * Y + M.f]), X0 = Math.max(0, Math.floor(Math.min(...ks.map((n) => n[0]))) - 2), Y0 = Math.max(0, Math.floor(Math.min(...ks.map((n) => n[1]))) - 2), W = Math.min(k.width, Math.ceil(Math.max(...ks.map((n) => n[0]))) + 2) - X0, H = Math.min(k.height, Math.ceil(Math.max(...ks.map((n) => n[1]))) + 2) - Y0; if (W <= 0 || H <= 0) return;
     x.setTransform(1, 0, 0, 1, 0, 0); x.globalCompositeOperation = 'source-over'; x.globalAlpha = 1; x.clearRect(X0, Y0, W, H); x.setTransform(M); x.fillStyle = renk; x.fill(y.yol[0].path); x.globalCompositeOperation = 'destination-out'; x.fillStyle = '#000000'; for (const p of y.ic) { x.globalAlpha = 0.14; x.fill(p); }

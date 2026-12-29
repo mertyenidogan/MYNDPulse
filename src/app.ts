@@ -250,6 +250,17 @@ export class App {
   addLayer(name: string) { const id = rid(6); this.setLayer({ id, name, o: this.sonO([...this.kat.ham.values()].filter((l) => !l.g)) }); this.setPrefs({ kat: id }); this.sonGrup = id; return id; }
   /** Alt katmana geçer: tefriş ve duvarda ötekiler kapanır, yeni çizilen buraya yazılır */
   altSec(id: string) { const g = this.grup(id); /* başka katmana geçince eski katmandaki seçim bırakılır, yoksa aktif katman ona döner */ if (this.sel.size && this.els.some((e) => this.sel.has(e.id) && e.L !== id)) this.sel = new Set(); this.sonGrup = g.id; if (!SABIT.includes(g.id) && this.prefs.kat !== g.id) this.setPrefs({ kat: g.id }); this.setLayer({ id: g.id, ac: id, vis: 1, ...(!g.tek && id === g.id ? { v0: 1 } : {}) }, ...(!g.tek && id !== g.id ? [{ id, vis: 1 as const }] : [])); }
+  /** Katmana dokununca her şey onun olur: kalem oraya çizer, seçim ve silgi orada çalışır. Elde başka katmanın aracı varsa kaleme dönülür. */
+  katSec(gid: string, alt = this.grup(gid).ac) {
+    const g = this.grup(gid), once = this.grup(this.cizKat).id; if (g.id === 'altresim') return; if (once !== g.id) this.onceKat = once; this.altSec(alt); if (this.prefs.kat !== g.id) this.setPrefs({ kat: g.id });
+    if (this.grup(this.aktifKat).id !== g.id) this.tool(this.prefs.son.ciz ?? 'kalem');
+  }
+  /** Kalemin bir önceki katmanı */ private onceKat = '';
+  /** Aktif katman gizlenince kalem bir önceki görünen katmana döner: gizli katmana çizmeye kalkılmaz */
+  katGoster(gid: string, vis: 0 | 1) {
+    const g = this.grup(gid), aktif = this.grup(this.aktifKat).id === g.id; this.setLayer({ id: g.id, vis }); if (vis || !aktif || g.id !== this.grup(this.cizKat).id) return;
+    const o = this.gruplar.find((x) => x.id === this.onceKat && x.id !== g.id && x.vis && !x.lock); if (o) { this.sonGrup = o.id; this.sel = new Set(); this.setPrefs({ kat: o.id }); }
+  }
   altGoster(id: string, vis: 0 | 1) { const g = this.grup(id); if (g.tek) { if (vis) this.altSec(id); return; } this.setLayer(id === g.id ? { id, v0: vis } : { id, vis }); }
   /** Gizli ya da kilitli katmanı çizilebilir yapar */
   katAc(id: string) { const g = this.grup(id); this.setLayer({ id: g.id, vis: 1, lock: 0, ...(g.tek ? { ac: id } : id === g.id ? { v0: 1 } : {}) }, ...(id !== g.id ? [{ id, vis: 1 as const, lock: 0 as const }] : [])); }
@@ -383,7 +394,7 @@ export class App {
     const b = snapBase && this.altlik ? { ...this.altlik, ...(v.duvar ? {} : { walls: [], columns: [], openings: [], stairs: [], rooms: [] }), ...(v.cizgi ? {} : { lines: [] }) } : null, e = this.visible(); return (this.yak = { faces: wallFaces(b, e), axes: wallAxes(b, e), snap: snapPoints(b, e) });
   }
   /** Kalem, çizgi ve alanın yazıldığı katman: silinmiş ya da başka öneride kalmış katman yerine Eskiz */
-  get cizKat() { const k = this.layers.find((l) => l.id === this.prefs.kat)?.grup; return this.yazKat(k && !SABIT.includes(k) ? k : 'eskiz'); }
+  get cizKat() { const K = this.prefs.kat, k = this.layers.find((l) => l.id === K)?.grup; return this.yazKat(k && (!SABIT.includes(k) || (k === K && k !== 'altresim')) ? k : 'eskiz'); }
   /** Paftanın açılış alanı */
   home(): Box { if (this.kagit) { const g = this.gorunus?.gor, e = elsBox(this.shown), q = g ? boxOf([...g.parca.flatMap((x) => x.p), ...(g.kalin ?? []).flat(), ...g.cizgi.flat()]) : e, y = this.yuzey(this.kagit), r = y && bugunkuYuz(this.model(0), y)?.key, f = r ? parcalari(this.model(0), r).flat() : undefined, k = f?.length ? boxOf(f) : boxOk(q) ? q : e, t = boxOk(e) ? (boxOk(k) ? boxUnion(k, e) : e) : k; return boxOk(t) ? boxGrow(t, 40) : [-200, -20, 200, 320]; }
     let b = this.sheet?.box; if (b && boxOk(b)) return b; b = this.base ? baseBox(this.base) : elsBox(this.shown); if (this.base && this.shown.length) { const e = elsBox(this.shown); if (boxOk(e)) b = boxOk(b) ? boxUnion(b, e) : e; } return boxOk(b) ? boxGrow(b, Math.max(20, (b[2] - b[0]) * 0.02)) : [-300, -200, 300, 200]; }

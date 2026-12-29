@@ -1,6 +1,7 @@
 /** Sağdaki katman şeridi ile alttaki ızgara ve yakalama anahtarları. */
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { binaMi } from '../core/govde';
+import type { Grup } from '../core/katman';
 import { Ikon } from './ikon';
 import { KatIkon, KatmanAyar, kisaAd, useKatTasi } from './Katman';
 import { Anahtar, Menu, Secim, titre, useApp, useUi } from './parca';
@@ -9,7 +10,7 @@ import { Yay, YaySec } from './Yay';
 
 const no = (ad: string) => /\d+$/.exec(ad)?.[0].slice(-2) ?? ad.slice(0, 2);
 /**
- * Katmanlar soldaki başlıklar gibi yalın simgelerdir, üstteki çizimde de üsttedir. Dokun: göster ya da gizle. Sürükle: sırasını değiştir,
+ * Katmanlar soldaki başlıklar gibi yalın simgelerdir, üstteki çizimde de üsttedir. Dokun: seç; seçiliye bir daha dokun: gizle. Sürükle: sırasını değiştir,
  * kendi katmanını bir grubun ortasına bırakınca içine girer. Basılı tut ya da adına dokun: buzlu camda ayarı açılır.
  * Çizilenin gittiği katman mavi dairedir ve adı yanında yazar.
  */
@@ -20,9 +21,13 @@ export function KatmanSerit() {
   const hedef = ui.yay === 'tefris' || ui.panel === 'tefris' ? a.yazKat('tefris') : ui.yay === 'yapi' ? a.yazKat('yapi') : a.aktifKat, H = a.grup(hedef), hedefAd = (H.yaprak.length > 1 ? `${kisaAd(H)} · ${H.yaprak.find((y) => y.id === hedef)?.ad}` : kisaAd(H)) + (H.vis ? '' : ' gizli') + (H.lock ? ' kilitli' : '');
   // Dokununca ne olduğu bir an yazar: “Tefriş gizli”
   const de = (id: string) => { titre(); clearTimeout(sure.current); setSoyle(id); sure.current = setTimeout(() => setSoyle(''), 900); };
+  // Dokunulan katman seçilir; seçiliye ikinci dokunuş gizler. Çabuk çift dokunuş yalnız seçer.
+  const secildi = useRef(0), hizli = () => performance.now() - secildi.current < 350, dokun = (x: Grup) => {
+    if (x.id === 'altresim') a.setLayer({ id: x.id, vis: x.vis ? 0 : 1 }); else if (x.id === H.id && x.vis) { if (!hizli()) a.katGoster(x.id, 0); } else secim(x.id);
+  }, secim = (g: string, alt?: string) => { /* açık daire ya da pencere başka katmana yazıyorsa seçim onu kapatır */ if (g !== 'tefris' && ui.panel === 'tefris') ui.ac(null); if (ui.yay && ui.yay !== g && ['tefris', 'yapi'].includes(ui.yay)) ui.yayAc(null); a.katSec(g, alt); secildi.current = performance.now(); };
   const ac = (id: string) => { uzun.current = true; titre(9); setSoyle(''); setInce(id); };
   const yaprak = (id: string, f: () => void) => { const t = id === 'altlik' || id === 'altresim' ? null : tasi.tut(id); return {
-    onPointerDown: (e: PointerEvent) => { t?.onPointerDown(e); uzun.current = false; if (e.button) return; clearTimeout(bekle.current); bekle.current = setTimeout(() => ac(id), 380); },
+    onPointerDown: (e: PointerEvent) => { t?.onPointerDown(e); uzun.current = false; if (e.button) return; clearTimeout(bekle.current); bekle.current = setTimeout(() => ac(id), 450); },
     onPointerUp: () => clearTimeout(bekle.current), onPointerLeave: () => clearTimeout(bekle.current), onPointerCancel: () => clearTimeout(bekle.current), ...(t ? { onKeyDown: t.onKeyDown } : {}),
     onContextMenu: (e: Event) => { e.preventDefault(); clearTimeout(bekle.current); if (!uzun.current) ac(id); },
     onClick: () => { if (uzun.current) { uzun.current = false; return; } setInce(null); f(); de(id); },
@@ -40,8 +45,8 @@ export function KatmanSerit() {
   return <><nav ref={kok} class={'katmanlar yuzen' + (Y ? ' yazili' : '')} aria-label="Katmanlar">
     <button type="button" class={'ks bas' + (tam ? ' on' : '')} aria-label="Katman ayarları" data-ad="Bütün katmanlar" aria-expanded={tam} onClick={() => { setInce(null); ui.ac(tam ? null : 'katman'); }}><Ikon ad="katman" b={19} /></button>
     <div class="ks-liste" ref={liste} data-tk="" onTouchMove={tasi.onTouchMove} onScroll={yerles}>{l.map((x) => { const on = x.id === H.id; return <div key={x.id} class={'ks-s' + (on ? ' aktif' : '')} {...(x.id === 'altresim' ? {} : { 'data-t': x.id })}>
-      <button type="button" class={'ks yaprak' + S(x.id)} data-ks={x.id} data-ic={x.id} aria-pressed={!!x.vis} aria-label={`${x.name} katmanı`} aria-current={on || undefined} data-ad={`${kisaAd(x)}${x.vis ? '' : ' gizli'}${x.lock ? ', kilitli' : ''}`} {...yaprak(x.id, () => a.setLayer({ id: x.id, vis: x.vis ? 0 : 1 }))}><span class="ks-i"><KatIkon g={x} b={19} />{!!x.lock && <em class="kl"><Ikon ad="kilit" b={10} /></em>}</span>{Y && <span class="ks-ad">{kisaAd(x)}</span>}</button>
-      {x.yaprak.length > 1 && <div class="ks-alt" role="group" aria-label={`${x.name} alt katmanları`}>{(x.tek ? x.yaprak : [...x.yaprak].reverse()).map((y) => <button key={y.id} type="button" class={y.id === x.ac ? 'ac' : ''} aria-pressed={y.acik} aria-label={y.ad} data-ad={y.ad + (y.acik ? '' : ' kapalı')} onClick={() => { titre(); if (!x.tek && y.id === x.ac && y.acik && x.vis) a.altGoster(y.id, 0); else a.altSec(y.id); }}>{no(y.ad)}</button>)}</div>}</div>; })}</div>
+      <button type="button" class={'ks yaprak' + S(x.id)} data-ks={x.id} data-ic={x.id} aria-pressed={!!x.vis} aria-label={`${x.name} katmanı`} aria-current={on || undefined} data-ad={`${kisaAd(x)}${x.vis ? '' : ' gizli'}${x.lock ? ', kilitli' : ''}`} {...yaprak(x.id, () => dokun(x))}><span class="ks-i"><KatIkon g={x} b={19} />{!!x.lock && <em class="kl"><Ikon ad="kilit" b={10} /></em>}</span>{Y && <span class="ks-ad">{kisaAd(x)}</span>}</button>
+      {x.yaprak.length > 1 && <div class="ks-alt" role="group" aria-label={`${x.name} alt katmanları`}>{(x.tek ? x.yaprak : [...x.yaprak].reverse()).map((y) => <button key={y.id} type="button" class={y.id === x.ac ? 'ac' : ''} aria-pressed={y.acik} aria-label={y.ad} data-ad={y.ad + (y.acik ? '' : ' kapalı')} onClick={() => { titre(); if (!x.tek && on && y.id === x.ac && y.acik && x.vis) { if (!hizli()) a.altGoster(y.id, 0); } else secim(x.id, y.id); }}>{no(y.ad)}</button>)}</div>}</div>; })}</div>
     {a.base && <button type="button" class={'ks yaprak altlik' + S('altlik')} data-ks="altlik" aria-pressed={p.baseGor} aria-label="Altlık katmanı" data-ad={p.baseGor ? 'Altlık' : 'Altlık gizli'} {...yaprak('altlik', () => a.setPrefs({ baseGor: !p.baseGor }, 'icerik'))}><span class="ks-i"><Ikon ad="plan" b={19} /></span>{Y && <span class="ks-ad">Altlık</span>}</button>}
     {ui.dar && <button type="button" class="ks bas" aria-label="Katman şeridini kapat" onClick={() => { s(false); setInce(null); if (tam) ui.ac(null); }}><Ikon ad="sag" b={18} /></button>}
     <button ref={etiket} key={H.id} type="button" class="ks-aktif" hidden={ince === H.id || tam || (Y && H.yaprak.length < 2)} aria-label={`Aktif katman: ${hedefAd}. Ayarları aç`} onClick={() => { ac(H.id); uzun.current = false; }}>{hedefAd}</button></nav>

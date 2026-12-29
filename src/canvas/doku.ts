@@ -26,7 +26,7 @@ export async function dokuYukle() {
 }
 const tuval = () => { const k = document.createElement('canvas'); k.width = k.height = N; return k; };
 function maskeAl(ad: DokuAd, d: number) {
-  const a = ad + d; let k = maske.get(a); if (k) return k; k = tuval(); const c = k.getContext('2d')!, g = c.createImageData(N, N), h = yuk[ad]!, e = (1 - KAPSAM[d]) * 255;
+  const a = ad + d; let k = maske.get(a); if (k) return k; k = tuval(); const c = k.getContext('2d', { willReadFrequently: true })!, g = c.createImageData(N, N), h = yuk[ad]!, e = (1 - KAPSAM[d]) * 255;
   for (let i = 0; i < h.length; i++) g.data[i * 4 + 3] = Math.max(0, Math.min(255, 128 + (h[i] - e) * 9)); c.putImageData(g, 0, 0); maske.set(a, k); return k;
 }
 /**
@@ -36,6 +36,6 @@ function maskeAl(ad: DokuAd, d: number) {
 export function kuruBoya(c: CanvasRenderingContext2D, ad: DokuAd, d: number, renk: string, olcek: number, faz: [number, number]): string | CanvasPattern {
   d = Math.max(0, Math.min(DUZEY - 1, d)); if (!yuk[ad]) return renk + Math.round(KAPSAM[d] * 255).toString(16).padStart(2, '0');
   const a = ad + d + renk; let p = renkli.get(a);
-  if (p) { renkli.delete(a); renkli.set(a, p); } else { const k = tuval(), x = k.getContext('2d')!; x.drawImage(maskeAl(ad, d), 0, 0); x.globalCompositeOperation = 'source-in'; x.fillStyle = renk; x.fillRect(0, 0, N, N); p = c.createPattern(k, 'repeat')!; renkli.set(a, p); if (renkli.size > 48) renkli.delete(renkli.keys().next().value!); }
+  if (p) { renkli.delete(a); renkli.set(a, p); } else { const k = tuval(), x = k.getContext('2d', { willReadFrequently: true })!; x.drawImage(maskeAl(ad, d), 0, 0); x.globalCompositeOperation = 'source-in'; x.fillStyle = renk; x.fillRect(0, 0, N, N); p = c.createPattern(k, 'repeat')!; renkli.set(a, p); if (renkli.size > 48) renkli.delete(renkli.keys().next().value!); }
   p.setTransform(new DOMMatrix([olcek, 0, 0, olcek, faz[0] * olcek * N, faz[1] * olcek * N])); return p;
 }

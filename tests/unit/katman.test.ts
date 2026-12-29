@@ -40,6 +40,10 @@ describe('yerleşim seçenekleri', () => {
     const a = await uyg(), y2 = a.altEkle('tefris'); await a.duplicate(); expect(a.gruplar.find((g) => g.id === 'tefris')!.yaprak).toHaveLength(2); expect(mob(a)).toBe(0);
     await a.addAi([{ title: 'x', why: '', bad: [], ops: [{ op: 'add', item: 'sehpa', at: [300, 300] }] } as any], 'claude' as any); expect(a.hepsi.find((e: any) => e.f === 'sehpa' && e.at[0] === 300)!.L).toBe(y2); expect(mob(a)).toBe(1);
   });
+  it('dokunulan katman seçilir: kalem oraya çizer; gizlenince önceki katmana döner', async () => {
+    const a = await uyg(); expect(a.grup(a.cizKat).id).toBe('eskiz'); a.tool('duvar'); a.katSec('tefris'); expect(a.prefs.tool).toBe('kalem'); expect(a.aktifKat).toBe(a.yazKat('tefris')); expect(a.cizKat).toBe(a.yazKat('tefris')); const y2 = a.altEkle('tefris'); expect(a.cizKat).toBe(y2); a.katSec('tefris', 'tefris'); expect(a.cizKat).toBe('tefris');
+    a.katGoster('tefris', 0); expect(a.grup(a.cizKat).id).toBe('eskiz'); expect(a.grup('tefris').vis).toBe(0); a.katSec('tefris'); expect(a.grup('tefris').vis).toBe(1); a.katSec('altresim'); expect(a.grup(a.cizKat).id).toBe('tefris'); a.katGoster('yapi', 0); expect(a.grup(a.cizKat).id).toBe('tefris');
+  });
   it('kullanıcının katmanı gruba girer ve çıkar', async () => { const a = await uyg(), id = a.addLayer('Cephe'); expect(a.cizKat).toBe(id); a.grupla(id, 'eskiz'); expect(a.layer(id).name).toBe('Eskiz · Cephe'); expect(a.cizKat).toBe(id); a.grupla(id, null); expect(a.layer(id)).toMatchObject({ name: 'Cephe', grup: id }); });
 });
 describe('katmanı taşıma', () => {
