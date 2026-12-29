@@ -8,6 +8,8 @@ import type { YuzeyOzet } from './hacim';
 import { TAKIMLAR } from './types';
 
 export const AI_FORMAT = 'mynd-eskiz-oneri';
+/** AI görselinde karşıdan gösterilen yüzey sayısı: fazlası resmi okunmaz küçültür */
+export const GORUNUS_SINIR = 8;
 
 export interface AiMeta { project: string; code: string; sheet: string; proposal: string; title?: string; revision: string; at: string; status: string; istek: string; adet: number; kutu?: Box }
 
@@ -68,8 +70,8 @@ export function aiText(meta: AiMeta, base: BaseModel | null, els: El[], yuz: Yuz
   const mk = els.filter((e) => ['stroke', 'line', 'area', 'dim', 'note'].includes(e.k)) as (Stroke | Line | Area | Dim | Note)[];
   if (mk.length) { L.push('', `İşaretler (${mk.length}):`); yaz(mk, 'plan_cm', in_); }
   if (yuz.length) {
-    const U3 = (v: number[], k = 1) => J(v.map((q) => Math.round(q * k) / k)); L.push('', `Yüzeylere çizilenler (${yuz.length} yüzey). Her yüzey karşıdan bakılan bir kâğıttır: uv_cm = [sağa, yukarı]. Uzaydaki yer O + u·U + v·V; Z kottur, 0 bu katın döşemesidir. Görselde her yüzeyin karşıdan görünüşü kimliğiyle verilir.`);
-    for (const y of yuz) { L.push(`Yüzey [${y.no}] ${one(y.ad)}${y.guid ? ` · BIM nesnesi ${y.guid} · yüz ${y.yuz}` : y.nesne ? ` · eskiz nesnesi [${id.get(y.nesne) ?? y.nesne}] · yüz ${y.yuz}` : ''}${y.mekan ? ` · ${y.mekan} tarafı` : ''} · yüzün baktığı yön ${y.bak}${y.kay ? ` · yüzden ${y.kay} cm ${y.kay > 0 ? 'öne' : 'geriye'} kaydırılmış` : ''} · O ${U3(y.d.o)} U ${U3(y.d.u, 1000)} V ${U3(y.d.v, 1000)}`); yaz(y.els, 'uv_cm', () => ''); }
+    const U3 = (v: number[], k = 1) => J(v.map((q) => Math.round(q * k) / k)); L.push('', `Yüzeylere çizilenler (${yuz.length} yüzey). Her yüzey karşıdan bakılan bir kâğıttır: uv_cm = [sağa, yukarı]. Uzaydaki yer O + u·U + v·V; Z kottur, 0 bu katın döşemesidir. Görselde ${yuz.length > GORUNUS_SINIR ? `ilk ${GORUNUS_SINIR} yüzeyin` : 'her yüzeyin'} karşıdan görünüşü kimliğiyle verilir.`);
+    for (const y of yuz) { L.push(`Yüzey [${y.no}] ${one(y.ad)}${y.kopuk ? ' · çizildiği yüz artık yok, çizim yerinde duruyor' : y.guid ? ` · BIM nesnesi ${y.guid} · yüz ${y.yuz}` : y.nesne ? ` · eskiz nesnesi [${id.get(y.nesne) ?? y.nesne}] · yüz ${y.yuz}` : ''}${y.mekan ? ` · ${y.mekan} tarafı` : ''} · yüzün baktığı yön ${y.bak}${y.kay ? ` · yüzden ${y.kay} cm ${y.kay > 0 ? 'öne' : 'geriye'} kaydırılmış` : ''} · O ${U3(y.d.o)} U ${U3(y.d.u, 1000)} V ${U3(y.d.v, 1000)}`); yaz(y.els, 'uv_cm', () => ''); }
   }
   L.push('', '--- İSTEK ---', meta.istek.trim() || 'Bu eskizi incele; mimari açıdan değerlendir ve yerleşim öner.');
   L.push('', `Bu isteğe göre ${meta.adet} ayrı öneri hazırla. Önce kısaca gerekçeni yaz, sonra tek bir \`\`\`json bloğu ver. Eskiz programı bu bloğu okuyup her öneriyi ayrı bir seçenek olarak açacak:`);

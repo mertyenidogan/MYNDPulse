@@ -135,9 +135,9 @@ export function modelKur(base: BaseModel | null, els: El[], ay: ModelAyar): Mode
   const prizma = (id: string, ad: string, p0: XY[], z0: number, z1: number, s: Sinif, c: { o: XY; yon: XY }, o: Partial<Yuz> & { kenarsiz?: boolean } = {}) => {
     // Kesitin üstündeki parça görünmez; kesilen dolabın üstü kesit yüzüdür, kâğıt değildir
     if (ay.kes && z0 >= H) return; if (ay.kes && z1 > H + 0.5) { z1 = H; if (s === 'tefris' || s === 'yumusak' || s === 'cam') ustKes = true; }
-    const p = ccw(p0), n = p.length, { kenarsiz, ...y } = o, ust = duzlemKur([0, 0, 1], [c.o[0], c.o[1], z1], c.yon), uc = ucgenle(p), D = (d: Duzlem, z: number) => uc.map((k) => ccw(k.map((q) => duzleme(d, [q[0], q[1], z]))));
+    const p = ccw(p0), n = p.length, ters = p !== p0, { kenarsiz, ...y } = o, ust = duzlemKur([0, 0, 1], [c.o[0], c.o[1], z1], c.yon), uc = ucgenle(p), D = (d: Duzlem, z: number) => uc.map((k) => ccw(k.map((q) => duzleme(d, [q[0], q[1], z]))));
     ekle(id + '|ust', ad, s, ust, D(ust, z1), ustKes ? { ...y, bos: 1 } : y); ustKes = false; if (z0 > 1) { const a = duzlemKur([0, 0, -1], [c.o[0], c.o[1], z0], c.yon); ekle(id + '|alt', ad, s, a, D(a, z0), y); }
-    for (let i = 0; i < n; i++) { const a = p[i], b = p[(i + 1) % n], L = dist(a, b); if (L < 0.05) continue; const d = duzlemKur([(b[1] - a[1]) / L, -(b[0] - a[0]) / L, 0], [a[0], a[1], 0]); ekle(id + '|y' + i, ad, s, d, [[[0, z0], [L, z0], [L, z1], [0, z1]]], y); }
+    for (let i = 0; i < n; i++) { const a = p[i], b = p[(i + 1) % n], L = dist(a, b); if (L < 0.05) continue; const d = duzlemKur([(b[1] - a[1]) / L, -(b[0] - a[0]) / L, 0], [a[0], a[1], 0]); /* aynalanan eşyada dolanım ters döner; yüzün adı yine aynı kenarındır */ ekle(id + '|y' + (ters ? (2 * n - 2 - i) % n : i), ad, s, d, [[[0, z0], [L, z0], [L, z1], [0, z1]]], y); }
     kati.push({ p, z0, z1, s }); if (kenarsiz) return;
     // Daire gibi ince dilimli gövdede dilim çizgisi çizilmez, yalnız kenar
     for (let i = 0; i < n; i++) { const a = p[i], b = p[(i + 1) % n], g = p[(i + n - 1) % n], don = Math.abs(Math.atan2((a[0] - g[0]) * (b[1] - a[1]) - (a[1] - g[1]) * (b[0] - a[0]), (a[0] - g[0]) * (b[0] - a[0]) + (a[1] - g[1]) * (b[1] - a[1]))); ciz([a[0], a[1], z1], [b[0], b[1], z1], s, id); ciz([a[0], a[1], z0], [b[0], b[1], z0], s, id); if (don > 0.62) ciz([a[0], a[1], z0], [a[0], a[1], z1], s, id); }
@@ -244,25 +244,34 @@ function birlesikKenar(l: { p: XY[]; w?: Parca; id?: string }[], H: number, ciz:
 }
 
 /* ---- yüzey kaydı ---- */
-/** Yüzeyin bağlı olduğu yüz bugün hangisi; duvar ters çevrildiyse aynı tarafa bakan öbür yüz */
-export function bugunkuYuz(m: Model | null, y: Yuzey): Yuz | undefined {
-  const f = m?.bul.get(y.ref); if (!f || f.en === undefined) return f; const n = normal({ o: y.o, u: y.u, v: y.v }), c = (q: Yuz) => V.ic(normal(q.d), n);
-  if (c(f) < -0.7) { const o = m!.bul.get(y.ref.slice(0, -1) + (y.ref.endsWith('a') ? 'b' : 'a')); if (o && c(o) > 0) return o; } return f;
+const kardes = (ref: string) => ref.slice(0, -1) + (ref.endsWith('a') ? 'b' : 'a');
+/** Yüzeyin bağlı olduğu yüz bugün hangisi; BIM duvarın eksenini ters verdiyse aynı tarafa bakan öbür yüz. Eskiz duvarı döndürülünce yüzü kendisiyle döner. */
+export function bugunkuYuz(m: Model | null, y: Pick<Yuzey, 'ref' | 'o' | 'u' | 'v'>): Yuz | undefined {
+  const f = m?.bul.get(y.ref); if (!f || f.en === undefined || !y.ref.startsWith('b:')) return f; const n = normal({ o: y.o, u: y.u, v: y.v }), c = (q: Yuz) => V.ic(normal(q.d), n);
+  if (c(f) < -0.7) { const o = m!.bul.get(kardes(y.ref)); if (o && c(o) > 0) return o; } return f;
 }
 /**
  * Yüzeyin bugünkü düzlemi: bağlı olduğu yüz duruyorsa onunla gider, yoksa çizildiği yerde kalır.
  * Duvarda iki ayrıntı: BIM ekseni ters yönde verirse (a ile b yer değiştirirse) iki yüzün adı da değişir, çizim baktığı tarafta kalır;
- * duvar yalnız uzayıp kısaldıysa çizim uçla sürüklenmez.
+ * duvarın boyu da değiştiyse çizim iki ucun ortak kayması kadar gider: yalnız uzayan duvarda yerinde durur, taşınıp uzayanla taşınır.
  */
 export function yuzeyDuzlemi(m: Model | null, y: Yuzey): Duzlem {
   const ilk: Duzlem = { o: y.o, u: y.u, v: y.v }, f = bugunkuYuz(m, y); if (!f) return otele(ilk, y.d ?? 0);
-  if (f.en !== undefined) { const c = (q: Yuz) => V.ic(normal(q.d), normal(ilk));
-    if (y.en !== undefined && Math.abs(f.en! - y.en) > 0.5 && c(f) > 0.9999) return otele({ ...f.d, o: uzaya(f.d, [duzleme(f.d, ilk.o)[0], 0]) }, y.d ?? 0); }
+  if (f.en !== undefined && y.en !== undefined && Math.abs(f.en - y.en) > 0.5 && V.ic(normal(f.d), normal(ilk)) > 0.9999) { const s = -duzleme(f.d, ilk.o)[0], e = s + f.en - y.en, k = s * e <= 0 ? 0 : Math.abs(s) < Math.abs(e) ? s : e; return otele({ ...f.d, o: uzaya(f.d, [k - s, 0]) }, y.d ?? 0); }
   return otele(f.d, y.d ?? 0);
 }
 const karma = (s: string) => { let a = 0xdeadbeef, b = 0x41c6ce57; for (let i = 0; i < s.length; i++) { const c = s.charCodeAt(i); a = Math.imul(a ^ c, 2654435761); b = Math.imul(b ^ c, 1597334677); } a = Math.imul(a ^ (a >>> 16), 2246822507) ^ Math.imul(b ^ (b >>> 13), 3266489909); b = Math.imul(b ^ (b >>> 16), 2246822507) ^ Math.imul(a ^ (a >>> 13), 3266489909); return (4294967296 * (2097151 & b) + (a >>> 0)).toString(36); };
 /** Aynı yüze iki cihaz ayrı ayrı çizse de kimlik aynı çıkar: eşitlenince tek kâğıt olur */
 export const yuzeyKimligi = (ref: string, d: number) => 'y-' + karma(ref + '@' + d);
+/**
+ * Dokunulan yüzün kaydı. Ekseni ters gelen duvarda eski kayıt öbür adla aranır: aynı yüze çizilen aynı kâğıda gider,
+ * adı alınmış öbür yüz ise boştaki adı alır. Böylece yeni çizgi duvarın arkasına düşmez.
+ */
+export function yuzeyBul(m: Model | null, kayit: Map<string, Yuzey>, ref: string, kay: number): { id: string; ref: string } {
+  const id = yuzeyKimligi(ref, kay), f = m?.bul.get(ref); if (!f || f.en === undefined || !ref.startsWith('b:')) return { id, ref };
+  const k = kardes(ref), kid = yuzeyKimligi(k, kay), a = kayit.get(id), b = kayit.get(kid), bu = (y?: Yuzey) => !!y && bugunkuYuz(m, y)?.key === ref;
+  return bu(a) ? { id, ref } : bu(b) ? { id: kid, ref: k } : !a ? { id, ref } : !b ? { id: kid, ref: k } : { id: yuzeyKimligi(ref + '+', kay), ref };
+}
 
 /* ---- görünüş ---- */
 export interface GorunusParca { p: XY[]; t: 'kesit' | 'yuz' }
@@ -297,13 +306,13 @@ export const ortulu = (m: Model, o: XYZ, y: XYZ, t: number) => { const h = isabe
 export const nesnesi = (key: string) => key.split('|')[0];
 
 /* ---- yüzeye çizilenlerin özeti: AI metni ve BIM dosyası bunu yazar ---- */
-export interface YuzeyOzet { /** metinde ve görselde geçen kısa ad */ no: string; id: string; ad: string; /** yüzün ait olduğu BIM nesnesi */ guid?: string; /** ya da eskiz nesnesi */ nesne?: string; /** nesnenin hangi yüzü */ yuz: string; kay: number; /** yüzün baktığı mekân */ mekan: string; bak: string; d: Duzlem; els: El[] }
+export interface YuzeyOzet { /** metinde ve görselde geçen kısa ad */ no: string; id: string; ad: string; /** yüzün ait olduğu BIM nesnesi */ guid?: string; /** ya da eskiz nesnesi */ nesne?: string; /** nesnenin hangi yüzü */ yuz: string; /** o yüz artık yok: çizim çizildiği yerde duruyor */ kopuk?: 1; kay: number; /** yüzün baktığı mekân */ mekan: string; bak: string; d: Duzlem; els: El[] }
 const YON: [string, XY][] = [['+X', [1, 0]], ['+Y', [0, 1]], ['-X', [-1, 0]], ['-Y', [0, -1]]];
 export function yuzeyOzetleri(m: Model | null, yuz: Iterable<Yuzey>, els: El[], oda: (p: XY) => string): YuzeyOzet[] {
   const l = [...yuz], out: YuzeyOzet[] = []; let L = 6; while (L < 24 && new Set(l.map((y) => y.id.slice(0, L))).size < l.length) L += 2;
   for (const y of l) {
-    const e = els.filter((x) => x.yz === y.id); if (!e.length) continue; const d = yuzeyDuzlemi(m, y), n = normal(d), [kim, ...kalan] = (bugunkuYuz(m, y)?.key ?? y.ref).split('|'), q = e.map((x) => (x.k === 'stroke' ? [x.p[0] / (x.u ?? 10), x.p[1] / (x.u ?? 10)] : 'p' in x ? x.p[0] : x.k === 'dim' ? x.a : x.at) as XY)[0], w = V.art(uzaya(d, q), n, 25);
-    out.push({ no: y.id.slice(0, L), id: y.id, ad: y.ad, ...(kim.startsWith('b:') ? { guid: kim.slice(2) } : kim.startsWith('e:') ? { nesne: kim.slice(2) } : {}), yuz: kalan.join('|') || (kim.startsWith('s:') ? 'serbest' : kim), kay: y.d ?? 0, mekan: oda([w[0], w[1]]), bak: n[2] > 0.7 ? 'yukarı' : n[2] < -0.7 ? 'aşağı' : 'planda ' + YON.reduce((a, b) => (b[1][0] * n[0] + b[1][1] * n[1] > a[1][0] * n[0] + a[1][1] * n[1] ? b : a))[0], d, els: e });
+    const e = els.filter((x) => x.yz === y.id); if (!e.length) continue; const d = yuzeyDuzlemi(m, y), n = normal(d), f = bugunkuYuz(m, y), [kim, ...kalan] = (f?.key ?? y.ref).split('|'), q = e.map((x) => (x.k === 'stroke' ? [x.p[0] / (x.u ?? 10), x.p[1] / (x.u ?? 10)] : 'p' in x ? x.p[0] : x.k === 'dim' ? x.a : x.at) as XY)[0], w = V.art(uzaya(d, q), n, 25);
+    out.push({ no: y.id.slice(0, L), id: y.id, ad: y.ad, ...(kim.startsWith('b:') ? { guid: kim.slice(2) } : kim.startsWith('e:') ? { nesne: kim.slice(2) } : {}), yuz: kalan.join('|') || (kim.startsWith('s:') ? 'serbest' : kim), ...(f || kim === 'zemin' || kim.startsWith('s:') ? {} : { kopuk: 1 as const }), kay: y.d ?? 0, mekan: oda([w[0], w[1]]), bak: n[2] > 0.7 ? 'yukarı' : n[2] < -0.7 ? 'aşağı' : 'planda ' + YON.reduce((a, b) => (b[1][0] * n[0] + b[1][1] * n[1] > a[1][0] * n[0] + a[1][1] * n[1] ? b : a))[0], d, els: e });
   }
   return out;
 }

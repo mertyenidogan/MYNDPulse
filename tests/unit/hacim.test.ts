@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { parseBim } from '../../src/core/bim';
 import { area, dist } from '../../src/core/geom';
-import { ayniDuzlem, duzleme, gorunusCiz, isinKes, kutular, modelKur, normal, otele, ucgenle, uzaya, V, yuzeyDuzlemi, yuzeyKimligi, type Yuz } from '../../src/core/hacim';
+import { ayniDuzlem, duzleme, gorunusCiz, isinKes, kutular, modelKur, normal, otele, ucgenle, uzaya, V, yuzeyDuzlemi, yuzeyKimligi, type Yuz, yuzeyBul } from '../../src/core/hacim';
 import { basamaklar, MERDIVENLER, merdivenPlan, yeniMerdiven } from '../../src/core/merdiven';
 import { TEFRIS } from '../../src/core/tefris';
 import { emptyBase, type BaseModel, type El, type XY, type XYZ, type Yuzey } from '../../src/core/types';
@@ -42,6 +42,16 @@ describe('yüzeye bağlı çizim', () => {
   it('duvar taşınınca çizim onunla gider', () => yakin(yer(duvarli([[[30, 50], [430, 50], 20]])), [130, 40, 90]));
   it('BIM duvarı ters yönde verse de çizim baktığı tarafta kalır', () => yakin(yer(duvarli([[[400, 0], [0, 0], 20]])), [100, -10, 90]));
   it('duvar uzayınca çizim ucuyla sürüklenmez, kalınlaşınca yüzünde kalır', () => { yakin(yer(duvarli([[[-150, 0], [400, 0], 20]])), [100, -10, 90]); yakin(yer(duvarli([[[0, 0], [400, 0], 40]])), [100, -20, 90]); });
+  it('taşınıp uzayan duvarda çizim duvarla gider; iki ucundan uzayanda yerinde kalır', () => { yakin(yer(duvarli([[[100, 0], [501, 0], 20]])), [200, -10, 90]); yakin(yer(duvarli([[[100, 30], [380, 30], 20]])), [100, 20, 90]); yakin(yer(duvarli([[[-5, 0], [405, 0], 20]])), [100, -10, 90]); });
+  it('ekseni ters gelen duvarda her yüz kendi kaydını bulur; yeni çizgi arkaya düşmez', () => {
+    const m2 = modelKur(duvarli([[[400, 0], [0, 0], 20]]), [], { h: 300, kes: 0 }), y1 = { ...y, id: yuzeyKimligi(y.ref, 0) }, l = new Map([[y1.id, y1]]); expect(yuzeyBul(m1, l, 'b:w0|a', 0)).toEqual({ id: y1.id, ref: 'b:w0|a' }); expect(yuzeyBul(m1, l, 'b:w0|b', 0).ref).toBe('b:w0|b');
+    // Güney yüzü şimdi b adını taşır ama eski kâğıt odur; kuzey yüzü adı alınmış olduğundan boştaki adı alır
+    expect(yuzeyBul(m2, l, 'b:w0|b', 0).id).toBe(y1.id); const k = yuzeyBul(m2, l, 'b:w0|a', 0), f = m2.bul.get('b:w0|a')!; expect(k.id).not.toBe(y1.id); const y2 = { ...kayit(f), ...k }; yakin(normal(yuzeyDuzlemi(m2, y2)), [0, 1, 0]); l.set(k.id, y2); expect(yuzeyBul(m2, l, 'b:w0|a', 0).id).toBe(k.id); expect(yuzeyBul(m2, l, 'b:w0|b', 0).id).toBe(y1.id);
+    // Duvar eski yönüne dönerse de ikisi de tarafında kalır
+    yakin(normal(yuzeyDuzlemi(m1, y2)), [0, 1, 0]); yakin(normal(yuzeyDuzlemi(m1, y1)), [0, -1, 0]); expect(yuzeyBul(m1, l, 'b:w0|b', 0).id).toBe(k.id);
+  });
+  it('eskiz duvarı döndürülünce çizim duvarla döner', () => { const d = (p: XY[]) => modelKur(null, [el({ id: 'd', k: 'wall', p, t: 10 })], { h: 300, kes: 0 }), a = d([[0, 0], [400, 0]]), w = kayit(a.yuz.find((f) => f.en !== undefined && normal(f.d)[1] < -0.9)!), n = normal(yuzeyDuzlemi(d([[400, 0], [0, 0]]), w)); yakin(n, [0, 1, 0]); });
+  it('aynalanan dolapta önündeki çizim önde kalır', () => { for (const f of ['gardirop', 'koltuk-kose', 'masa-4']) { const M = (mx?: 1) => modelKur(null, [el({ id: 'm', k: 'furn', f, at: [0, 0], r: 0, w: 120, d: 60, ...(mx ? { mx } : {}) })], { h: 300, kes: 0 }), a = M(), b = M(1); let n = 0; for (const q of a.yuz) if (/\|y\d+$/.test(q.key)) { const t = b.bul.get(q.key)!, u = normal(q.d), v = normal(t.d); yakin(v, [-u[0], u[1], u[2]]); n++; } expect(n).toBeGreaterThan(3); } });
   it('duvar silinince çizim çizildiği yerde durur', () => yakin(yer(emptyBase('Kat', 't')), [100, -10, 90]));
   it('paralel kaydırma yüzün baktığı yöndedir', () => { const d = yuzeyDuzlemi(m1, { ...y, d: 50 }); yakin(uzaya(d, [100, 90]), [100, -60, 90]); expect(ayniDuzlem(d, otele(m1.bul.get('b:w0|a')!.d, 50))).toBe(true); });
   it('kimlik iki cihazda aynıdır, kaydırmayla değişir', () => { expect(yuzeyKimligi('b:w0|a', 0)).toBe(yuzeyKimligi('b:w0|a', 0)); expect(yuzeyKimligi('b:w0|a', 0)).not.toBe(yuzeyKimligi('b:w0|a', 5)); });

@@ -2,10 +2,11 @@
  * 3B sahnenin çizimi (three.js). Yalnız gösterir: neyin çizileceğini uc.ts söyler, kamera kamera.ts'tedir.
  * Sürekli dönen bir döngü yoktur; kamera ya da çizim değişince bir kare basılır.
  */
-import { AmbientLight, BufferAttribute, BufferGeometry, CanvasTexture, Color, ColorManagement, CustomBlending, DirectionalLight, DoubleSide, FrontSide, GreaterDepth, Group, LinearFilter, LinearMipmapLinearFilter, LinearSRGBColorSpace, Matrix4, Mesh, MeshBasicMaterial, MeshLambertMaterial, NoColorSpace, OneFactor, OneMinusSrcAlphaFactor, PCFShadowMap, PerspectiveCamera, Scene, ShaderMaterial, Vector2, WebGLRenderer } from 'three';
+import { AmbientLight, BufferAttribute, BufferGeometry, CanvasTexture, Color, ColorManagement, CustomBlending, DirectionalLight, DoubleSide, FrontSide, GreaterDepth, Group, LinearFilter, LinearMipmapLinearFilter, LinearSRGBColorSpace, Matrix4, Mesh, MeshBasicMaterial, MeshLambertMaterial, NoColorSpace, OneFactor, OneMinusSrcAlphaFactor, PCFShadowMap, PerspectiveCamera, Scene, ShaderMaterial, Texture, Vector2, WebGLRenderer } from 'three';
 import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial.js';
 import { LineSegments2 } from 'three/examples/jsm/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/examples/jsm/lines/LineSegmentsGeometry.js';
+import { boxUnion } from '../core/geom';
 import type { Box, XY, XYZ } from '../core/types';
 import { normal, uzaya, V, type Duzlem, type Kenar, type Model, type Sinif, type Yuz } from '../core/hacim';
 import type { Theme } from '../canvas/render';
@@ -15,9 +16,9 @@ import type { Kamera } from './kamera';
 ColorManagement.enabled = false;
 const MAVI = '#2563EB';
 /** Yüzeye çizilenlerin saydam resmi */
-export interface Yaprak { id: string; d: Duzlem; /** resmin kapladığı yer, düzlemin cm'si */ kutu: Box; /** kutunun k piksel/cm ile resmi */ ciz: (c: CanvasRenderingContext2D, b: Box, k: number) => void; /** içerik değişti mi: aynı nesneler aynı imza */ imza: unknown }
+export interface Yaprak { id: string; d: Duzlem; /** resmin kapladığı yer, düzlemin cm'si */ kutu: Box; /** kutunun k piksel/cm ile resmi */ ciz: (c: CanvasRenderingContext2D, b: Box, k: number, /** yalnız bu bölüm */ gor?: Box) => void; /** içerik değişti mi: aynı nesneler aynı imza */ imza: unknown; /** onceki imzadan beri yalnız burası değişti */ hasar?: Box; onceki?: unknown }
 interface Resim { mesh: Mesh<BufferGeometry, MeshBasicMaterial>; /** önünde gövde duran bölümü soluk gösterir */ arka: Mesh<BufferGeometry, MeshBasicMaterial>; doku: CanvasTexture; c: HTMLCanvasElement; k: number; kutu: Box }
-interface YaprakGL { y: Yaprak; genel: Resim | null; ince: Resim | null }
+interface YaprakGL { y: Yaprak; genel: Resim | null; ince: Resim | null; hasar: Box | null }
 
 const kar = (a: string, b: string, t: number) => new Color(a).lerp(new Color(b), t);
 /** Kâğıdın üstünde maket: yüzler kâğıt renginde, kesit planın duvar renginde */
@@ -29,7 +30,7 @@ export class Sahne {
   private gl: WebGLRenderer; private s = new Scene(); private kam = new PerspectiveCamera(); private gunes = new DirectionalLight(0xffffff, 1); private ort = new AmbientLight(0xffffff, 1);
   private maket = new Group(); private vurguG = new Group(); private yapraklar = new Map<string, YaprakGL>(); private org: XYZ = [0, 0, 0]; private kose = 1000; private D = 1; private t!: Theme;
   private nokta: Mesh<BufferGeometry, ShaderMaterial>; private enCok: number;
-  /** ölçüm */ sayac = { kare: 0, doku: 0 };
+  /** ölçüm */ sayac = { kare: 0, doku: 0, yama: 0, vurgu: 0 };
 
   constructor(readonly c: HTMLCanvasElement, private K: Kamera) {
     this.gl = new WebGLRenderer({ canvas: c, antialias: true, powerPreference: 'high-performance' }); this.gl.outputColorSpace = LinearSRGBColorSpace; this.gl.shadowMap.enabled = true; this.gl.shadowMap.type = PCFShadowMap; this.gl.shadowMap.autoUpdate = false; this.gl.info.autoReset = true; this.enCok = Math.min(this.gl.capabilities.maxTextureSize, matchMedia('(pointer: coarse)').matches ? 2048 : 4096);
@@ -57,7 +58,7 @@ export class Sahne {
   private bosalt(g: Group) { for (const c of [...g.children]) { (c as Mesh).geometry?.dispose(); ((c as Mesh).material as MeshBasicMaterial)?.dispose?.(); g.remove(c); } }
 
   model(m: Model, B: Box, h: number) {
-    const org: XYZ = [Math.round((B[0] + B[2]) / 2), Math.round((B[1] + B[3]) / 2), 0]; if (org[0] !== this.org[0] || org[1] !== this.org[1]) { this.org = org; for (const y of this.yapraklar.values()) this.birakYaprak(y); this.yapraklar.clear(); }
+    const org: XYZ = [Math.round((B[0] + B[2]) / 2), Math.round((B[1] + B[3]) / 2), 0]; if (org[0] !== this.org[0] || org[1] !== this.org[1]) { this.org = org; this.birakHepsi(); }
     this.bosalt(this.maket); const b = boyalar(this.t), dolu: { y: Yuz; r: Color }[] = [], cam: { y: Yuz; r: Color }[] = []; for (const y of m.yuz) if (!y.gizli) (y.s === 'cam' ? cam : dolu).push({ y, r: y.renk && /^#[0-9a-f]{6}$/i.test(y.renk) ? kar(this.t.koyu ? '#2A3039' : this.t.bg, y.renk, 0.3) : b[y.s] });
     const g = new Mesh(this.ucgen(dolu), new MeshLambertMaterial({ vertexColors: true, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 2, side: FrontSide, shadowSide: FrontSide })); g.castShadow = g.receiveShadow = true; this.maket.add(g);
     if (cam.length) { const c = new Mesh(this.ucgen(cam), new MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.22, depthWrite: false, side: DoubleSide })); c.renderOrder = 4; this.maket.add(c); }
@@ -67,7 +68,22 @@ export class Sahne {
   }
 
   /* ---- yapraklar ---- */
-  yaprakKoy(l: Yaprak[]) { const v = new Set(l.map((y) => y.id)); for (const [id, g] of this.yapraklar) if (!v.has(id)) { this.birakYaprak(g); this.yapraklar.delete(id); } for (const y of l) { const g = this.yapraklar.get(y.id); if (!g) this.yapraklar.set(y.id, { y, genel: null, ince: null }); else if (g.y.imza !== y.imza || JSON.stringify([g.y.kutu, g.y.d]) !== JSON.stringify([y.kutu, y.d])) { g.y = y; if (g.genel) g.genel.k = 0; this.birakResim(g.ince); g.ince = null; } } }
+  yaprakKoy(l: Yaprak[]) {
+    const v = new Set(l.map((y) => y.id)); for (const [id, g] of this.yapraklar) if (!v.has(id)) { this.birakYaprak(g); this.yapraklar.delete(id); }
+    for (const y of l) {
+      const g = this.yapraklar.get(y.id); if (!g) { this.yapraklar.set(y.id, { y, genel: null, ince: null, hasar: null }); continue; } const yer = JSON.stringify([g.y.kutu, g.y.d]) === JSON.stringify([y.kutu, y.d]); if (yer && g.y.imza === y.imza) continue;
+      // Yalnız bir bölümü değiştiyse resmin o bölümü yenilenir: çizgi sayısı arttıkça kalem ağırlaşmaz
+      if (yer && y.hasar && y.onceki === g.y.imza) g.hasar = g.hasar ? boxUnion(g.hasar, y.hasar) : y.hasar; else { g.hasar = null; if (g.genel) g.genel.k = 0; this.birakResim(g.ince); g.ince = null; } g.y = y;
+    }
+  }
+  /** 3B arkadayken resimlerin belleği bırakılır; öne gelince yeniden çizilir */
+  birakHepsi() { for (const y of this.yapraklar.values()) this.birakYaprak(y); this.yapraklar.clear(); }
+  /** Resmin yalnız değişen bölümünü çizer ve ekran kartına yalnız o bölümü gönderir */
+  private yamala(r: Resim, y: Yaprak, h: Box) {
+    const { k, c, kutu: b } = r, W = c.width, H = c.height, x0 = Math.max(0, Math.floor((h[0] - b[0]) * k) - 2), x1 = Math.min(W, Math.ceil((h[2] - b[0]) * k) + 2), y0 = Math.max(0, Math.floor((b[3] - h[3]) * k) - 2), y1 = Math.min(H, Math.ceil((b[3] - h[1]) * k) + 2), w = x1 - x0, q = y1 - y0; if (w <= 0 || q <= 0) return;
+    const x = c.getContext('2d')!; x.save(); x.setTransform(1, 0, 0, 1, 0, 0); x.beginPath(); x.rect(x0, y0, w, q); x.clip(); x.clearRect(x0, y0, w, q); y.ciz(x, b, k, [b[0] + x0 / k, b[3] - y1 / k, b[0] + x1 / k, b[3] - y0 / k]); x.restore(); this.sayac.yama++;
+    if (w * q > W * H * 0.4) { r.doku.needsUpdate = true; return; } const t = Object.assign(document.createElement('canvas'), { width: w, height: q }); t.getContext('2d')!.drawImage(c, x0, y0, w, q, 0, 0, w, q); this.gl.copyTextureToTexture(new Texture(t), r.doku, null, new Vector2(x0, H - y1)); t.width = t.height = 0;
+  }
   private birakResim(r: Resim | null) { if (!r) return; this.s.remove(r.mesh, r.arka); r.mesh.geometry.dispose(); r.mesh.material.dispose(); r.arka.material.dispose(); r.doku.dispose(); r.c.width = r.c.height = 0; }
   private birakYaprak(g: YaprakGL) { this.birakResim(g.genel); this.birakResim(g.ince); }
   private resim(y: Yaprak, kutu: Box, k: number, eski: Resim | null): Resim {
@@ -75,20 +91,26 @@ export class Sahne {
     const c = eski?.c ?? Object.assign(document.createElement('canvas'), { width: w, height: h }), x = c.getContext('2d')!; x.setTransform(1, 0, 0, 1, 0, 0); if (eski) x.clearRect(0, 0, w, h); y.ciz(x, kutu, k); this.sayac.doku++; if (eski) { eski.doku.needsUpdate = true; eski.k = k; return eski; }
     const doku = new CanvasTexture(c); doku.colorSpace = NoColorSpace; doku.premultiplyAlpha = true; doku.minFilter = LinearMipmapLinearFilter; doku.magFilter = LinearFilter; doku.anisotropy = Math.min(8, this.gl.capabilities.getMaxAnisotropy()); const o = { map: doku, transparent: true, /* resim saydamlıkla çarpılmış gelir */ blending: CustomBlending, blendSrc: OneFactor, blendDst: OneMinusSrcAlphaFactor, depthWrite: false, side: DoubleSide } as const, mesh = new Mesh(new BufferGeometry(), new MeshBasicMaterial(o)), arka = new Mesh(mesh.geometry, new MeshBasicMaterial({ ...o, depthFunc: GreaterDepth, opacity: 0.2, color: new Color(0.2, 0.2, 0.2) })); mesh.renderOrder = 2; arka.renderOrder = 3; mesh.frustumCulled = arka.frustumCulled = false; this.s.add(mesh, arka); return { mesh, arka, doku, c, k, kutu };
   }
-  private yerlestir(r: Resim, d: Duzlem) { const [a, b, c, e] = r.kutu, p = [[a, b], [c, b], [c, e], [a, b], [c, e], [a, e]].flatMap((q) => this.yer(uzaya(d, q as XY))), g = r.mesh.geometry; g.setAttribute('position', new BufferAttribute(new Float32Array(p), 3)); if (!g.getAttribute('uv')) g.setAttribute('uv', new BufferAttribute(new Float32Array([0, 0, 1, 0, 1, 1, 0, 0, 1, 1, 0, 1]), 2)); }
+  /** Boyu değişmeyen nitelik yerinde yenilenir: her karede yeni tampon açılmaz */
+  private nitelik(g: BufferGeometry, ad: string, v: number[], n: number) { const a = g.getAttribute(ad) as BufferAttribute | undefined; if (a && a.array.length === v.length) { a.set(v); a.needsUpdate = true; } else g.setAttribute(ad, new BufferAttribute(new Float32Array(v), n)); }
+  private yerlestir(r: Resim, d: Duzlem) { const [a, b, c, e] = r.kutu, p = [[a, b], [c, b], [c, e], [a, b], [c, e], [a, e]].flatMap((q) => this.yer(uzaya(d, q as XY))), g = r.mesh.geometry; this.nitelik(g, 'position', p, 3); if (!g.getAttribute('uv')) g.setAttribute('uv', new BufferAttribute(new Float32Array([0, 0, 1, 0, 1, 1, 0, 0, 1, 1, 0, 1]), 2)); }
   /**
    * Resimlerin çözünürlüğünü bakışa uydurur. Genel resim bütün yüzeyi kaplar; yakından bakınca yalnız görünen bölüm ayrıca keskin çizilir.
    * hareket: kamera sürerken yeni resim yapılmaz, genel resim gösterilir.
    */
   uydur(hareket: boolean, soluk: string | null = null) { this.coz(hareket); for (const g of this.yapraklar.values()) for (const q of [g.genel, g.ince]) if (q) q.arka.visible = q.mesh.visible && g.y.id === soluk; }
   private coz(hareket: boolean) {
+    // Kutunun göze en yakın yerindeki ölçek
+    const istek = ({ y: { kutu: b, d } }: YaprakGL) => { let z = Infinity; for (let i = 0; i <= 4; i++) for (let j = 0; j <= 4; j++) { const q = this.K.derinlik(uzaya(d, [b[0] + ((b[2] - b[0]) * i) / 4, b[1] + ((b[3] - b[1]) * j) / 4])); if (q > 0) z = Math.min(z, q); } return Math.min(12, (this.K.F / Math.max(40, z)) * this.D * 1.2); };
+    // Çok yüzeye çizilince resimlerin toplamı bellek payını aşmaz: hepsi aynı oranda küçülür, yakından bakılan yine ayrıca keskin çizilir
+    const pay = this.enCok > 2048 ? 48e6 : 16e6; let top = 0, incePay = pay; if (!hareket) for (const g of this.yapraklar.values()) { const b = g.y.kutu, W = b[2] - b[0], H = b[3] - b[1]; top += W * H * Math.min(this.enCok / Math.max(W, H, 1), istek(g)) ** 2; } const oran = top > pay ? Math.sqrt(pay / top) : 1;
     for (const g of this.yapraklar.values()) {
+      if (g.hasar) { const h = g.hasar; g.hasar = null; for (const r of [g.genel, g.ince]) if (r?.k) this.yamala(r, g.y, h); }
       const { kutu: b, d } = g.y, W = b[2] - b[0], H = b[3] - b[1]; if (hareket && g.genel) { if (g.ince) { g.ince.mesh.visible = false; g.genel.mesh.visible = true; } if (g.genel.k) continue; }
-      // Kutunun göze en yakın yerindeki ölçek
-      let z = Infinity; for (let i = 0; i <= 4; i++) for (let j = 0; j <= 4; j++) { const q = this.K.derinlik(uzaya(d, [b[0] + (W * i) / 4, b[1] + (H * j) / 4])); if (q > 0) z = Math.min(z, q); } const ist = Math.min(12, (this.K.F / Math.max(40, z)) * this.D * 1.2), tavan = this.enCok / Math.max(W, H, 1), k = Math.min(tavan, ist);
+      const ist = istek(g), tavan = this.enCok / Math.max(W, H, 1), k = Math.min(tavan, ist) * oran;
       if (!g.genel || !g.genel.k || k > g.genel.k * 1.3 || (k < g.genel.k / 4 && g.genel.c.width * g.genel.c.height > 1e6)) { g.genel = this.resim(g.y, b, Math.min(tavan, Math.max(k, Math.min(1, tavan))), g.genel); this.yerlestir(g.genel, d); }
       if (hareket) continue; const gor = ist > g.genel.k * 1.35 ? this.K.gorunen(d) : null, i: Box | null = gor && [Math.max(b[0], gor[0]), Math.max(b[1], gor[1]), Math.min(b[2], gor[2]), Math.min(b[3], gor[3])];
-      if (i && i[2] - i[0] > 1 && i[3] - i[1] > 1) { const kk = Math.min(ist, this.enCok / Math.max(i[2] - i[0], i[3] - i[1])); if (kk > g.genel.k * 1.2) { const e = g.ince; if (!(e && e.k >= kk * 0.8 && e.k <= kk * 1.6 && e.kutu[0] <= i[0] + 1 && e.kutu[1] <= i[1] + 1 && e.kutu[2] >= i[2] - 1 && e.kutu[3] >= i[3] - 1)) { this.birakResim(e); g.ince = this.resim(g.y, i, kk, null); this.yerlestir(g.ince, d); } g.ince!.mesh.visible = true; g.genel.mesh.visible = false; continue; } }
+      if (i && i[2] - i[0] > 1 && i[3] - i[1] > 1) { const kk = Math.min(ist, this.enCok / Math.max(i[2] - i[0], i[3] - i[1])); const px = (i[2] - i[0]) * (i[3] - i[1]) * kk * kk; if (kk > g.genel.k * 1.2 && px <= incePay) { incePay -= px; const e = g.ince; if (!(e && e.k >= kk * 0.8 && e.k <= kk * 1.6 && e.kutu[0] <= i[0] + 1 && e.kutu[1] <= i[1] + 1 && e.kutu[2] >= i[2] - 1 && e.kutu[3] >= i[3] - 1)) { this.birakResim(e); g.ince = this.resim(g.y, i, kk, null); this.yerlestir(g.ince, d); } g.ince!.mesh.visible = true; g.genel.mesh.visible = false; continue; } }
       this.birakResim(g.ince); g.ince = null; g.genel.mesh.visible = true;
     }
   }
@@ -96,13 +118,13 @@ export class Sahne {
   /* ---- vurgu ve yüzey ızgarası ---- */
   /** Üstüne çizilecek yüz: hafif mavi, çevresi çizili */
   vurgu(l: { yuz: Yuz[]; kenar: Kenar[]; koyu: boolean }[]) {
-    this.bosalt(this.vurguG); for (const { yuz, kenar, koyu } of l) {
+    this.sayac.vurgu++; this.bosalt(this.vurguG); for (const { yuz, kenar, koyu } of l) {
       if (yuz.length) { const m = new Mesh(this.ucgen(yuz.map((y) => ({ y, r: new Color(MAVI) })), 0.1), new MeshBasicMaterial({ color: MAVI, transparent: true, opacity: koyu ? 0.09 : 0.055, depthWrite: false, side: DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 })); m.renderOrder = 1; this.vurguG.add(m); }
       if (kenar.length) { const s = this.cizgi(kenar, MAVI, koyu ? 2.4 : 1.4, 0, { transparent: true, opacity: koyu ? 1 : 0.6, depthTest: false }); s.renderOrder = 5; this.vurguG.add(s); } }
   }
   izgara(d: Duzlem | null, mer: XY = [0, 0], adim = 5, cizgi = false, B: Box | null = null) {
     const m = this.nokta; m.visible = !!d; if (!d) return; const z = Math.max(60, this.K.derinlik(uzaya(d, mer))), px = this.K.F / z, ad = izgaraAdimi(adim, px, 13) || 100, y = Math.min(1500, (0.36 * Math.min(this.K.w, this.K.h)) / px), q = [[-y, -y], [y, -y], [y, y], [-y, -y], [y, y], [-y, y]].map(([a, b]): XY => { const q: XY = [mer[0] + a, mer[1] + b]; return B ? [Math.min(B[2], Math.max(B[0], q[0])), Math.min(B[3], Math.max(B[1], q[1]))] : q; });
-    m.geometry.setAttribute('position', new BufferAttribute(new Float32Array(q.flatMap((a) => this.yer(uzaya(d, a)))), 3)); m.geometry.setAttribute('uv2', new BufferAttribute(new Float32Array(q.flat()), 2)); const u = m.material.uniforms; u.ad.value = ad; u.yar.value = y; u.cizgi.value = cizgi ? 1 : 0; (u.mer.value as Vector2).set(...mer);
+    this.nitelik(m.geometry, 'position', q.flatMap((a) => this.yer(uzaya(d, a))), 3); this.nitelik(m.geometry, 'uv2', q.flat(), 2); const u = m.material.uniforms; u.ad.value = ad; u.yar.value = y; u.cizgi.value = cizgi ? 1 : 0; (u.mer.value as Vector2).set(...mer);
   }
 
   ciz() {
@@ -111,5 +133,5 @@ export class Sahne {
   }
   /** Görünümün resmi */
   resmi(): Promise<Blob | null> { this.ciz(); return new Promise((ok) => this.c.toBlob(ok, 'image/png')); }
-  yok() { this.bosalt(this.maket); this.bosalt(this.vurguG); for (const y of this.yapraklar.values()) this.birakYaprak(y); this.yapraklar.clear(); this.nokta.geometry.dispose(); this.nokta.material.dispose(); this.gl.dispose(); this.gl.forceContextLoss(); }
+  yok() { this.bosalt(this.maket); this.bosalt(this.vurguG); this.birakHepsi(); this.nokta.geometry.dispose(); this.nokta.material.dispose(); this.gl.dispose(); this.gl.forceContextLoss(); }
 }

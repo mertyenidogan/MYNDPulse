@@ -13,7 +13,7 @@ import { isLegacy, legacyFromHtml, parseLegacy, type NewEl } from './core/legacy
 import { applyAi, odaBul, type AiProposal } from './core/ai';
 import { baseBox, snapPoints, SnapIndex, wallAxes, wallFaces, type Seg } from './core/base';
 import { boxOf, boxOk, boxUnion, boxGrow, r1 } from './core/geom';
-import { gorunusCiz, modelKur, otele, yuzeyDuzlemi, yuzeyKimligi, yuzeyOzetleri, type Duzlem, type Model } from './core/hacim';
+import { bugunkuYuz, gorunusCiz, modelKur, otele, yuzeyBul, yuzeyDuzlemi, yuzeyOzetleri, type Duzlem, type Model } from './core/hacim';
 import { elsBox, type Kagit } from './canvas/render';
 import type { Basinc } from './canvas/murekkep';
 import type { Sync, SyncState } from './sync/engine';
@@ -34,6 +34,8 @@ export interface Toast { id: number; t: string; tip?: 'hata' | 'tamam'; is?: { a
 export interface Snapshot { v: 1; recs: PropRec[] }
 export interface Edit { at: XY; id?: string; t: string; pin?: 1 }
 /** Kendi nesnesi olan katmanlar; kalem bunlara yazmaz */
+/** Yalnız planda çalışan araçlar */
+const PLANDA: ToolId[] = ['duvar', 'tefris', 'kalibre'];
 export const SABIT = ['altresim', 'tefris', 'yapi', 'notlar'];
 const docOf = (prop: string) => 'p-' + prop;
 const live = <T extends Rec>(m: Iterable<Rec> | undefined, k: string): T[] => { const o: T[] = []; for (const r of m ?? []) if (r.k === k && !r.x) o.push(r as T); return o; };
@@ -56,7 +58,7 @@ export class App {
   private hist = new Map<string, { undo: Rec[][][]; redo: Rec[][][] }>(); private images = new Map<string, CanvasImageSource | null | 'bekle'>();
   private geo: { faces: Seg[]; axes: { a: XY; b: XY; t: number }[]; snap: SnapIndex } | null = null; private geoKey: unknown[] = [];
   private yak: { faces: Seg[]; axes: { a: XY; b: XY; t: number }[]; snap: SnapIndex } | null = null; private yakKey: unknown[] = [];
-  private revEls = new Map<string, { els: El[]; yuz: Map<string, Yuzey> }>(); private aday = new Map<string, Yuzey>(); private modN = 0; private modeller = new Map<number, { k: unknown[]; m: Model }>(); private gor: { k: unknown[]; m: BaseModel } | null = null; private sho: { k: unknown[]; e: El[] } | null = null;
+  private revEls = new Map<string, { els: El[]; yuz: Map<string, Yuzey> }>(); private aday = new Map<string, Yuzey>(); private modN = 0; private kutY = ''; private modeller = new Map<number, { k: unknown[]; m: Model }>(); private gor: { k: unknown[]; m: BaseModel } | null = null; private sho: { k: unknown[]; e: El[] } | null = null;
 
   /* ---- bildirim ---- */
   on = (f: () => void) => { this.subs.add(f); return () => void this.subs.delete(f); };
@@ -70,12 +72,14 @@ export class App {
     if (k) for (const f of this.canvasSubs) f(k, hasar); if (this.mesgul) { this.bekleyen = true; return; } if (this.q) return; this.q = true;
     queueMicrotask(() => { this.q = false; if (this.mesgul) { this.bekleyen = true; return; } this.ver++; for (const f of this.subs) f(); });
   }
-  toast(t: string, tip?: Toast['tip'], is?: Toast['is']) { const x = { id: Math.random(), t, tip, is }; this.toasts = [...this.toasts.slice(-2), x]; this.changed(); setTimeout(() => this.kapat(x.id), is || tip === 'hata' ? 9000 : 4200); }
+  toast(t: string, tip?: Toast['tip'], is?: Toast['is']) { const x = { id: Math.random(), t, tip, is }; /* aynı söz üst üste yığılmaz */ this.toasts = [...this.toasts.filter((y) => y.t !== t).slice(-2), x]; this.changed(); setTimeout(() => this.kapat(x.id), is || tip === 'hata' ? 9000 : 4200); }
   kapat(id: number) { this.toasts = this.toasts.filter((x) => x.id !== id); this.changed(); }
   hata(e: unknown, on = '') { console.error(e); this.toast((on ? on + ' ' : '') + (e instanceof Error ? e.message : (e as any)?.message ?? String(e)), 'hata'); }
 
   setPrefs(p: Partial<Prefs>, k: 'ustte' | 'icerik' = 'ustte') { this.prefs = { ...this.prefs, ...p }; try { localStorage.setItem('mynd-eskiz-tercih', JSON.stringify(this.prefs)); } catch { /* özel sekme */ } this.changed(k); }
-  tool(t: ToolId) { if (t !== 'tefris') this.place = null; if (t !== 'sec' && t !== 'tefris') this.sel = new Set(); const c = this.prefs.renk[t]; this.setPrefs(c ? { tool: t, col: c } : { tool: t }); }
+  tool(t: ToolId) { if (this.kagit && PLANDA.includes(t)) { this.planaCagir(); return; } if (t !== 'tefris') this.place = null; if (t !== 'sec' && t !== 'tefris') this.sel = new Set(); const c = this.prefs.renk[t]; this.setPrefs(c ? { tool: t, col: c } : { tool: t }); }
+  /** Karşıdan bakılan yüzeyde duvar ve tefriş olmaz: planda çizilir */
+  planaCagir() { this.toast('Duvar ve tefriş planda çizilir.', undefined, { ad: 'Plana dön', f: () => this.uzay(false) }); }
   /** Rengi seçer; elde kalem varsa renk o kalemin olur */
   renkSec(col: string) { const { tool, renk } = this.prefs; this.setPrefs(renk[tool] ? { col, renk: { ...renk, [tool]: col } } : { col }); }
 
@@ -156,10 +160,12 @@ export class App {
     const n = ++this.goN, P = this.rec<Project>(project), S = P && (this.rec<Sheet>(sheet) ?? this.sheets(P.id)[0]), ps = S ? this.props(S.id) : [], Q = ps.find((p) => p.id === prop) ?? ps.at(-1), old = this.prefs.route;
     const same = old.prop === Q?.id && old.sheet === S?.id;
     this.setPrefs({ route: { project: P?.id, sheet: S?.id, prop: Q?.id } });
-    if (!same) { this.sel = new Set(); this.edit = null; this.viewRev = null; this.ghost = null; this.kagit = null; this.aday.clear(); }
+    if (!same) { this.sel = new Set(); this.edit = null; this.viewRev = null; this.ghost = null; this.aday.clear(); }
     if (Q) { await this.repo.load(docOf(Q.id)); if (n !== this.goN) return; }
+    // Karşıdan bakılan yüzey yeni öneride de varsa bakış orada kalır: öneriler aynı duvarda karşılaştırılır
+    const yz = this.kagit && old.sheet === S?.id && Q ? this.repo.get(docOf(Q.id))?.get(this.kagit) : undefined, dustu = !!this.kagit && !(yz && !yz.x) && !this.aday.has(this.kagit); if (dustu) this.kagit = null;
     this.refresh(); await this.loadBase(n); if (n !== this.goN) return;
-    if (!same && !keepView) this.changed('sayfa'); else if (old.sheet !== S?.id) this.changed('sayfa'); else this.changed('icerik');
+    if ((!same && !keepView) || dustu) this.changed('sayfa'); else if (old.sheet !== S?.id) this.changed('sayfa'); else this.changed('icerik');
   }
   private baseHash = '';
   private async loadBase(n: number) {
@@ -186,7 +192,7 @@ export class App {
     if (this.sel.size) { const ids = new Set(this.els.map((e) => e.id)); this.sel = new Set([...this.sel].filter((i) => ids.has(i))); }
     // Yalnız çizgi değiştiyse tuvalin o parçası yenilenir; tefriş ve not mekân adlarının yerini de oynatır
     this.geoN++; const a = new Set(eskiEls), b = new Set(this.els), fark = [...eskiEls.filter((e) => !b.has(e)), ...this.els.filter((e) => !a.has(e))];
-    const A = new Set(eskiHepsi), B = new Set(this.hepsi), duz = (e: El) => e.k === 'stroke' || e.k === 'line' || e.k === 'dim' || e.k === 'note' || e.k === 'img', model = eskiKat !== JSON.stringify(this.layers) || eskiHepsi.some((e) => !B.has(e) && !duz(e)) || this.hepsi.some((e) => !A.has(e) && !duz(e)); if (model) this.modN++;
+    const A = new Set(eskiHepsi), B = new Set(this.hepsi), duz = (e: El) => e.k === 'stroke' || e.k === 'line' || e.k === 'dim' || e.k === 'note' || e.k === 'img', model = eskiKat !== JSON.stringify(this.layers) || eskiHepsi.some((e) => !B.has(e) && !duz(e)) || this.hepsi.some((e) => !A.has(e) && !duz(e)); /* yüzeydeki kütlenin yüzey kaydı sonradan da inebilir */ const ky = this.hepsi.flatMap((e) => (e.k === 'area' && e.h && e.yz ? [e.yz + this.yuzeyler.has(e.yz)] : [])).join(); if (model || ky !== this.kutY) this.modN++; this.kutY = ky;
     const parca = !(model && this.kagit) && fark.length < 400 && eskiKat === JSON.stringify(this.layers) && fark.every((e) => e.k === 'stroke' || e.k === 'line'); this.changed('icerik', parca ? elsBox(fark) : undefined);
   }
   /** Ekranda görünen: canlı öneri ya da açılan revizyon */
@@ -194,6 +200,8 @@ export class App {
   /** Bütün kâğıtlardaki nesneler */
   get tum(): El[] { return this.viewRev ? this.revEls.get(this.viewRev)?.els ?? [] : this.hepsi; }
   get yuzler(): Map<string, Yuzey> { return this.viewRev ? this.revEls.get(this.viewRev)?.yuz ?? new Map() : this.yuzeyler; }
+  /** Plandaki bütün nesneler */
+  get planTum() { return this.kagit ? this.tum.filter((e) => !e.yz) : this.shown; }
   /** Plandaki görünen nesneler, hangi kâğıt açık olursa olsun */
   plan() { return this.gorunen().filter((e) => !e.yz); }
   gorunen() { const v = new Map(this.layers.map((l) => [l.id, l.vis])); return this.tum.filter((e) => v.get(e.L) !== 0); }
@@ -211,27 +219,27 @@ export class App {
   /* ---- yüzeyler ---- */
   /** Planın 3B karşılığı. kes: duvarların kesildiği yükseklik, 0 tam boy */
   model(kes = 0): Model {
-    const { baseGor, baseVis: v } = this.prefs, b = baseGor ? this.base : null, k = [b, this.modN, this.viewRev, this.yuzler.size, this.katH, v.duvar, v.tefris, v.mekan], e = this.modeller.get(kes); if (e && k.every((x, i) => x === e.k[i])) return e.m;
+    const { baseGor, baseVis: v } = this.prefs, b = baseGor ? this.base : null, k = [b, this.modN, this.viewRev, this.katH, v.duvar, v.tefris, v.mekan], e = this.modeller.get(kes); if (e && k.every((x, i) => x === e.k[i])) return e.m;
     const m = modelKur(b && { ...b, ...(v.duvar ? {} : { walls: [], columns: [], openings: [], stairs: [] }) }, this.gorunen().filter((x) => !x.yz || x.k === 'area'), { h: this.katH, kes, tefris: v.tefris, yuzeyler: this.yuzler.values() }); this.modeller.set(kes, { k, m }); return m;
   }
   yuzey(id: string | null | undefined): Yuzey | undefined { return id ? this.yuzler.get(id) ?? this.aday.get(id) : undefined; }
   /** Yüzeyi tanıtır; kaydı ilk çizgiyle yazılır, bakılıp geçilen yüzey iz bırakmaz. Aynı yüz ve kaydırma her cihazda aynı kimliği alır. */
-  yuzeyAday(ref: string, ad: string, d: Duzlem, kay = 0, en?: number): string { const id = yuzeyKimligi(ref, kay); if (!this.yuzler.has(id)) { const R = (a: XYZ): XYZ => a.map((q) => Math.round(q * 1e6) / 1e6) as XYZ; this.aday.set(id, { id, k: 'yuzey', c: [0, ''], ad, ref, o: R(d.o), u: R(d.u), v: R(d.v), ...(kay ? { d: kay } : {}), ...(en !== undefined ? { en: r1(en) } : {}) }); } return id; }
+  yuzeyAday(ref: string, ad: string, d: Duzlem, kay = 0, en?: number): string { const { id, ref: r } = yuzeyBul(this.model(0), this.yuzler, ref, kay); if (!this.yuzler.has(id)) { const R = (a: XYZ): XYZ => a.map((q) => Math.round(q * 1e6) / 1e6) as XYZ; this.aday.set(id, { id, k: 'yuzey', c: [0, ''], ad, ref: r, o: R(d.o), u: R(d.u), v: R(d.v), ...(kay ? { d: kay } : {}), ...(en !== undefined ? { en: r1(en) } : {}) }); } return id; }
   /** Yüzeyin bugünkü düzlemi */
   duzlem(id: string): Duzlem | null { const y = this.yuzey(id); return y ? yuzeyDuzlemi(this.model(0), y) : null; }
   /** Karşıdan bakış: yüzey kâğıt olur, plan araçları onun üstünde çalışır. null plana döner. */
   kagitAc(id: string | null) {
-    if (id === this.kagit || (id && !this.yuzey(id))) return; this.kagit = id; this.sel = new Set(); this.edit = null; this.els = this.hepsi.filter(this.kagitta); this.geoN++; if (id && ['duvar', 'tefris', 'kalibre'].includes(this.prefs.tool)) this.tool('kalem'); else if (id) this.place = null; this.changed('sayfa');
+    if (id === this.kagit || (id && !this.yuzey(id))) return; this.kagit = id; this.sel = new Set(); this.edit = null; this.els = this.hepsi.filter(this.kagitta); this.geoN++; if (id && PLANDA.includes(this.prefs.tool)) this.tool('kalem'); else if (id) this.place = null; this.changed('sayfa');
   }
   /** Planı ayağa kaldırır ya da yatırır */
-  uzay(v = !this.uc) { if (v === this.uc) return; if (!v) this.kagitAc(null); this.uc = v; this.edit = null; this.sel = new Set(); this.changed('ustte'); }
+  uzay(v = !this.uc) { if (v === this.uc) return; this.uc = v; if (!v) this.kagitAc(null); this.edit = null; this.sel = new Set(); this.changed('ustte'); }
   /** Karşıdan bakılan yüzeyin çevresi: boşluklar, döşeme ve tavan, önündeki eşya, kesilen duvarlar */
   get gorunus(): BaseModel | null { const y = this.yuzey(this.kagit); if (!y) return null; const m = this.model(0), k = [y, m]; if (this.gor && k.every((v, i) => v === this.gor!.k[i])) return this.gor.m; const b = this.gorunusu(y); this.gor = { k, m: b }; return b; }
   gorunusu(y: Yuzey): BaseModel {
     const m = this.model(0);     const yuz = m.bul.has(y.ref), D = yuzeyDuzlemi(m, y), g = gorunusCiz(m, D, yuz ? 130 : 0, yuz ? Math.max(0, y.d ?? 0) : 800); /* kaydırılmış yüzeyde asıl duvar arkada görünür */ if (yuz && y.d) g.cizgi.push(...gorunusCiz(m, otele(D, -y.d), 0, 0).cizgi); const b: BaseModel = { ...emptyBase(y.ad, 'MYND Eskiz'), gor: g, lines: [...g.parca.map((q) => ({ l: q.t, p: q.p.flat(), closed: 1 as const })), ...g.cizgi.map((q) => ({ l: 'yuz', p: q.flat() }))] }; return b;
   }
-  /** Yüzeylere çizilen görünür eskizler */
-  yuzeyOzeti() { const l = this.gorunen().filter((e) => e.yz); return l.length ? yuzeyOzetleri(this.model(0), this.yuzler.values(), l, (p) => odaBul(this.base, p)) : []; }
+  /** Yüzeylere çizilenler; hepsi: gizli katmanlar da. Yüzler, ekranda gizli duvar ve tefrişle birlikte aranır. */
+  yuzeyOzeti(hepsi = false) { const l = (hepsi ? this.tum : this.gorunen()).filter((e) => e.yz), { baseGor: g, baseVis: v } = this.prefs; return l.length ? yuzeyOzetleri(g && v.duvar && v.tefris && this.layers.every((x) => x.vis) ? this.model(0) : modelKur(this.base, this.tum.filter((x) => !x.yz || x.k === 'area'), { h: this.katH, kes: 0, tefris: true, yuzeyler: this.yuzler.values() }), this.yuzler.values(), l, (p) => odaBul(this.base, p)) : []; }
   /** Yakalamanın baktığı yerler: görünen çizimler ve açıksa altlığın görünen parçaları */
   get yakalama() {
     const { snapBase, baseVis: v } = this.prefs, k = [this.altlik, this.geoN, snapBase, v]; if (this.yak && k.every((x, i) => x === this.yakKey[i])) return this.yak; this.yakKey = k;
@@ -240,7 +248,7 @@ export class App {
   /** Kalem, çizgi ve alanın yazıldığı katman: silinmiş ya da başka öneride kalmış katman yerine Eskiz */
   get cizKat() { const k = this.prefs.kat; return this.layers.some((l) => l.id === k) && !SABIT.includes(k) ? k : 'eskiz'; }
   /** Paftanın açılış alanı */
-  home(): Box { if (this.kagit) { const g = this.gorunus?.gor, e = elsBox(this.shown), q = g ? boxOf([...g.parca.flatMap((x) => x.p), ...g.cizgi.flat()]) : e, y = this.yuzey(this.kagit), f = y && this.model(0).yuz.filter((x) => x.key === y.ref).flatMap((x) => x.parca.flat()), k = f?.length ? boxOf(f) : boxOk(q) ? q : e, t = boxOk(e) ? (boxOk(k) ? boxUnion(k, e) : e) : k; return boxOk(t) ? boxGrow(t, 40) : [-200, -20, 200, 320]; }
+  home(): Box { if (this.kagit) { const g = this.gorunus?.gor, e = elsBox(this.shown), q = g ? boxOf([...g.parca.flatMap((x) => x.p), ...g.cizgi.flat()]) : e, y = this.yuzey(this.kagit), r = y && bugunkuYuz(this.model(0), y)?.key, f = r ? this.model(0).yuz.filter((x) => x.key === r).flatMap((x) => x.parca.flat()) : undefined, k = f?.length ? boxOf(f) : boxOk(q) ? q : e, t = boxOk(e) ? (boxOk(k) ? boxUnion(k, e) : e) : k; return boxOk(t) ? boxGrow(t, 40) : [-200, -20, 200, 320]; }
     let b = this.sheet?.box; if (b && boxOk(b)) return b; b = this.base ? baseBox(this.base) : elsBox(this.shown); if (this.base && this.shown.length) { const e = elsBox(this.shown); if (boxOk(e)) b = boxOk(b) ? boxUnion(b, e) : e; } return boxOk(b) ? boxGrow(b, Math.max(20, (b[2] - b[0]) * 0.02)) : [-300, -200, 300, 200]; }
 
   private planKutu(): Box { const k = this.kagit; this.kagit = null; try { return this.home(); } finally { this.kagit = k; } }
@@ -260,7 +268,7 @@ export class App {
     const out = this.repo.commit(d, recs.map((r) => (r.x ? { id: r.id, k: r.k, x: 1 } : r)) as any);
     if (undoable) { const h = this.hist.get(d) ?? { undo: [], redo: [] }; this.hist.set(d, h); h.undo.push([before, out]); if (h.undo.length > 200) h.undo.shift(); h.redo = []; }
   }
-  add(e: NewEl): string { const id = rid(); this.commit([{ z: this.zTop(), ...(this.kagit ? { yz: this.kagit } : {}), ...(e as object), id } as any]); return id; }
+  add(e: NewEl): string { if (this.kagit && (e.k === 'wall' || e.k === 'furn')) { this.planaCagir(); return ''; } const id = rid(); this.commit([{ z: this.zTop(), ...(this.kagit ? { yz: this.kagit } : {}), ...(e as object), id } as any]); return id; }
   /** Merdivenin çıkacağı yükseklik: BIM'den gelen kat yüksekliği, yoksa son kullanılan */
   get katH() { const h = this.base?.level.height; return h && h > 150 && h < 1500 ? r1(h) : this.prefs.merH; }
   /** Kütüphaneden plana gelecek nesne */
@@ -293,7 +301,7 @@ export class App {
     const id = rid(); this.put([{ id, k: 'rev', prop: p.id, no, note, at: Date.now(), by: this.prefs.ad, hash, n }]); this.toast(`${this.revLabel(this.rec<Rev>(id)!)} kaydedildi.`, 'tamam'); return id;
   }
   async revContent(r: Rev): Promise<{ els: El[]; yuz: Map<string, Yuzey> } | null> { const s = await this.repo.getJson<Snapshot>(r.hash); return s?.v === 1 ? { els: s.recs.filter(isEl), yuz: new Map(live<Yuzey>(s.recs, 'yuzey').map((y) => [y.id, y])) } : null; }
-  async openRev(r: Rev | null) { if (!r) { this.viewRev = null; this.changed('icerik'); return; } const e = await this.revContent(r); if (!e) { this.toast('Bu revizyon henüz bu cihaza inmedi. Eşitleme bitince yeniden dene.', 'hata'); return; } this.revEls.set(r.id, e); this.kagit = this.kagit && e.yuz.has(this.kagit) ? this.kagit : null; this.viewRev = r.id; this.sel = new Set(); this.ghost = null; this.changed('icerik'); }
+  async openRev(r: Rev | null) { if (!r) { this.viewRev = null; if (this.kagit && !this.yuzey(this.kagit)) this.kagitAc(null); this.changed('icerik'); return; } const e = await this.revContent(r); if (!e) { this.toast('Bu revizyon henüz bu cihaza inmedi. Eşitleme bitince yeniden dene.', 'hata'); return; } this.revEls.set(r.id, e); if (this.kagit && !e.yuz.has(this.kagit)) this.kagitAc(null); this.viewRev = r.id; this.sel = new Set(); this.ghost = null; this.changed('icerik'); }
   async restoreRev(r: Rev) {
     const e = await this.revContent(r); if (!e) return; this.viewRev = null; const now = new Map(this.hepsi.map((x) => [x.id, x])), want = new Map(e.els.map((x) => [x.id, x])); this.commit([...e.yuz.values()].filter((y) => !this.yuzeyler.has(y.id)).map(({ c: _c, ...y }) => y), false);
     this.commit([...this.hepsi.filter((x) => !want.has(x.id)).map((x) => ({ id: x.id, k: x.k, x: 1 }) as any), ...e.els.filter((x) => { const y = now.get(x.id); return !y || cmpClock(x.c, y.c) !== 0; }).map(({ c: _c, ...x }) => x as any)]);
@@ -373,7 +381,7 @@ export class App {
   fileBase() { const P = this.project, s = this.sheet, p = this.prop, r = this.viewRev ? this.rec<Rev>(this.viewRev) : undefined; return [P?.code || P?.name, s?.name, p && 'Oneri-' + p.name, this.kagit && this.yuzey(this.kagit)?.ad, r && this.revLabel(r)].filter(Boolean).join('_').replace(/ı/g, 'i').replace(/İ/g, 'I').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^\w\-]+/g, '-').slice(0, 90) || 'eskiz'; }
   meta() { const p = this.prop!, rs = this.revs(p.id), r = this.viewRev ? this.rec<Rev>(this.viewRev) : rs[0]; return { project: this.project?.name ?? '', code: this.project?.code ?? '', sheet: this.sheet?.name ?? '', proposal: p.name, title: p.title, revision: r ? this.revLabel(r) + (this.viewRev ? '' : ' sonrası canlı hâl') : '', status: { taslak: 'taslak', onay: 'onaylandı', ret: 'reddedildi' }[p.status], at: new Date().toLocaleString('tr-TR') }; }
   exportDxf() { return writeDxf(this.visible()); }
-  exportDelta() { const m = this.meta(); return JSON.stringify(bimDelta(this.base, this.tum.filter((e) => !e.yz), { ...m, at: new Date().toISOString() }, this.yuzeyOzeti()), null, 1); }
+  exportDelta() { const m = this.meta(); return JSON.stringify(bimDelta(this.base, this.tum.filter((e) => !e.yz), { ...m, at: new Date().toISOString() }, this.yuzeyOzeti(true)), null, 1); }
   async exportBackup(): Promise<string> {
     await this.repo.flush(); const recs = await this.repo.local.prefix<Rec>('recs', '');
     // Başka cihazda yüklenmiş altlık, görsel ve revizyonlar bu cihazda açılmamış olabilir: önce onlar getirilir

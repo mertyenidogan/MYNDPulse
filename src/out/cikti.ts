@@ -4,6 +4,7 @@ import type { BaseModel, Box, El } from '../core/types';
 import { boxGrow } from '../core/geom';
 import { drawBase, drawEl, drawEls, elBox, elsBox, KAGIT, type Draw } from '../canvas/render';
 import { baseBox } from '../core/base';
+import { GORUNUS_SINIR } from '../core/ai';
 import { boxOk, boxUnion } from '../core/geom';
 import wordmark from '../assets/mynd.svg?raw';
 
@@ -20,14 +21,14 @@ export function planCiz(app: App, c: CanvasRenderingContext2D, b: Box, k: number
   const d: Draw = { c, z: k, t: KAGIT.beyaz, img: (h) => app.image(h) }, ops = new Map(app.layers.map((l) => [l.id, l.op]));
   c.save(); c.beginPath(); c.rect(ox, oy, (b[2] - b[0]) * k, (b[3] - b[1]) * k); c.clip(); c.translate(ox - b[0] * k, oy + b[3] * k); c.scale(k, -k);
   for (const e of els) if (e.k === 'img') { c.globalAlpha = ops.get(e.L) ?? 1; drawEl(d, e, b); } c.globalAlpha = 1; if (alt) { c.globalAlpha = app.prefs.baseOp; drawBase(d, alt, app.prefs.baseVis, b); c.globalAlpha = 1; }
-  drawEls(d, els, { base: app.prefs.baseVis.mekan ? alt : null, hepsi: app.tum, op: (l) => ops.get(l) ?? 1, sira: (l) => app.layer(l).o, view: b }); c.restore();
+  drawEls(d, els, { base: app.prefs.baseVis.mekan ? alt : null, hepsi: app.planTum, op: (l) => ops.get(l) ?? 1, sira: (l) => app.layer(l).o, view: b }); c.restore();
 }
 export async function png(app: App, uzun = 2400, uc: HTMLCanvasElement | null = null): Promise<Blob> {
   if (uc) return toBlob(uc, 'image/png');   await bekle(app); const b = ciktiKutusu(app), k = uzun / Math.max(b[2] - b[0], b[3] - b[1]), c = canvas((b[2] - b[0]) * k, (b[3] - b[1]) * k), x = c.getContext('2d')!; x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); planCiz(app, x, b, k); return toBlob(c, 'image/png');
 }
 /** AI'a giden görsel: plan, üstüne çizilmiş yüzeylerin görünüşleri ve açıksa 3B görünüm tek resimde */
 export async function aiGorsel(app: App, uc: HTMLCanvasElement | null = null): Promise<Blob> {
-  await bekle(app); const yz = app.yuzeyOzeti().slice(0, 8), W = 1800, A = 24, B = 40, alt = app.prefs.baseGor ? app.base : null, b = ciktiKutusu(app, true), k = Math.min(W / (b[2] - b[0]), (yz.length || uc ? 1150 : 1800) / (b[3] - b[1])), tek = !yz.length && !uc;
+  await bekle(app); const yz = app.yuzeyOzeti().slice(0, GORUNUS_SINIR), W = 1800, A = 24, B = 40, alt = app.prefs.baseGor ? app.base : null, b = ciktiKutusu(app, true), k = Math.min(W / (b[2] - b[0]), (yz.length || uc ? 1150 : 1800) / (b[3] - b[1])), tek = !yz.length && !uc;
   const S = (W - A) / 2, l: { ad: string; w: number; h: number; ciz: (x: CanvasRenderingContext2D, ox: number, oy: number) => void }[] = []; if (uc) { const h = Math.min((S * uc.height) / uc.width, 900), w = (h * uc.width) / uc.height; l.push({ ad: '3B GÖRÜNÜM', w, h, ciz: (x, ox, oy) => x.drawImage(uc, ox, oy, w, h) }); }
   for (const y of yz) { const e = elsBox(y.els), dik = Math.abs(y.d.v[2]) > 0.9, q: Box = [e[0] - 110, dik ? Math.min(-20, e[1] - 20) : e[1] - 80, e[2] + 110, dik ? Math.max(app.katH + 15, e[3] + 20) : e[3] + 80], z = Math.min(S / (q[2] - q[0]), 620 / (q[3] - q[1])); l.push({ ad: `[${y.no}] ${y.ad}${y.mekan ? ', ' + y.mekan : ''}${y.kay ? `, ${y.kay} cm önünde` : ''}`, w: (q[2] - q[0]) * z, h: (q[3] - q[1]) * z, ciz: (x, ox, oy) => planCiz(app, x, q, z, ox, oy, y.els, app.gorunusu(app.yuzey(y.id)!)) }); }
   const yer: [number, number][] = []; let y = tek ? 0 : B + (b[3] - b[1]) * k + A; for (let i = 0; i < l.length; i += 2) { yer.push([0, y], [S + A, y]); y += B + Math.max(l[i].h, l[i + 1]?.h ?? 0) + A; }

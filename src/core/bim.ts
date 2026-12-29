@@ -164,6 +164,6 @@ export function bimDelta(base: BaseModel | null, els: El[], meta: DeltaMeta, yuz
     notes: els.filter((e): e is Note => e.k === 'note').map((n) => ({ id: n.id, at: p(n.at), text: n.t })),
     // Eskizin kendisi: BIM bunları yüzün üstünde gösterir, revizyonu isteyen çizgiyi nesnesine bağlar
     sketches: [...(els.some((e) => e.k === 'stroke' || e.k === 'line' || e.k === 'dim') ? [{ surface: 'plan', items: cizimler(els.filter((e) => e.k !== 'area' && e.k !== 'note'), null) }] : []),
-      ...yuz.map((y) => ({ surface: y.id, name: y.ad, ...(y.guid ? { guid: y.guid } : {}), ...(y.nesne ? { element: y.nesne } : {}), face: y.yuz, offset: y.kay, ...(y.mekan ? { room: y.mekan } : {}), origin: y.d.o.map(r1), u: y.d.u.map((v) => Math.round(v * 1e6) / 1e6), v: y.d.v.map((v) => Math.round(v * 1e6) / 1e6), items: cizimler(y.els, (q) => uzaya(y.d, q)) }))],
+      ...yuz.map((y) => ({ surface: y.id, name: y.ad, ...(y.guid ? { guid: y.guid } : {}), ...(y.nesne ? { element: y.nesne } : {}), face: y.yuz, ...(y.kopuk ? { lost: true } : {}), offset: y.kay, ...(y.mekan ? { room: y.mekan } : {}), origin: y.d.o.map(r1), u: y.d.u.map((v) => Math.round(v * 1e6) / 1e6), v: y.d.v.map((v) => Math.round(v * 1e6) / 1e6), items: cizimler(y.els, (q) => uzaya(y.d, q)) }))],
   };
 }
