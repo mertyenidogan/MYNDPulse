@@ -1,0 +1,516 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://mynd.local/schemas/mynd-bim-exchange-1.json",
+  "title": "MYND BIM değişim paketi, sürüm 1",
+  "description": "MYND BIM’den MYND Eskiz’e kat planı aktarımı. Bilinmeyen alanlar yok sayılır.",
+  "type": "object",
+  "required": [
+    "format",
+    "version",
+    "project",
+    "levels"
+  ],
+  "properties": {
+    "format": {
+      "const": "mynd-bim-exchange"
+    },
+    "version": {
+      "const": 1
+    },
+    "units": {
+      "enum": [
+        "cm",
+        "mm",
+        "m"
+      ],
+      "default": "cm"
+    },
+    "source": {
+      "type": "object",
+      "required": [],
+      "properties": {
+        "app": {
+          "type": "string"
+        },
+        "file": {
+          "type": "string"
+        },
+        "revision": {
+          "type": "string",
+          "description": "Altlık adında görünür, ör. R07"
+        },
+        "exportedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      }
+    },
+    "project": {
+      "type": "object",
+      "required": [
+        "name",
+        "code"
+      ],
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "code": {
+          "type": "string",
+          "description": "Aynı kod, eskizde aynı projeye düşer"
+        },
+        "guid": {
+          "type": "string"
+        }
+      }
+    },
+    "levels": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/$defs/kat"
+      }
+    }
+  },
+  "$defs": {
+    "nokta": {
+      "type": "array",
+      "prefixItems": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "number"
+        }
+      ],
+      "items": false,
+      "minItems": 2,
+      "description": "[x, y]; y yukarı artar"
+    },
+    "kat": {
+      "type": "object",
+      "required": [
+        "guid",
+        "name"
+      ],
+      "properties": {
+        "guid": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Nesnenin BIM’deki değişmeyen kimliği. Her aktarımda aynı kalmalı."
+        },
+        "name": {
+          "type": "string"
+        },
+        "elevation": {
+          "type": "number"
+        },
+        "height": {
+          "type": "number"
+        },
+        "walls": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/duvar"
+          }
+        },
+        "openings": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/bosluk"
+          }
+        },
+        "columns": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/kolon"
+          }
+        },
+        "stairs": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/merdiven"
+          }
+        },
+        "rooms": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/mekan"
+          }
+        },
+        "furniture": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/tefris"
+          }
+        },
+        "axes": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/aks"
+          }
+        },
+        "lines": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/cizgi"
+          }
+        },
+        "texts": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/yazi"
+          }
+        },
+        "underlays": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/gorsel"
+          }
+        }
+      },
+      "description": "Her kat eskizde bir pafta olur"
+    },
+    "duvar": {
+      "type": "object",
+      "required": [
+        "guid",
+        "a",
+        "b",
+        "thickness"
+      ],
+      "properties": {
+        "guid": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Nesnenin BIM’deki değişmeyen kimliği. Her aktarımda aynı kalmalı."
+        },
+        "a": {
+          "$ref": "#/$defs/nokta"
+        },
+        "b": {
+          "$ref": "#/$defs/nokta"
+        },
+        "thickness": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "type": {
+          "type": "string"
+        },
+        "bearing": {
+          "type": "boolean"
+        },
+        "outline": {
+          "type": "array",
+          "minItems": 3,
+          "items": {
+            "$ref": "#/$defs/nokta"
+          },
+          "description": "Birleşimleri çözülmüş duvar sınırı; verilirse çizim bunu kullanır"
+        }
+      },
+      "description": "a–b duvar eksenidir"
+    },
+    "bosluk": {
+      "type": "object",
+      "required": [
+        "guid",
+        "kind",
+        "at",
+        "width"
+      ],
+      "properties": {
+        "guid": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Nesnenin BIM’deki değişmeyen kimliği. Her aktarımda aynı kalmalı."
+        },
+        "kind": {
+          "enum": [
+            "door",
+            "window",
+            "opening"
+          ]
+        },
+        "at": {
+          "$ref": "#/$defs/nokta",
+          "description": "Boşluğun duvar eksenindeki ortası"
+        },
+        "width": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "depth": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "angle": {
+          "type": "number",
+          "description": "Derece, saat yönünün tersine. Yoksa duvarın yönü alınır"
+        },
+        "wall": {
+          "type": "string",
+          "description": "Bağlı duvarın guid değeri"
+        },
+        "hinge": {
+          "enum": [
+            "left",
+            "right"
+          ],
+          "default": "left",
+          "description": "Menteşe tarafı: left duvarın a ucuna, right b ucuna yakın kasa"
+        },
+        "side": {
+          "enum": [
+            1,
+            -1
+          ],
+          "default": 1,
+          "description": "Kanadın açıldığı taraf: a’dan b’ye bakarken sol 1, sağ -1"
+        },
+        "leaf": {
+          "enum": [
+            "single",
+            "double",
+            "sliding"
+          ]
+        }
+      }
+    },
+    "kolon": {
+      "type": "object",
+      "required": [
+        "guid",
+        "outline"
+      ],
+      "properties": {
+        "guid": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Nesnenin BIM’deki değişmeyen kimliği. Her aktarımda aynı kalmalı."
+        },
+        "outline": {
+          "type": "array",
+          "minItems": 3,
+          "items": {
+            "$ref": "#/$defs/nokta"
+          },
+          "description": "Kolon sınırı"
+        }
+      }
+    },
+    "merdiven": {
+      "type": "object",
+      "required": [
+        "guid",
+        "outline"
+      ],
+      "properties": {
+        "guid": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Nesnenin BIM’deki değişmeyen kimliği. Her aktarımda aynı kalmalı."
+        },
+        "outline": {
+          "type": "array",
+          "minItems": 3,
+          "items": {
+            "$ref": "#/$defs/nokta"
+          },
+          "description": "Merdiven sınırı"
+        },
+        "lines": {
+          "type": "array",
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/nokta"
+            },
+            "minItems": 2,
+            "maxItems": 2
+          },
+          "description": "Basamak çizgileri"
+        },
+        "up": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/nokta"
+          },
+          "description": "Çıkış oku"
+        }
+      }
+    },
+    "mekan": {
+      "type": "object",
+      "required": [
+        "guid",
+        "name",
+        "outline"
+      ],
+      "properties": {
+        "guid": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Nesnenin BIM’deki değişmeyen kimliği. Her aktarımda aynı kalmalı."
+        },
+        "no": {
+          "type": [
+            "string",
+            "number"
+          ]
+        },
+        "name": {
+          "type": "string"
+        },
+        "outline": {
+          "type": "array",
+          "minItems": 3,
+          "items": {
+            "$ref": "#/$defs/nokta"
+          },
+          "description": "Mekânın net sınırı"
+        },
+        "area": {
+          "type": "number",
+          "description": "m². Yoksa sınırdan hesaplanır"
+        }
+      }
+    },
+    "tefris": {
+      "type": "object",
+      "required": [
+        "guid",
+        "type",
+        "at",
+        "width",
+        "depth"
+      ],
+      "properties": {
+        "guid": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Nesnenin BIM’deki değişmeyen kimliği. Her aktarımda aynı kalmalı."
+        },
+        "type": {
+          "type": "string",
+          "description": "Aile adı. Eskiz bunu kendi kütüphanesiyle eşler"
+        },
+        "name": {
+          "type": "string"
+        },
+        "at": {
+          "$ref": "#/$defs/nokta",
+          "description": "Nesnenin ortası"
+        },
+        "angle": {
+          "type": "number",
+          "description": "Derece. 0’da nesnenin önü -y yönüne bakar"
+        },
+        "width": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "depth": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "mirrored": {
+          "type": "boolean"
+        }
+      }
+    },
+    "aks": {
+      "type": "object",
+      "required": [
+        "name",
+        "a",
+        "b"
+      ],
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "a": {
+          "$ref": "#/$defs/nokta"
+        },
+        "b": {
+          "$ref": "#/$defs/nokta"
+        }
+      }
+    },
+    "cizgi": {
+      "type": "object",
+      "required": [
+        "points"
+      ],
+      "properties": {
+        "layer": {
+          "type": "string"
+        },
+        "points": {
+          "type": "array",
+          "minItems": 2,
+          "items": {
+            "$ref": "#/$defs/nokta"
+          }
+        },
+        "closed": {
+          "type": "boolean"
+        },
+        "color": {
+          "type": "string",
+          "pattern": "^#[0-9a-fA-F]{6}$"
+        }
+      }
+    },
+    "yazi": {
+      "type": "object",
+      "required": [
+        "at",
+        "text"
+      ],
+      "properties": {
+        "at": {
+          "$ref": "#/$defs/nokta"
+        },
+        "text": {
+          "type": "string"
+        },
+        "height": {
+          "type": "number"
+        },
+        "angle": {
+          "type": "number"
+        }
+      }
+    },
+    "gorsel": {
+      "type": "object",
+      "required": [
+        "at",
+        "width",
+        "height",
+        "data"
+      ],
+      "properties": {
+        "at": {
+          "$ref": "#/$defs/nokta",
+          "description": "Görselin sol alt köşesi"
+        },
+        "width": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "height": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "data": {
+          "type": "string",
+          "pattern": "^data:image/(png|jpeg|webp);base64,"
+        }
+      }
+    }
+  }
+}

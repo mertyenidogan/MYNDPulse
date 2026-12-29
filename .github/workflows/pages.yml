@@ -1,0 +1,26 @@
+# Programı GitHub Pages'te yayınlar. Yalnızca elle çalışır: Actions > Yayınla > Run workflow.
+# Önce Settings > Pages > Source: "GitHub Actions" seçilmeli.
+name: Yayınla
+on: workflow_dispatch
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency: { group: pages, cancel-in-progress: true }
+jobs:
+  yayinla:
+    runs-on: ubuntu-latest
+    environment: { name: github-pages, url: '${{ steps.y.outputs.page_url }}' }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npx vitest run
+      - run: npm run build
+        env:
+          VITE_GOOGLE_CLIENT_ID: ${{ vars.GOOGLE_CLIENT_ID }}
+      - uses: actions/upload-pages-artifact@v3
+        with: { path: dist }
+      - id: y
+        uses: actions/deploy-pages@v4

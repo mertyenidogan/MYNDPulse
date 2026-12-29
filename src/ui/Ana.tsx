@@ -21,7 +21,7 @@ export function Ana({ bag }: { bag: Baglanti }) {
   const dosyaSec = useCallback((altlik = false) => { alt.current = altlik; dosya.current!.value = ''; dosya.current!.click(); }, []);
   const ref = useRef({ dar, panel, sag: a.prefs.sag }); ref.current = { dar, panel, sag: a.prefs.sag };
   useEffect(() => {
-    const e = new Editor(host.current!, app); e.pad = () => { const r = ref.current; if (r.dar) return [118, 14, 96, 14]; const c = 270, p = r.panel ? 420 : 96; return innerWidth < 1000 ? [84, r.sag ? c * 0.3 : p, 74, r.sag ? p : 40] : [84, r.sag ? c : p, 60, r.sag ? p : c]; };
+    const e = new Editor(host.current!, app); e.pad = () => { const r = ref.current; if (r.dar) return [118, 14, 96, 14]; const c = 270, p = r.panel ? 420 : 96; if (innerHeight > innerWidth) return [450, 40, 84, 44]; return innerWidth < 1000 ? [84, r.sag ? c * 0.3 : p, 74, r.sag ? p : 40] : [84, r.sag ? c : p, 60, r.sag ? p : c]; };
     e.kalibre = (p, q) => { const g = app.els.find((x) => app.sel.has(x.id) && x.k === 'img') as Img | undefined ?? app.els.filter((x) => x.k === 'img').at(-1) as Img | undefined; if (!g) return; setKal({ d: dist(p, q), f: (cm) => { const k = cm / dist(p, q); app.commit([{ ...g, at: [r1(p[0] + (g.at[0] - p[0]) * k), r1(p[1] + (g.at[1] - p[1]) * k)], w: r1(g.w * k), h: r1(g.h * k) }]); app.tool('sec'); app.changed('sayfa'); } }); };
     setEd(e); e.fit(); (window as any).__mynd = { app, ed: e, bag }; void canliBagla(app, e, cihazAdi()); return () => e.destroy();
   }, []);

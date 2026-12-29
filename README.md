@@ -1,0 +1,60 @@
+# MYND Eskiz
+
+Tablet, telefon ve bilgisayarda aynı koddan çalışan mimari eskiz programı. BIM ya da DXF kat planını altlık alır; üzerine kalemle çizilir, tefriş eklenip çıkarılır, öneriler ve revizyonlar ayrı tutulur, Claude ve ChatGPT’den yerleşim önerisi alınır.
+
+![Tablette plan ve tefriş çekmecesi](docs/ekran-tablet.png)
+
+## Neler yapar
+
+- **Çizim:** basınca duyarlı kalem, kurşun ve fosforlu; çizgi, duvar, alan, ölçü, not. Kalem değince parmak yalnızca kaydırır ve yakınlaştırır. Çizginin sonunda beklersen düz çizgiye döner. İki parmakla dokunma geri alır, üç parmak yineler.
+- **Tefriş:** gerçek ölçülü semboller. Çekmeceden sürüklenir; duvara yaslanır, kapı ve pencere duvarın içine oturur, kullanım payını ve çakışmayı gösterir.
+- **Proje düzeni:** klasör → proje → pafta (kat) → öneri (A, B, C…) → revizyon (R01, R02…). Öneriler ve revizyonlar üst üste bindirilip karşılaştırılır.
+- **AI:** açık öneriyi görsel ve ölçülü metin olarak Claude’a ya da ChatGPT’ye verir. Yanıt yeni öneri olarak açılır, kaynak öneri değişmez. API anahtarı yoksa kopyala-yapıştır yolu çalışır.
+- **BIM:** MYND BIM paketini açar, onaylanan öneriyi fark dosyası olarak geri verir. [Aktarım biçimi](docs/BIM-AKTARIM.md)
+- **Dosya:** DXF ve eski eskiz HTML’i açar; ölçekli PDF, PNG ve DXF verir.
+- **Eşitleme:** Google Drive üzerinden, internetsiz de çalışır. [Kurulum](docs/GOOGLE-DRIVE.md)
+
+## Kurulum
+
+Program bir web uygulamasıdır; mağaza gerekmez. Yayın adresini tablette, telefonda ve bilgisayarda Chrome ya da Edge ile aç, menüden **Uygulamayı yükle** de.
+
+Yayın için bir `https://` adresi gerekir. Bu depoda GitHub Pages iş akışı hazırdır, kendiliğinden çalışmaz:
+
+1. **Settings → Pages → Source: GitHub Actions**
+2. **Actions → Yayınla → Run workflow**
+
+Yayınlanan yalnızca programdır. Çizimler bu depoya ya da siteye gitmez; cihazda ve bağlanırsan senin Google Drive’ında durur.
+
+Bilgisayarda denemek için:
+
+```
+cd /d F:\01_MYND\MYND_Eskiz_Program
+npm install
+npm run dev
+```
+
+## Gizlilik
+
+- Çizimler cihazın tarayıcı deposunda tutulur. Eşitleme açılmadıkça dışarı çıkmaz.
+- API anahtarları yalnızca girildiği cihazda kalır, eşitlenmez, yedeğe girmez.
+- “AI’a sor” yalnızca açık önerinin görselini ve ölçülerini, sen gönderince, seçtiğin servise yollar.
+- Bu depo herkese açıktır: müşteri projesi, adres ya da yedek dosyası ekleme. `ornekler/` içindeki konut uydurmadır.
+
+## Geliştirme
+
+| Komut | İş |
+| --- | --- |
+| `npm run dev` | Geliştirme sunucusu |
+| `npm test` | Çekirdek, eşitleme ve biçim testleri |
+| `npm run build` | `dist/`: kurulabilir uygulama |
+| `npm run e2e` | Tarayıcı testleri (önce `build`; Playwright ister) |
+| `npm run build:tek` | `dist-tek/index.html`: claude.ai yayını için tek dosya |
+
+| Klasör | İçerik |
+| --- | --- |
+| `src/core` | Veri modeli, birleştirme, geometri, tefriş, BIM, DXF, AI biçimi. Ekrandan bağımsız. |
+| `src/canvas` | Tuval, giriş, yakalama, çizim |
+| `src/sync` | Eşitleme motoru; Drive, klasör ve claude.ai bağdaştırıcıları |
+| `src/ui` | Arayüz |
+
+Koordinatlar cm, y yukarı: BIM ve DXF ile aynı. Her kayıt kendi saatini taşır; hiçbir cihaz başkasının dosyasına yazmaz, bu yüzden aynı anda çalışmak çakışma üretmez.
