@@ -167,6 +167,13 @@
           "items": {
             "$ref": "#/$defs/gorsel"
           }
+        },
+        "solids": {
+          "type": "array",
+          "description": "3B gövdeler. Verilmezse 3B, planın yükseltilmesiyle kurulur.",
+          "items": {
+            "$ref": "#/$defs/govde"
+          }
         }
       },
       "description": "Her kat eskizde bir pafta olur"
@@ -270,16 +277,16 @@
           "description": "Kanadın açıldığı taraf: a’dan b’ye bakarken sol 1, sağ -1"
         },
         "sill": {
-            "type": "number",
-            "minimum": 0,
-            "description": "Parapet: boşluğun altının bitmiş döşemeden yüksekliği. Yoksa pencerede 90 cm, kapıda 0 alınır"
-          },
-          "height": {
-            "type": "number",
-            "exclusiveMinimum": 0,
-            "description": "Boşluğun kendi yüksekliği. 3B görünüm bunu kullanır"
-          },
-          "leaf": {
+          "type": "number",
+          "minimum": 0,
+          "description": "Parapet: boşluğun altının bitmiş döşemeden yüksekliği. Yoksa pencerede 90 cm, kapıda 0 alınır"
+        },
+        "height": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "description": "Boşluğun kendi yüksekliği. 3B görünüm bunu kullanır"
+        },
+        "leaf": {
           "enum": [
             "single",
             "double",
@@ -519,6 +526,64 @@
         "data": {
           "type": "string",
           "pattern": "^data:image/(png|jpeg|webp);base64,"
+        }
+      }
+    },
+    "govde": {
+      "type": "object",
+      "required": [
+        "guid",
+        "kind",
+        "positions",
+        "triangles"
+      ],
+      "description": "Kapalı üçgen gövde. z bu katın bitmiş döşemesinden ölçülür; üçgenler dışarıdan bakınca saat yönünün tersine.",
+      "properties": {
+        "guid": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Gövdenin ait olduğu BIM nesnesi; duvarda walls içindekiyle aynı kimlik."
+        },
+        "kind": {
+          "enum": [
+            "wall",
+            "column",
+            "beam",
+            "slab",
+            "floor",
+            "ceiling",
+            "roof",
+            "stair",
+            "railing",
+            "door",
+            "window",
+            "glass",
+            "other"
+          ]
+        },
+        "part": {
+          "type": "string",
+          "description": "Nesnenin birden çok gövdesi varsa parçanın değişmeyen adı."
+        },
+        "name": {
+          "type": "string"
+        },
+        "positions": {
+          "type": "array",
+          "minItems": 9,
+          "items": {
+            "type": "number"
+          },
+          "description": "x, y, z art arda; dosyanın biriminde."
+        },
+        "triangles": {
+          "type": "array",
+          "minItems": 3,
+          "items": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "description": "positions içindeki nokta sıraları, üçer üçer."
         }
       }
     }

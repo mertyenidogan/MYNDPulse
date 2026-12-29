@@ -43,7 +43,35 @@ Zorunlu kurallar:
 | Boşluk | `at` duvar eksenindeki orta nokta. `hinge`: `left` a ucuna, `right` b ucuna yakın kasa. `side`: a’dan b’ye bakarken sola açılan `1`, sağa açılan `-1`. `sill` bitmiş döşemeden parapet, `height` boşluğun kendi yüksekliği; 3B görünüm bunlarla açılır, yoksa tipik değer kullanılır. |
 | Tefriş | `at` nesnenin ortası; açı 0 iken arkası +y, önü -y. `type` BIM’deki aile adı olabilir; Türkçe adlar kütüphaneyle eşlenir, eşleşmeyen nesne kendi ölçüsünde adıyla çizilir. |
 
-İsteğe bağlı: `stairs`, `lines`, `texts`, `underlays`. Ayrıntılar şemada.
+İsteğe bağlı: `stairs`, `lines`, `texts`, `underlays`, `solids`. Ayrıntılar şemada.
+
+### 3B yapı: `solids`
+
+`solids` verilirse eskizin 3B görünümü BIM’in kendi gövdelerini gösterir: döşeme, çatı, kiriş, eğik ve yay duvar, korkuluk. Verilmezse 3B, planın yükseltilmesiyle kurulur. İkisi birlikte de olur: `guid` değeri `solids` içinde geçen duvar, kolon ve merdiven gövdesinden, öbürleri plandan çizilir.
+
+```json
+"solids": [
+  { "guid": "<duvarın kimliği>", "kind": "wall", "name": "Dış duvar 20",
+    "positions": [0, 0, 0,  1200, 0, 0,  1200, 0, 300,  0, 0, 300, …],
+    "triangles": [0, 1, 2,  0, 2, 3, …] },
+  { "guid": "…", "kind": "roof", "part": "2", "name": "Çatı", "positions": […], "triangles": […] }
+]
+```
+
+| Alan | Kural |
+| --- | --- |
+| `guid` | Gövdenin ait olduğu BIM nesnesi. Duvarda `walls` içindekiyle aynı kimlik. |
+| `kind` | `wall`, `column`, `beam`, `slab`, `floor`, `ceiling`, `roof`, `stair`, `railing`, `door`, `window`, `glass`, `other`. |
+| `part` | Bir nesnenin birden çok gövdesi varsa parçanın değişmeyen adı. |
+| `positions` | `x, y, z` art arda. `x, y` planla aynı; `z` **bu katın bitmiş döşemesinden** ölçülür, taşıyıcı döşemenin üstü bu yüzden eksi olabilir. |
+| `triangles` | `positions` içindeki nokta sıraları, üçer üçer; dışarıdan bakınca saat yönünün tersine. |
+
+- Duvar gövdesinde kapı ve pencere boşluğu **açılmış** gelir. Kanat ve camı eskiz `openings` listesinden kurar; BIM kendi kanadını verecekse `door`, `window` ya da `glass` gövdesinin `guid` değeri boşluğun kimliği olur.
+- Her nesne tek kata yazılır. Bir plan birden çok katta kullanılıyorsa kat başına ayrı `levels` öğesi verilir; nesne kimlikleri aynı kalabilir.
+- Tefriş gövde olarak verilmez: `furniture` listesinden gelir ve eskizde değiştirilebilir kalır.
+- Birden çok katta `solids` varsa eskiz ayrıca **Bütün yapı** paftası açar: katlar kotlarına (`elevation`) oturur, cepheye ve çatıya çizilebilir.
+
+Aynı düzlemdeki üçgenler tek yüz sayılır ve kalem bu yüzü kâğıt gibi kullanır. Duvarın iki ana yüzü gövdeden de gelse `a` ve `b` adını korur; bu yüzden gövdesiz aktarımda duvara çizilen eskiz, gövdeli aktarımda da yerindedir.
 
 Ne olur:
 
@@ -103,6 +131,29 @@ Ne olur:
 
 BIM tarafında uygulamadan önce `basedOn.revision` modelin güncel revizyonuyla karşılaştırılmalı ve `proposal.status` değeri `onay` olmayan dosya için kullanıcıya sorulmalı. Eskiz, BIM duvarlarını değiştirmez; yalnızca yeni duvar önerir.
 
-## BIM programına eklenecek düğme
+## MYND BIM’deki iki komut
 
-“Eskize gönder”: seçili katları yukarıdaki biçimde `F:\outputs` klasörüne yazar. Dosya adı `<KOD>_<REV>.mynd-bim.json`. Yazdıktan sonra dosyayı şemayla doğrulamak, eksik alanı BIM tarafında yakalar.
+Dosyalar tek klasörden geçer. MYND Köprü açıksa eskiz gelen dosyayı kendisi alır; değilse dosya elle açılır.
+
+```
+F:\outputs\eskiz\gelen\<KOD>.mynd-bim.json         BIM yazar, eskiz okur
+F:\outputs\eskiz\donen\<KOD>_<PAFTA>_<ÖNERİ>\      eskiz yazar, BIM okur
+    fark.bim.json   uygulanacak fark ve yüzey çizimleri
+    eskiz.png       plan, 3B görünüm ve yüzey görünüşleri
+    istek.md        yapay zekâya verilecek metin
+```
+
+**Eskize At**
+
+1. Açık projenin katlarını yukarıdaki biçimde yazar; varsayılan bütün katlar, istenirse yalnız seçili katlar.
+2. `source.revision` her aktarımda bir artan sayıdır (`E01`, `E02`…) ve proje dosyasında saklanır. Eskiz farkı bu numarayla geri verir.
+3. Önce geçici ada yazar, bitince `gelen` klasöründeki asıl ada taşır; eskiz yarım dosya okumaz.
+4. Yazmadan önce dosyayı şemayla doğrular. Eksik kalan nesneyi sayısıyla söyler.
+
+**Eskizden Al**
+
+1. `donen` klasöründeki paketleri listeler: pafta, öneri, durum, tarih.
+2. `basedOn.revision` projenin son aktarım numarasından eskiyse ya da `proposal.status` `onay` değilse uygulamadan önce söyler.
+3. Farkı satır satır gösterir: eklenen, değişen, silinen. Kullanıcı satır seçebilir.
+4. Seçilenleri **tek geri alma adımı** olarak uygular. `add` satırındaki `id` nesnede saklanır; aynı paket ikinci kez gelirse yenisi eklenmez, var olan güncellenir.
+5. `sketches` çizimlerini modelin üstünde ayrı, kapatılabilir bir katman olarak gösterir. Duvar kaydırma, cephe değişikliği gibi çizimle anlatılan revizyon buradan okunur; yapay zekâ çizimi `guid` ve `world` ile doğru elemana bağlar.
