@@ -2,7 +2,7 @@
  * 3B sahnenin çizimi (three.js). Yalnız gösterir: neyin çizileceğini uc.ts söyler, kamera kamera.ts'tedir.
  * Sürekli dönen bir döngü yoktur; kamera ya da çizim değişince bir kare basılır.
  */
-import { AmbientLight, BufferAttribute, BufferGeometry, CanvasTexture, CircleGeometry, Color, ColorManagement, CustomBlending, DirectionalLight, DoubleSide, FrontSide, GreaterDepth, Group, InstancedBufferAttribute, InstancedBufferGeometry, LinearFilter, LinearMipmapLinearFilter, LinearSRGBColorSpace, Matrix4, Mesh, MeshBasicMaterial, MeshLambertMaterial, NoColorSpace, OneFactor, OneMinusSrcAlphaFactor, PCFShadowMap, PerspectiveCamera, Scene, ShaderMaterial, Texture, Vector2, WebGLRenderer } from 'three';
+import { AmbientLight, BufferAttribute, BufferGeometry, CanvasTexture, CircleGeometry, Color, ColorManagement, CustomBlending, DirectionalLight, DoubleSide, FrontSide, GreaterDepth, Group, InstancedBufferAttribute, InstancedBufferGeometry, LinearFilter, LinearMipmapLinearFilter, LinearSRGBColorSpace, Matrix4, Mesh, MeshBasicMaterial, MeshLambertMaterial, NoColorSpace, OneFactor, OneMinusSrcAlphaFactor, PCFShadowMap, PerspectiveCamera, Scene, ShaderMaterial, Texture, Vector2, Vector3, Vector4, WebGLRenderer } from 'three';
 import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial.js';
 import { LineSegments2 } from 'three/examples/jsm/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/examples/jsm/lines/LineSegmentsGeometry.js';
@@ -12,10 +12,11 @@ import { normal, ucgenle, uzaya, V, type Duzlem, type Figur, type Kenar, type Mo
 import { eskizNesne, insanMi } from '../core/siluet';
 import type { Theme } from '../canvas/render';
 import { izgaraAdimi } from '../canvas/render';
+import { noktasi, type Kacis } from '../core/kacis';
 import type { Kamera } from './kamera';
 
 ColorManagement.enabled = false;
-const MAVI = '#2563EB';
+const MAVI = '#2563EB'; /** kılavuzda en çok yön */ const YON = 5;
 /** Yüzeye çizilenlerin saydam resmi */
 export interface Yaprak { id: string; d: Duzlem; /** resmin kapladığı yer, düzlemin cm'si */ kutu: Box; /** kutunun k piksel/cm ile resmi */ ciz: (c: CanvasRenderingContext2D, b: Box, k: number, /** yalnız bu bölüm */ gor?: Box) => void; /** içerik değişti mi: aynı nesneler aynı imza */ imza: unknown; /** onceki imzadan beri yalnız burası değişti */ hasar?: Box; onceki?: unknown; /** her şeyin üstünde durur: aydınger */ ustte?: boolean }
 interface Resim { mesh: Mesh<BufferGeometry, MeshBasicMaterial>; /** önünde gövde duran bölümü soluk gösterir */ arka: Mesh<BufferGeometry, MeshBasicMaterial>; doku: CanvasTexture; c: HTMLCanvasElement; k: number; kutu: Box }
@@ -30,7 +31,7 @@ function boyalar(t: Theme): Record<Sinif, Color> {
 export class Sahne {
   private gl: WebGLRenderer; private s = new Scene(); private kam = new PerspectiveCamera(); private gunes = new DirectionalLight(0xffffff, 1); private ort = new AmbientLight(0xffffff, 1);
   private maket = new Group(); private tavanC: LineSegments2 | null = null; private vurguG = new Group(); private figurG = new Group(); private figurB = new Map<string, { l: LineSegmentsGeometry; g: BufferGeometry }>(); private figurM: { l: LineMaterial; g: MeshBasicMaterial; y: MeshBasicMaterial; d: CircleGeometry } | null = null; private yapraklar = new Map<string, YaprakGL>(); private org: XYZ = [0, 0, 0]; private kose = 1000; private D = 1; private t!: Theme;
-  private nokta: Mesh<BufferGeometry, ShaderMaterial>; /** aydıngerin kâğıdı: altındaki görünümü soluklaştırır */ private perde: Mesh<BufferGeometry, ShaderMaterial>; private enCok: number;
+  private nokta: Mesh<BufferGeometry, ShaderMaterial>; /** aydıngerin kâğıdı: altındaki görünümü soluklaştırır */ private perde: Mesh<BufferGeometry, ShaderMaterial>; /** ufuk ve kaçışlara giden ince çizgiler */ private kac: Mesh<BufferGeometry, ShaderMaterial>; private enCok: number;
   /** ölçüm */ sayac = { kare: 0, doku: 0, yama: 0, vurgu: 0 };
 
   constructor(readonly c: HTMLCanvasElement, private K: Kamera) {
@@ -42,12 +43,26 @@ export class Sahne {
       void main(){ vec2 w = fwidth(q); float sik = ad / max(w.x, w.y), a = n(ad, .95) * smoothstep(5., 11., sik), b = n(ad < 100. ? 100. : ad * 5., 1.45); float f = 1. - smoothstep(yar * .55, yar, distance(q, mer)); gl_FragColor = vec4(renk, max(a * .6, b * .75) * f); }` }));
     this.nokta.visible = false; this.nokta.frustumCulled = false; this.nokta.renderOrder = 3;
     const pg = new BufferGeometry(); pg.setAttribute('position', new BufferAttribute(new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), 3)); this.perde = new Mesh(pg, new ShaderMaterial({ transparent: true, depthTest: false, depthWrite: false, uniforms: { renk: { value: new Color() }, op: { value: 0 } }, vertexShader: 'void main(){ gl_Position = vec4(position.xy, 0., 1.); }', fragmentShader: 'uniform vec3 renk; uniform float op; void main(){ gl_FragColor = vec4(renk, op); }' })); this.perde.visible = false; this.perde.frustumCulled = false; this.perde.renderOrder = 19;
-    this.s.add(this.ort, this.gunes, this.gunes.target, this.maket, this.vurguG, this.figurG, this.nokta, this.perde);
+    // Çizgiler gözden çıkan ışının yöne göre açısından bulunur: kamera dönünce yapıya bağlı kalır, titremez
+    this.kac = new Mesh(pg, new ShaderMaterial({ transparent: true, depthTest: false, depthWrite: false, uniforms: { sag: { value: new Vector3() }, ust: { value: new Vector3() }, e: { value: new Vector3() }, k: { value: new Vector4() }, D: { value: 1 }, yon: { value: Array.from({ length: YON }, () => new Vector4()) }, renk: { value: Array.from({ length: YON }, () => new Color()) }, nok: { value: Array.from({ length: YON }, () => new Vector3()) }, ink: { value: new Color() } }, vertexShader: 'void main(){ gl_Position = vec4(position.xy, 0., 1.); }',
+      fragmentShader: `uniform vec3 sag, ust, e, ink; uniform vec4 k; uniform float D; uniform vec4 yon[${YON}]; uniform vec3 renk[${YON}], nok[${YON}];
+      float cizgi(float px, float w){ return clamp(w * D * .5 + .5 - px, 0., 1.); }
+      void main(){ vec2 p = gl_FragCoord.xy - k.xy; vec3 r = normalize(-e + sag * p.x / k.z + ust * p.y / k.z), c = vec3(0.); float a = 0.; const float ad = ${(Math.PI / 24).toFixed(8)};
+        for (int i = 0; i < ${YON}; i++) { vec3 u = yon[i].xyz; float o = yon[i].w; vec3 b = abs(u.z) > .9 ? vec3(1., 0., 0.) : vec3(0., 0., 1.), t = cross(u, b); float f = atan(dot(r, b), dot(r, t)), w = max(min(fwidth(f), fwidth(fract(f / 6.2831853 + .5)) * 6.2831853), 1e-7), q = cizgi(abs(fract(f / ad + .5) - .5) * ad / w, 1.) * smoothstep(5. * D, 30. * D, ad / w) * .2 * o, d = distance(gl_FragCoord.xy, nok[i].xy);
+          if (nok[i].z > .5) q = mix(q * smoothstep(6. * D, 9. * D, d), 1., cizgi(abs(d - 5. * D), 1.6) * o); if (o > 0.) { c = mix(c, renk[i], q / max(a + q - a * q, 1e-4)); a += q * (1. - a); } }
+        float h = cizgi(abs(r.z) / max(fwidth(r.z), 1e-7), 1.) * .34; c = mix(c, ink, h * (1. - a) / max(a + h - a * h, 1e-4)); a += h * (1. - a); if (a < .004) discard; gl_FragColor = vec4(c, a); }` })); this.kac.visible = false; this.kac.frustumCulled = false; this.kac.renderOrder = 19.5;
+    this.s.add(this.ort, this.gunes, this.gunes.target, this.maket, this.vurguG, this.figurG, this.nokta, this.perde, this.kac);
   }
   get kayip() { return this.gl.getContext().isContextLost(); }
   boy(w: number, h: number, dpr: number) { this.D = dpr; this.gl.setPixelRatio(dpr); this.gl.setSize(w, h, false); }
   tema(t: Theme) { this.t = t; this.s.background = new Color(t.bg); this.ort.intensity = Math.PI * (t.koyu ? 0.74 : 0.875); this.gunes.intensity = Math.PI * (t.koyu ? 0.34 : 0.2); (this.nokta.material.uniforms.renk.value as Color).set(t.koyu ? '#7F8CA0' : '#6C7A90'); (this.perde.material.uniforms.renk.value as Color).set(t.bg); }
   set aydinger(op: number) { this.perde.visible = op > 0; this.perde.material.uniforms.op.value = op; }
+
+  /** Perspektif kılavuzu. op: yönün belirginliği; null kılavuzu kaldırır */
+  kilavuz(l: (Kacis & { op: number })[] | null) {
+    this.kac.visible = !!l; if (!l) return; const K = this.K, u = this.kac.material.uniforms, D = this.D; u.sag.value.set(...K.sag); u.ust.value.set(...K.ust); u.e.value.set(...K.e); u.k.value.set(K.mx * D, (K.h - K.my) * D, K.F * D, 0); u.D.value = D; u.ink.value.set(this.t.ink);
+    for (let i = 0; i < YON; i++) { const y = l[i], n = y && noktasi(y.s); u.yon.value[i].set(...(y?.u ?? [1, 0, 0]), y?.op ?? 0); if (y) u.renk.value[i].set(y.renk); u.nok.value[i].set((n?.[0] ?? 0) * D, (K.h - (n?.[1] ?? 0)) * D, n && y.op > 0 ? 1 : 0); }
+  }
 
   private yer = (p: XYZ): XYZ => [p[0] - this.org[0], p[1] - this.org[1], p[2]];
   private ucgen(l: { y: Yuz; r: Color; parca?: XY[][] }[], kaldir = 0) {
@@ -180,5 +195,5 @@ export class Sahne {
   }
   /** Görünümün resmi */
   resmi(): Promise<Blob | null> { this.ciz(); return new Promise((ok) => this.c.toBlob(ok, 'image/png')); }
-  yok() { this.bosalt(this.maket); this.bosalt(this.vurguG); this.birakHepsi(); this.hatlar([]); this.hatM?.dispose(); this.figurler([]); if (this.figurM) { const { l, g, y, d } = this.figurM; for (const q of [l, g, y, d]) q.dispose(); } for (const m of [this.nokta, this.perde]) { m.geometry.dispose(); m.material.dispose(); } this.gl.dispose(); this.gl.forceContextLoss(); }
+  yok() { this.bosalt(this.maket); this.bosalt(this.vurguG); this.birakHepsi(); this.hatlar([]); this.hatM?.dispose(); this.figurler([]); if (this.figurM) { const { l, g, y, d } = this.figurM; for (const q of [l, g, y, d]) q.dispose(); } for (const m of [this.nokta, this.perde, this.kac]) { m.geometry.dispose(); m.material.dispose(); } this.gl.dispose(); this.gl.forceContextLoss(); }
 }
