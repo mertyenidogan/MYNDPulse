@@ -102,7 +102,7 @@ export interface LayerRec extends Rec {
 /** Eğrinin değdiği yüz: 3B modeldeki anahtarı ve adı */
 export interface HatUcu { ref: string; ad: string }
 /** Havada çizgi: uzayda duran eğri. Plandaki görünüşü üstten izidir; hiçbir yüzeye bağlı değildir. */
-export interface Hat extends ElBase { k: 'hat'; col: string; /** kalınlık, cm */ w: number; /** x,y,z, x,y,z… cm */ p: number[]; /** son çizildiği bakıştaki göz: ikinci açıdan düzeltirken gerekir */ goz?: XYZ; /** başladığı ve bittiği yüzey */ bas?: HatUcu; son?: HatUcu }
+export interface Hat extends ElBase { k: 'hat'; col: string; /** kalınlık, cm */ w: number; /** x,y,z, x,y,z… cm */ p: number[]; /** köşeli: noktaların arası düzdür */ duz?: 1; /** son çizildiği bakıştaki göz: ikinci açıdan düzeltirken gerekir */ goz?: XYZ; /** başladığı ve bittiği yüzey */ bas?: HatUcu; son?: HatUcu }
 export type El = Stroke | Line | Wall | Area | Dim | Note | Furn | Img | Hat;
 /**
  * Üstüne çizilen yüzey. `ref` 3B modeldeki yüzün anahtarıdır (nesne kimliği | yüz); yüz yerinden oynarsa çizim onunla gider.

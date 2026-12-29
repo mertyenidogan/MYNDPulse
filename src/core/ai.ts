@@ -265,7 +265,7 @@ export function applyAi(els: El[], p: AiProposal, box: Box | null, kat = 300, yu
       else warnings.push(`“${o.id}” taşınamadı: yalnızca tefriş ve not taşınır`);
     } else if (o.op === 'wall') yeni.push({ k: 'wall', L: 'yapi', z: ++z, p: o.points, t: o.thickness });
     else if (o.op === 'line') yeni.push({ k: 'line', L: 'eskiz', ...yz, z: ++z, p: o.points, w: 3, col: /^#[0-9a-f]{6}$/i.test(o.color ?? '') ? o.color : '#D7262B' });
-    else if (o.op === 'hat') yeni.push({ k: 'hat', L: 'eskiz', z: ++z, p: hatYaz(o.points), w: 3, col: /^#[0-9a-f]{6}$/i.test(o.color ?? '') ? o.color : '#D7262B' });
+    else if (o.op === 'hat') yeni.push({ k: 'hat', L: 'eskiz', z: ++z, ...(o.points.length < 9 ? { duz: 1 as const } : {}), p: hatYaz(o.points), w: 3, col: /^#[0-9a-f]{6}$/i.test(o.color ?? '') ? o.color : '#D7262B' });
     else if (o.op === 'area') yeni.push({ k: 'area', L: 'eskiz', ...yz, z: ++z, p: o.points, name: o.name ?? '', ...(o.height && !duz ? { h: r1(o.height) } : {}), col: '#1F5FBF' });
     else if (o.op === 'note') yeni.push({ k: 'note', L: 'notlar', ...yz, z: ++z, at: o.at, t: o.text, col: '#D7262B', pin: 1, s: 15 });
   }
