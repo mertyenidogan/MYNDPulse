@@ -20,7 +20,7 @@ export function isRec(r: unknown): r is Rec {
   const c = o.c;
   return typeof o.id === 'string' && o.id.length > 0 && o.id.length <= 80
     && typeof o.k === 'string'
-    && Array.isArray(c) && Number.isSafeInteger(c[0]) && (c[0] as number) >= 0 && (c[0] as number) < 1e12
+    && Array.isArray(c) && Number.isSafeInteger(c[0]) && (c[0] as number) >= 0
     && typeof c[1] === 'string';
 }
 

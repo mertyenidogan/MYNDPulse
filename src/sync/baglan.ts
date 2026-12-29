@@ -46,7 +46,7 @@ export class Baglanti {
 
   /** Aynı cihazda birden çok sekme açıksa yalnızca biri eşitler; öbürleri onun getirdiğini görür */
   private async ac(r: Remote) {
-    this.durdur(); const n = ++this.n, app = this.app; await app.repo.addRemote(r.id); this.ad = r.ad;
+    this.durdur(); const n = ++this.n, app = this.app; for (const x of app.repo.remotes) if (x !== r.id) await app.repo.dropRemote(x); await app.repo.addRemote(r.id); this.ad = r.ad;
     const calis = async (tut: Promise<void>) => { if (n !== this.n) return; this.nobetci = true; const s = new Sync(app.repo, r, (x) => { if (n !== this.n) return; app.syncState = x; app.changed(); }); s.bekle = (gecen) => app.kalemde || (app.mesgul && gecen < 4000); app.sync = s; await s.start(); await tut; s.stop(); };
     if (!navigator.locks) { let bitir!: () => void; const p = new Promise<void>((k) => (bitir = k)); this.birak = bitir; void calis(p); return; }
     let bitir!: () => void; const p = new Promise<void>((k) => (bitir = k)), ac = new AbortController(); this.birak = () => { bitir(); ac.abort(); };

@@ -60,7 +60,7 @@ describe('eşitleme', () => {
 });
 
 /** Drive REST'in kullandığımız kadarının sahtesi */
-function sahteDrive() {
+export function sahteDrive() {
   const files = new Map<string, any>(); let n = 0, t = Date.parse('2026-01-01');
   const f = async (u: string | URL | Request, i: RequestInit = {}) => {
     const url = new URL(String(u)), m = i.method ?? 'GET'; if ((i.headers as any)?.Authorization !== 'Bearer tok') return new Response('', { status: 401 });
@@ -70,7 +70,8 @@ function sahteDrive() {
       if (q.includes('appProperties has')) l = l.filter((x) => x.folder); else { const ps = [...q.matchAll(/'([^']+)' in parents/g)].map((x) => x[1]); l = l.filter((x) => ps.includes(x.parent)); const a = /modifiedTime > '([^']+)'/.exec(q); if (a) l = l.filter((x) => x.modifiedTime > a[1]); const b = /name='([^']+)'/.exec(q); if (b) l = l.filter((x) => x.name === b[1]); }
       l.sort((x, y) => (x.modifiedTime < y.modifiedTime ? -1 : 1)); return Response.json({ files: l.map(pub) });
     }
-    if (m === 'GET') return new Response(files.get(url.pathname.split('/').pop()!).data);
+    const tek = files.get(url.pathname.split('/').pop()!); if ((m === 'GET' || m === 'PATCH') && !tek) return new Response('', { status: 404 });
+    if (m === 'GET') return url.searchParams.get('alt') === 'media' ? new Response(tek.data) : Response.json(pub(tek));
     const id = 'g' + ++n;
     if (m === 'POST' && !url.pathname.includes('upload')) { const j = JSON.parse(String(i.body)); const x = { id, name: j.name, folder: true, createdTime: now(), modifiedTime: now() }; files.set(id, x); return Response.json(pub(x)); }
     const buf = Buffer.from(await new Response(i.body).arrayBuffer());

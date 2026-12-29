@@ -27,7 +27,7 @@ describe('birleştirme', () => {
   });
   it('bozuk kayıt ve saat zehirlemesi reddedilir', () => {
     expect(isRec({ id: 'a', k: 'x', c: [1, 'z'] })).toBe(true);
-    for (const b of [null, [], {}, { id: '', k: 'x', c: [1, 'a'] }, { id: 'a', k: 'x', c: [1e15, 'a'] }, { id: 'a', k: 'x', c: [-1, 'a'] }, { id: 'a', k: 'x', c: ['1', 'a'] }, { id: 'a', k: 1, c: [1, 'a'] }]) expect(isRec(b)).toBe(false);
+    for (const b of [null, [], {}, { id: '', k: 'x', c: [1, 'a'] }, { id: 'a', k: 'x', c: [2 ** 53, 'a'] }, { id: 'a', k: 'x', c: [-1, 'a'] }, { id: 'a', k: 'x', c: ['1', 'a'] }, { id: 'a', k: 1, c: [1, 'a'] }]) expect(isRec(b)).toBe(false);
   });
   it('çevrimdışı çakışan revizyon numarası kaymaz', () => {
     const l = revLabels([{ id: 'x', no: 1, c: [1, 'a'] }, { id: 'z', no: 2, c: [9, 'b'] }, { id: 'y', no: 2, c: [5, 'a'] }]);

@@ -34,6 +34,7 @@ const byO = (a: { o: number; id: string }, b: { o: number; id: string }) => a.o 
 const imgLoad = async (b: BlobRow) => { const u = URL.createObjectURL(new Blob([b.data], { type: b.type })); try { const i = new Image(); i.src = u; await i.decode(); return i; } finally { setTimeout(() => URL.revokeObjectURL(u), 30_000); } };
 export const dataUrlBytes = (d: string): { type: string; data: ArrayBuffer } => { const [h, b] = d.split(','), s = atob(b), u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); return { type: /data:([^;]+)/.exec(h)?.[1] ?? 'image/png', data: u.buffer }; };
 
+const OZET = /"hash":"([0-9a-f]{40})"/g;
 export class App {
   repo!: Repo; sync: Sync | null = null; syncState: SyncState = { hal: 'kapali', bekleyen: 0 };
   prefs = loadPrefs(); hazir = false;
@@ -76,6 +77,7 @@ export class App {
   }
   private onChange(doc: string, recs: Rec[], origin: string) {
     if (doc === 'ws') {
+      this.harfler = null;
       const p = this.prefs.route; if (origin !== 'local' && recs.some((r) => r.id === p.prop || r.id === p.sheet || r.id === p.project || r.k === 'base' || (r as any).sheet === p.sheet)) void this.go(p.project, p.sheet, p.prop, true);
     } else if (this.prop && doc === docOf(this.prop.id)) { if (this.hafif && recs.length === 1) this.ekle(recs[0] as unknown as El); else this.refresh(); }
     this.changed();
@@ -88,13 +90,23 @@ export class App {
   projects(folder: string | null) { return live<Project>(this.ws, 'project').filter((f) => (this.rec(f.folder) ? f.folder : null) === folder).sort((a, b) => b.at - a.at); }
   allProjects() { return live<Project>(this.ws, 'project').sort((a, b) => b.at - a.at); }
   sheets(project: string) { return live<Sheet>(this.ws, 'sheet').filter((s) => s.project === project).sort(byO); }
-  props(sheet: string) { return live<Prop>(this.ws, 'prop').filter((s) => s.sheet === sheet).sort(byO); }
+  props(sheet: string) { return live<Prop>(this.ws, 'prop').filter((s) => s.sheet === sheet).sort(byO).map((p) => this.harfli(p)); }
+  /** İki cihaz çevrimdışıyken aynı harfi verdiyse sonraki B2, B3 diye görünür; kayıt değişmez */
+  private harfler: Map<string, string> | null = null;
+  private harfli(p: Prop): Prop {
+    if (!this.harfler) {
+      this.harfler = new Map(); const say = new Map<string, number>();
+      for (const q of live<Prop>(this.ws, 'prop').sort((a, b) => a.o - b.o || (a.id < b.id ? -1 : 1))) { const k = q.sheet + '|' + q.name, n = (say.get(k) ?? 0) + 1; say.set(k, n); if (n > 1) this.harfler.set(q.id, q.name + n); }
+    }
+    const h = this.harfler.get(p.id); return h ? { ...p, name: h } : p;
+  }
+  oneri(id?: string | null): Prop | undefined { const p = this.rec<Prop>(id); return p && this.harfli(p); }
   revs(prop: string) { return live<Rev>(this.ws, 'rev').filter((r) => r.prop === prop).sort((a, b) => cmpClock(b.c, a.c)); }
   revLabel(r: Rev) { return revLabels(this.revs(r.prop)).get(r.id) ?? 'R' + r.no; }
-  bases(sheet: string) { return live<BaseRec>(this.ws, 'base').filter((b) => b.sheet === sheet).sort((a, b) => b.at - a.at || cmpClock(b.c, a.c)); }
+  bases(sheet: string) { return live<BaseRec>(this.ws, 'base').filter((b) => b.sheet === sheet).sort((a, b) => cmpClock(b.c, a.c)); }
   get project() { return this.rec<Project>(this.prefs.route.project); }
   get sheet() { return this.rec<Sheet>(this.prefs.route.sheet); }
-  get prop() { return this.rec<Prop>(this.prefs.route.prop); }
+  get prop() { return this.oneri(this.prefs.route.prop); }
   get baseRec(): BaseRec | undefined { const s = this.sheet; return s && (this.rec<BaseRec>(s.base) ?? this.bases(s.id)[0]); }
   trash() { const m = this.repo?.get('ws'); return m ? ([...m.values()].filter((r) => r.x && ['project', 'sheet', 'prop', 'folder'].includes(r.k)) as (Project | Sheet | Prop | Folder)[]).sort((a, b) => cmpClock(b.c, a.c)) : []; }
 
@@ -213,7 +225,7 @@ export class App {
   async compare(k: { prop?: string; rev?: string } | null) {
     if (!k) { this.ghost = null; this.changed('icerik'); return; }
     if (k.rev) { const r = this.rec<Rev>(k.rev)!, e = await this.revContent(r); if (e) this.ghost = { ad: this.revLabel(r), els: e }; }
-    else if (k.prop) { const p = this.rec<Prop>(k.prop)!, m = await this.repo.load(docOf(p.id)); this.ghost = { ad: 'Öneri ' + p.name, els: [...m.values()].filter((r): r is El => !r.x && isEl(r as PropRec)).sort((a, b) => a.z - b.z) }; }
+    else if (k.prop) { const p = this.oneri(k.prop)!, m = await this.repo.load(docOf(p.id)); this.ghost = { ad: 'Öneri ' + p.name, els: [...m.values()].filter((r): r is El => !r.x && isEl(r as PropRec)).sort((a, b) => a.z - b.z) }; }
     this.changed('icerik');
   }
   async propEls(id: string): Promise<El[]> { const m = await this.repo.load(docOf(id)); return [...m.values()].filter((r): r is El => !r.x && isEl(r as PropRec)); }
@@ -236,9 +248,10 @@ export class App {
   }
   private target(): string { return this.project?.id ?? this.addProject('Adsız proje', '', null); }
   async importDxf(t: string, ad: string, hedef: 'yeni' | 'altlik') {
-    const { model, skipped } = parseDxf(t, ad); let s = hedef === 'altlik' ? this.sheet?.id : undefined; const p = this.target();
+    const { model, skipped, birimsiz } = parseDxf(t, ad); let s = hedef === 'altlik' ? this.sheet?.id : undefined; const p = this.target();
     if (!s) { s = this.addSheet(p, model.level.name); await this.putBase(s, model, ad, 'dxf'); await this.addProp(s); } else { await this.putBase(s, model, ad, 'dxf'); await this.go(p, s, this.prop?.id); }
     const sk = Object.entries(skipped).map(([k, n]) => `${n} ${k}`).join(', '); this.toast(`${ad} altlık olarak açıldı (${model.lines.length} çizgi).${sk ? ' Çizilmeyenler: ' + sk + '.' : ''}`, 'tamam');
+    if (birimsiz) this.toast('Dosyada birim yazmıyor; santimetre sayıldı.', undefined, { ad: 'Milimetreydi', f: () => void this.putBase(s!, parseDxf(t, ad, { scale: 0.1 }).model, ad, 'dxf').then(() => this.go(p, s, this.prop?.id)) });
   }
   async importBim(j: unknown) {
     const b = parseBim(j); let pr = this.allProjects().find((p) => b.project.code && p.code.toLocaleLowerCase('tr') === b.project.code.toLocaleLowerCase('tr')) ?? this.allProjects().find((p) => !b.project.code && p.name === b.project.name); const pid = pr?.id ?? this.addProject(b.project.name, b.project.code, null);
@@ -283,12 +296,18 @@ export class App {
   exportDxf() { return writeDxf(this.visible()); }
   exportDelta() { const m = this.meta(); return JSON.stringify(bimDelta(this.base, this.shown, { ...m, at: new Date().toISOString() }), null, 1); }
   async exportBackup(): Promise<string> {
-    await this.repo.flush(); const recs = await this.repo.local.prefix<Rec>('recs', ''), blobs = await this.repo.local.prefix<BlobRow>('blobs', ''); const b64 = (b: ArrayBuffer) => { const u = new Uint8Array(b); let s = ''; for (let i = 0; i < u.length; i += 8192) s += String.fromCharCode(...u.subarray(i, i + 8192)); return btoa(s); };
-    return JSON.stringify({ format: 'mynd-eskiz-yedek', version: 1, at: new Date().toISOString(), recs: recs.map(([k, r]) => [k.slice(0, k.indexOf('|')), r]), blobs: blobs.map(([h, b]) => [h, b.type, b64(b.data)]) });
+    await this.repo.flush(); const recs = await this.repo.local.prefix<Rec>('recs', '');
+    // Başka cihazda yüklenmiş altlık, görsel ve revizyonlar bu cihazda açılmamış olabilir: önce onlar getirilir
+    const bak = new Set<string>(), eksik: string[] = []; let sira = [...JSON.stringify(recs).matchAll(OZET)].map((m) => m[1]);
+    while (sira.length) { const l = [...new Set(sira)].filter((h) => !bak.has(h)); sira = []; for (let i = 0; i < l.length; i += 6) await Promise.all(l.slice(i, i + 6).map(async (h) => { bak.add(h); const b = await this.repo.getBlob(h); if (!b) eksik.push(h); else if (!b.type.startsWith('image/')) sira.push(...[...new TextDecoder().decode(b.data).matchAll(OZET)].map((m) => m[1])); })); }
+    if (eksik.length) this.toast(`${eksik.length} dosya bu cihazda yok ve şu an getirilemedi; yedek onlarsız alındı. Eşitleme açıkken yeniden yedek al.`, 'hata');
+    const blobs = await this.repo.local.prefix<BlobRow>('blobs', ''); const b64 = (b: ArrayBuffer) => { const u = new Uint8Array(b); let s = ''; for (let i = 0; i < u.length; i += 8192) s += String.fromCharCode(...u.subarray(i, i + 8192)); return btoa(s); };
+    return JSON.stringify({ format: 'mynd-eskiz-yedek', version: 1, at: new Date().toISOString(), eksik: eksik.length, recs: recs.map(([k, r]) => [k.slice(0, k.indexOf('|')), r]), blobs: blobs.map(([h, b]) => [h, b.type, b64(b.data)]) });
   }
   async importBackup(j: any) {
     if (j.version !== 1 || !Array.isArray(j.recs) || !Array.isArray(j.blobs)) throw new Error('Yedek dosyası bozuk.'); for (const [, t, b] of j.blobs) await this.repo.putBlob(dataUrlBytes(`data:${t};base64,${b}`).data, t);
-    const by = new Map<string, Rec[]>(); for (const [d, r] of j.recs) if (typeof d === 'string' && /^(ws|p-[\w-]+)$/.test(d)) by.set(d, [...(by.get(d) ?? []), r]); let n = 0; for (const [d, r] of by) n += await this.repo.applyRemote('yedek', d, r);
+    const by = new Map<string, Rec[]>(); for (const [d, r] of j.recs) if (typeof d === 'string' && /^(ws|p-[\w-]+)$/.test(d)) by.set(d, [...(by.get(d) ?? []), r]); let n = 0, ileri = 0; const ust = this.repo.clock.now + 1e9; for (const [d, r] of by) { const uy = r.filter((x: any) => !(x?.c?.[0] > ust)); ileri += r.length - uy.length; n += await this.repo.applyRemote('yedek', d, uy); }
+    if (ileri) this.toast(`${ileri} kaydın sıra numarası bozuk; alınmadı.`, 'hata');
     this.toast(`Yedek birleştirildi: ${n} kayıt yenilendi. Cihazdaki daha yeni değişiklikler korundu.`, 'tamam'); if (!this.project) { const p = this.allProjects()[0]; if (p) await this.go(p.id); }
   }
 }

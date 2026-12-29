@@ -29,7 +29,7 @@ function toCm(v: J, p: J): XY | null {
   const t = v.plan ?? v.plan_transform, w = v.w ?? v.width, h = v.h ?? v.height;
   if (!t || !n(w) || !n(h) || !n(p?.x) || !n(p?.y)) return null;
   const sx = t.sx || t.s, sy = t.sy || t.s;
-  return [t.x0 + (p.x * w - (t.ox || 0)) / sx, t.y1 - (p.y * h - (t.hdr || 0)) / sy];
+  const q: XY = [t.x0 + (p.x * w - (t.ox || 0)) / sx, t.y1 - (p.y * h - (t.hdr || 0)) / sy]; return n(q[0]) && n(q[1]) ? q : null;
 }
 
 function mark(v: J, m: J, z: number): NewEl | null {
@@ -68,7 +68,7 @@ export function parseLegacy(d: J): LegacyImport {
     };
     if (t && typeof v.data === 'string' && /^data:image\/(png|jpeg|webp);base64,/.test(v.data) && n(v.w) && n(v.h)) {
       const sx = t.sx || t.s, sy = t.sy || t.s, x0 = t.x0 - (t.ox || 0) / sx, top = t.y1 + (t.hdr || 0) / sy;
-      out.image = { data: v.data, x: x0, y: top - v.h / sy, w: v.w / sx, h: v.h / sy };
+      const im = { data: v.data, x: x0, y: top - v.h / sy, w: v.w / sx, h: v.h / sy }; if ([im.x, im.y, im.w, im.h].every(n)) out.image = im; else out.bad++;
     }
     return out;
   });

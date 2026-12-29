@@ -27,10 +27,10 @@ export function decodeDxf(buf: ArrayBuffer): string {
   return new TextDecoder(enc).decode(buf);
 }
 
-export interface DxfResult { model: BaseModel; counts: Record<string, number>; skipped: Record<string, number> }
+export interface DxfResult { /** dosyada birim yazmıyor: santimetre sayıldı */ birimsiz: boolean; model: BaseModel; counts: Record<string, number>; skipped: Record<string, number> }
 
 export function parseDxf(text: string, file: string, opt: { scale?: number } = {}): DxfResult {
-  const ln = text.split(/\r\n|\r|\n/), pairs: G[] = [];
+  const ln = text.split(/\r\n|\r|\n/), pairs: G[] = []; while (ln.length && /^[\s\x1a]*$/.test(ln[ln.length - 1])) ln.pop();
   for (let i = 0; i + 1 < ln.length; i += 2) { const c = parseInt(ln[i], 10); if (Number.isNaN(c)) throw new Error('DXF okunamadı: dosya bozuk ya da ASCII değil.'); pairs.push([c, ln[i + 1]]); }
   let i = 0; const layers = new Map<string, { off: boolean; col: string | undefined }>(), blocks = new Map<string, Block>(); let ents: Ent[] = [];
   let ins = 0;
@@ -94,8 +94,10 @@ export function parseDxf(text: string, file: string, opt: { scale?: number } = {
     }
     return o;
   };
+  const yol = new Set<string>(); let adet = 0;
   const walk = (list: Ent[], t: T, depth: number, pl: string, inst?: string) => {
     for (const e of list) {
+      if (++adet > 600_000) throw new Error('DXF çok büyük ya da blokları iç içe sonsuza gidiyor. ZWCAD’de gereksiz katman ve blokları temizleyip yeniden kaydet.');
       const raw = S(e, 8) || '0', l = raw === '0' ? pl : raw, ly = layers.get(l);
       if (ly?.off || N(e, 60, 0) === 1 || N(e, 67, 0) === 1) continue;
       // Yansıtılmış nesnelerde çıkarma yönü (0,0,-1): X işaret değiştirir
@@ -125,24 +127,27 @@ export function parseDxf(text: string, file: string, opt: { scale?: number } = {
         case 'SPLINE': {
           const fit: XY[] = [], ctl: XY[] = []; let cur: XY[] | null = null;
           for (const [c, s] of e.g) { if (c === 10) { ctl.push([parseFloat(s), 0]); cur = ctl; } else if (c === 11) { fit.push([parseFloat(s), 0]); cur = fit; } else if ((c === 20 || c === 21) && cur?.length) cur[cur.length - 1][1] = parseFloat(s); }
-          push(l, P(fit.length > 1 ? fit : ctl), false, col); break;
+          const dm = e.g.filter((q) => q[0] === 40).map((q) => parseFloat(q[1])), ag = e.g.filter((q) => q[0] === 41).map((q) => parseFloat(q[1]));
+          push(l, P(egri(ctl, dm, ag, N(e, 71, 3)) ?? (fit.length > 1 ? fit : ctl)), false, col); break;
         }
         case 'SOLID': case 'TRACE': push(l, P([[N(e, 10, 0), N(e, 20, 0)], [N(e, 11, 0), N(e, 21, 0)], [N(e, 13, N(e, 12, 0)), N(e, 23, N(e, 22, 0))], [N(e, 12, 0), N(e, 22, 0)]]), true, col); break;
         case 'TEXT': case 'MTEXT': {
           const tx = dxfText((e.t === 'MTEXT' ? e.g.filter((q) => q[0] === 3).map((q) => q[1]).join('') : '') + S(e, 1)).trim(); if (!tx) break;
           const at = ap(tt, N(e, 10, 0), N(e, 20, 0)), h = N(e, 40, 10) * Math.hypot(tt[2], tt[3]);
-          const r = N(e, 50, 0) + (Math.atan2(tt[1], tt[0]) * 180) / Math.PI;
+          // MTEXT açıyı çoğu kez X yönü vektörüyle verir (11, 21). 50 ise AutoCAD’de radyan, bazı çeviricilerde derece: 2π’yi aşan değer derecedir
+          const yon = e.t === 'MTEXT' && e.g.some((q) => q[0] === 11) ? (Math.atan2(N(e, 21, 0), N(e, 11, 1)) * 180) / Math.PI : N(e, 50, 0) * (e.t === 'MTEXT' && Math.abs(N(e, 50, 0)) < 6.3 ? 180 / Math.PI : 1), r = yon + (Math.atan2(tt[1], tt[0]) * 180) / Math.PI;
           m.texts.push({ at: [r1(at[0]), r1(at[1])], t: tx, h: r1(h), ...(Math.abs(r) > 0.1 ? { r: r1(r) } : {}) }); break;
         }
         case 'INSERT': case 'DIMENSION': {
-          const b = blocks.get(S(e, 2)); if (!b || depth > 12) { if (!b && e.t === 'INSERT') skipped['bulunamayan blok'] = (skipped['bulunamayan blok'] ?? 0) + 1; break; }
-          if (e.t === 'DIMENSION') { walk(b.ents, tt, depth + 1, l, col); break; }
+          const ad = S(e, 2), b = blocks.get(ad); if (!b || depth > 12 || yol.has(ad)) { if (!b && e.t === 'INSERT') skipped['bulunamayan blok'] = (skipped['bulunamayan blok'] ?? 0) + 1; break; }
+          yol.add(ad); if (e.t === 'DIMENSION') { walk(b.ents, tt, depth + 1, l, col); yol.delete(ad); break; }
           const sx = N(e, 41, 1) || 1, sy = N(e, 42, 1) || 1, a = (N(e, 50, 0) * Math.PI) / 180, nc = Math.max(1, N(e, 70, 1)), nr = Math.max(1, N(e, 71, 1));
           for (let cc = 0; cc < Math.min(nc, 200); cc++) for (let rr = 0; rr < Math.min(nr, 200); rr++) {
             const c = Math.cos(a), s = Math.sin(a), ox = cc * N(e, 44, 0), oy = rr * N(e, 45, 0);
             const M: T = [c * sx, s * sx, -s * sy, c * sy, N(e, 10, 0) + c * ox - s * oy, N(e, 20, 0) + s * ox + c * oy];
             walk(b.ents, mul(mul(tt, M), [1, 0, 0, 1, -b.bx, -b.by]), depth + 1, l, col);
           }
+          yol.delete(ad);
           break;
         }
         default: if (!['VIEWPORT', 'ATTDEF', 'POINT'].includes(e.t)) skipped[e.t] = (skipped[e.t] ?? 0) + 1;
@@ -151,7 +156,19 @@ export function parseDxf(text: string, file: string, opt: { scale?: number } = {
   };
   walk(ents, [k, 0, 0, k, 0, 0], 0, '0');
   if (!m.lines.length && !m.texts.length) throw new Error('DXF’te çizilebilir nesne bulunamadı.');
-  return { model: m, counts, skipped };
+  return { model: m, counts, skipped, birimsiz: !opt.scale && !ins };
+}
+/** Düğüm dizisi verilmiş (NURBS) eğriyi noktalara çevirir (de Boor) */
+function egri(c: XY[], d: number[], w: number[], g: number): XY[] | null {
+  const n = c.length; if (g < 1 || n <= g || d.length !== n + g + 1 || d.some((x) => !Number.isFinite(x)) || !(d[n] > d[g])) return null;
+  const o: XY[] = [], N_ = Math.min(400, Math.max(16, (n - g) * 10));
+  for (let q = 0; q <= N_; q++) {
+    const t = d[g] + ((d[n] - d[g]) * q) / N_; let k = g; while (k < n - 1 && t >= d[k + 1]) k++;
+    const p = Array.from({ length: g + 1 }, (_, j) => { const i = j + k - g, a = w.length === n ? w[i] : 1; return [c[i][0] * a, c[i][1] * a, a]; });
+    for (let r = 1; r <= g; r++) for (let j = g; j >= r; j--) { const i = j + k - g, b = d[i + g - r + 1] - d[i], a = b ? (t - d[i]) / b : 0; for (let x = 0; x < 3; x++) p[j][x] = (1 - a) * p[j - 1][x] + a * p[j][x]; }
+    o.push([p[g][0] / p[g][2], p[g][1] / p[g][2]]);
+  }
+  return o;
 }
 const S = (e: Ent, c: number) => { for (const g of e.g) if (g[0] === c) return c === 1 || c === 3 ? g[1] : g[1].trim(); return ''; };
 const N = (e: Ent, c: number, d: number) => { for (const g of e.g) if (g[0] === c) { const v = parseFloat(g[1]); return Number.isFinite(v) ? v : d; } return d; };

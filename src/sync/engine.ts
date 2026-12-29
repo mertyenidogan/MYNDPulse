@@ -20,10 +20,14 @@ export interface Remote {
   find(name: string): Promise<RemoteFile | null>;
   /** Uzak değişikliği bekletmeden bildirir (varsa) */
   watch?(cb: () => void): () => void;
+  /** Uzak klasör yeni açıldıysa true olur: eldeki her şey yeniden gönderilir */
+  yeni?: boolean;
   pollMs: number;
 }
 export type SyncState = { hal: 'kapali' | 'esit' | 'calisiyor' | 'cevrimdisi' | 'hata' | 'izin'; bekleyen: number; son?: number; hata?: string };
 export class IzinHatasi extends Error {}
+/** Uzak depoda artık olmayan dosya */
+export class YokHatasi extends Error {}
 
 const SEG_MAX = 90_000; // bayt: bölüt bu boyu geçince kapanır, yenisi açılır
 interface Seg { id: string; ids: Set<string>; bytes: number }
@@ -33,7 +37,7 @@ export const blobName = (h: string) => `blob~${h}`;
 
 export class Sync {
   state: SyncState = { hal: 'esit', bekleyen: 0 };
-  private segs = new Map<string, Seg>();
+  private segs = new Map<string, Seg>(); private okunamayan = new Map<string, RemoteFile>();
   private busy: Promise<void> | null = null; private again = false; private stopped = false;
   private timer: ReturnType<typeof setTimeout> | undefined; private off: (() => void)[] = []; private fails = 0; private first = true;
   constructor(readonly repo: Repo, readonly remote: Remote, private onState: (s: SyncState) => void = () => {}) {}
@@ -62,7 +66,7 @@ export class Sync {
     clearTimeout(this.timer);
     this.busy = (async () => {
       this.set({ hal: 'calisiyor' });
-      try { do { this.again = false; await this.pull(); await this.push(); } while (this.again && !this.stopped); this.fails = 0; if (!this.stopped) this.set({ hal: 'esit', bekleyen: 0, son: Date.now(), hata: undefined }); }
+      try { do { this.again = false; await this.pull(); await this.push(); } while (this.again && !this.stopped); this.fails = 0; const k = this.okunamayan.size; if (!this.stopped) this.set({ hal: k ? 'hata' : 'esit', bekleyen: 0, son: Date.now(), hata: k ? `${k} dosya okunamadı, yeniden denenecek. Bu cihazın değişiklikleri gönderildi.` : undefined }); }
       catch (e) {
         this.fails++; const n = await this.repo.dirty(this.remote.id).then((d) => d.blobs.length + [...d.docs.values()].reduce((a, b) => a + b.length, 0)).catch(() => this.state.bekleyen);
         if (this.stopped) return;
@@ -78,12 +82,18 @@ export class Sync {
 
   private async pull() {
     const rm = this.remote.id, files = await this.remote.changes();
-    const seen = new Map((await this.repo.local.prefix<string>('seen', rm + '|')).map(([k, v]) => [k.slice(rm.length + 1), v]));
-    const todo = files.filter((f) => f.name.startsWith('docs~') && f.name.endsWith('.json') && seen.get(f.key) !== f.rev);
-    let bad = 0, i = 0;
+    let seen = new Map((await this.repo.local.prefix<string>('seen', rm + '|')).map(([k, v]) => [k.slice(rm.length + 1), v]));
+    // Uzak klasör silinip yeniden açıldıysa "gönderildi" işaretleri geçersizdir
+    if (this.remote.yeni) { this.remote.yeni = false; if (seen.size) { await this.repo.dropRemote(rm); await this.repo.addRemote(rm); this.segs.clear(); this.okunamayan.clear(); seen = new Map(); } }
+    const hepsi = new Map(this.okunamayan); for (const f of files) hepsi.set(f.key, f);
+    const todo = [...hepsi.values()].filter((f) => f.name.startsWith('docs~') && f.name.endsWith('.json') && seen.get(f.key) !== f.rev);
+    let bad = 0, i = 0, tamam = 0, kotu = 0;
     const work = async () => {
       while (i < todo.length) {
-        const f = todo[i++]; const raw = await this.remote.read(f);
+        const f = todo[i++]; let raw: ArrayBuffer;
+        // Tek okunamayan dosya bu cihazın gönderimini durdurmasın; hiçbiri okunamıyorsa bağlantı yoktur
+        try { raw = await this.remote.read(f); tamam++; this.okunamayan.delete(f.key); }
+        catch (e) { if (e instanceof IzinHatasi) throw e; if (e instanceof YokHatasi) { this.okunamayan.delete(f.key); continue; } this.okunamayan.set(f.key, f); if (++kotu >= 4 && !tamam) throw e; continue; }
         let j: any; try { j = JSON.parse(dec.decode(raw)); } catch { bad++; continue; } // yarım yazılmış dosya: sürümü değişince yeniden okunur
         if (j?.f !== 'mynd-eskiz-bolut' || typeof j.doc !== 'string' || !Array.isArray(j.recs)) { bad++; continue; }
         await this.repo.applyRemote(rm, j.doc, j.recs, [f.key, f.rev]);

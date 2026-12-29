@@ -9,6 +9,7 @@ import { recKey, type BlobRow, type Local } from './local';
 export type Origin = 'local' | 'remote' | 'tab';
 export type Change = { doc: string; recs: Rec[]; origin: Origin };
 type NewRec = Omit<Rec, 'c'> & { c?: Clock };
+type Op = Parameters<Local['write']>[0][number];
 
 export const hex = (b: ArrayBuffer) => [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, '0')).join('');
 
@@ -31,7 +32,7 @@ export class Repo {
   constructor(readonly local: Local, chanName: string | null = 'mynd-eskiz') {
     if (chanName && typeof BroadcastChannel !== 'undefined') {
       this.chan = new BroadcastChannel(chanName);
-      this.chan.onmessage = (e) => { const d = e.data; if (d?.doc && Array.isArray(d.recs)) void this.fromTab(d.doc, d.recs, !!d.uzak); };
+      this.chan.onmessage = (e) => { const d = e.data; if (Array.isArray(d?.remotes)) this.remotes = d.remotes; else if (d?.doc && Array.isArray(d.recs)) void this.fromTab(d.doc, d.recs, !!d.uzak); };
     }
   }
 
@@ -61,10 +62,21 @@ export class Repo {
     return p;
   }
 
-  private write(ops: Parameters<Local['write']>[0]): Promise<void> {
-    const r = this.q.then(() => this.local.write(ops));
-    this.q = r.catch((e) => { this.onError(e?.name === 'QuotaExceededError' ? 'Cihazda yer kalmadı; son değişiklikler kaydedilemedi. Yer açıp bir çizim daha yap.' : 'Cihaza kaydedilemedi: ' + (e?.message ?? e)); });
+  /** Cihaza yazılamamış kayıt işlemleri: bir sonraki yazmadan önce yeniden denenir */
+  private kalan: Op[] = []; private kalanT: ReturnType<typeof setTimeout> | undefined;
+  /** `sakla`: başarısız olursa işlem atılmaz, sırada bekler (kayıtlar için; büyük dosyalar için değil) */
+  private write(ops: Op[], sakla = false): Promise<void> {
+    const r = this.q.then(async () => {
+      if (this.kalan.length) try { await this.local.write(this.tazele(this.kalan)); this.kalan = []; } catch { /* aşağıda yeniden kurulur */ }
+      try { if (ops.length) await this.local.write(ops); } catch (e) { if (sakla) this.kalan = [...new Map([...this.kalan, ...ops].map((o) => [o[0] + '|' + o[1], o])).values()]; throw e; }
+      finally { clearTimeout(this.kalanT); if (this.kalan.length) { this.kalanT = setTimeout(() => void this.write([]).catch(() => {}), 20_000); (this.kalanT as { unref?: () => void }).unref?.(); } }
+    });
+    this.q = r.catch((e) => { this.onError(e?.name === 'QuotaExceededError' ? 'Cihazda yer kalmadı; son değişiklikler henüz kaydedilemedi. Yer açılınca yeniden denenecek, sayfayı kapatma.' : 'Cihaza kaydedilemedi, yeniden denenecek: ' + (e?.message ?? e)); });
     return r;
+  }
+  /** Bekleyen işlem yazılana kadar kayıt yeniden değişmiş olabilir: son hâli yazılır */
+  private tazele(ops: Op[]): Op[] {
+    return ops.map(([s, k, v]) => { if (s === 'meta' && k === 'lamport') return [s, k, this.clock.now]; if (s !== 'recs') return [s, k, v]; const i = k.indexOf('|'); return [s, k, this.docs.get(k.slice(0, i))?.get(k.slice(i + 1)) ?? v]; });
   }
   /** Bekleyen yazmaların bitmesini bekler */
   flush() { return this.q; }
@@ -86,14 +98,15 @@ export class Repo {
     const ops: Parameters<Local['write']>[0] = recs.map((r) => ['recs', recKey(doc, r), r]);
     for (const rm of dirtyFor) for (const r of recs) ops.push(['dirty', `${rm}|${doc}|${r.id}`, r.c]);
     ops.push(['meta', 'lamport', this.clock.now], ...extra);
-    return this.write(ops);
+    return this.write(ops, true);
   }
 
   private async fromTab(doc: string, recs: unknown[], uzak: boolean) {
     const ok = recs.filter(isRec); ok.forEach((r) => this.clock.see(r.c));
     // Öteki sekme, bu sekmede sonradan bağlanan depoyu bilmeyebilir: gönderim işaretini burada da koy
     if (!uzak && this.remotes.length) await this.write(this.remotes.flatMap((rm) => ok.map((r) => ['dirty', `${rm}|${doc}|${r.id}`, r.c] as ['dirty', string, Clock]))).catch(() => {});
-    const m = this.docs.get(doc); if (!m) { this.emit({ doc, recs: ok, origin: 'tab' }); return; }
+    // Belge o sırada yükleniyorsa bekle: okuma, bu kayıttan önceki hâli getirmiş olabilir
+    const m = this.docs.get(doc) ?? (await this.loading.get(doc)); if (!m) { this.emit({ doc, recs: ok, origin: 'tab' }); return; }
     this.emit({ doc, recs: mergeInto(m, ok), origin: 'tab' });
   }
 
@@ -113,7 +126,7 @@ export class Repo {
   /** Yeni uzak depo: eldeki her şey gönderilecek sayılır; ilk okumada zaten orada olanlar düşer. */
   async addRemote(id: string) {
     if (this.remotes.includes(id)) return;
-    this.remotes = [...this.remotes, id];
+    this.remotes = [...this.remotes, id]; this.chan?.postMessage({ remotes: this.remotes }); // öteki sekmeler de bundan sonrasını işaretler
     await this.flush();
     const ops: Parameters<Local['write']>[0] = [['meta', 'remotes', this.remotes]];
     for (const [k, r] of await this.local.prefix<Rec>('recs', '')) ops.push(['dirty', `${id}|${k}`, r.c]);
@@ -121,7 +134,7 @@ export class Repo {
     await this.write(ops);
   }
   async dropRemote(id: string) {
-    this.remotes = this.remotes.filter((x) => x !== id);
+    this.remotes = this.remotes.filter((x) => x !== id); this.chan?.postMessage({ remotes: this.remotes });
     const ops: Parameters<Local['write']>[0] = [['meta', 'remotes', this.remotes]];
     for (const [k] of await this.local.prefix('dirty', id + '|')) ops.push(['dirty', k, undefined]);
     for (const [k] of await this.local.prefix('seen', id + '|')) ops.push(['seen', k, undefined]);
@@ -160,5 +173,5 @@ export class Repo {
     await this.write([['blobs', h, r]]); return r;
   }
   async getJson<T>(h: string): Promise<T | null> { const b = await this.getBlob(h); if (!b) return null; try { return JSON.parse(new TextDecoder().decode(b.data)) as T; } catch { return null; } }
-  close() { this.chan?.close(); this.local.close(); }
+  close() { clearTimeout(this.kalanT); this.chan?.close(); this.local.close(); }
 }
