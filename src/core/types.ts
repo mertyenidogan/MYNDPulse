@@ -39,7 +39,7 @@ export interface BaseRec extends Rec { k: 'base'; sheet: string; hash: string; l
 export type PropStatus = 'taslak' | 'onay' | 'ret';
 export interface Prop extends Rec {
   k: 'prop'; sheet: string; name: string; title: string; o: number; at: number;
-  status: PropStatus; origin: 'elle' | 'claude' | /** eski kayıtlar */ 'chatgpt' | 'ai';
+  status: PropStatus; origin: 'elle' | 'claude' | 'chatgpt' | 'ai';
   /** nereden çoğaltıldı */
   src?: string; why?: string;
 }

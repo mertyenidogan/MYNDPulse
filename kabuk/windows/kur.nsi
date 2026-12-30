@@ -29,18 +29,15 @@ VIAddVersionKey "LegalCopyright" "MYND"
 !insertmacro MUI_UNPAGE_INSTFILES
 !insertmacro MUI_LANGUAGE "Turkish"
 
-; Açıksa düzgünce kapanmasını ister (son çizgi kaydedilir), kapanana dek bekler
+; Açıksa düzgünce kapanmasını ister (son çizgi kaydedilir), kapanana dek bekler. Pencere açıkken Local\MyndEskiz kilidi durur.
+; Claude ve ChatGPT aynı .exe'yi arka planda, penceresiz çalıştırır; onlar kapatılmaz: çalışan dosya kenara adlandırılır, yenisi yerine konur
 !macro Kapat un
 Function ${un}Kapat
   StrCpy $1 0
   bak:
-    IfFileExists "$INSTDIR\${EXE}" 0 tamam
-    ClearErrors
-    FileOpen $0 "$INSTDIR\${EXE}" a
-    IfErrors acik
-    FileClose $0
-    Goto tamam
-  acik:
+    System::Call 'kernel32::OpenMutex(i 0x100000, i 0, t "Local\MyndEskiz") p .r0'
+    StrCmp $0 0 kapali
+    System::Call 'kernel32::CloseHandle(p r0)'
     nsExec::Exec 'taskkill /IM "${EXE}"'
     Pop $0
     Sleep 700
@@ -51,6 +48,23 @@ Function ${un}Kapat
   yine:
     StrCpy $1 0
     Goto bak
+  kapali: ; kilit bırakıldıktan sonra süreç bir an daha yaşar; dört saniye beklenir
+    Delete "$INSTDIR\*.eski"
+    IfFileExists "$INSTDIR\${EXE}" 0 tamam
+    StrCpy $1 0
+  dene:
+    ClearErrors
+    Delete "$INSTDIR\${EXE}"
+    IfErrors 0 tamam
+    Sleep 500
+    IntOp $1 $1 + 1
+    IntCmp $1 8 0 dene 0
+    System::Call 'kernel32::GetTickCount() i .r0'
+    ClearErrors
+    Rename "$INSTDIR\${EXE}" "$INSTDIR\$0.eski"
+    IfErrors 0 tamam
+    MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "MYND Eskiz dosyaları kullanımda. Claude ve ChatGPT’yi kapatıp yeniden dene." /SD IDCANCEL IDRETRY kapali
+    Abort
   tamam:
 FunctionEnd
 !macroend
@@ -85,6 +99,12 @@ SectionEnd
 
 Section "Uninstall"
   Call un.Kapat
+  nsExec::Exec 'taskkill /F /IM "${EXE}"' ; Claude ve ChatGPT'nin arka planda çalıştırdıkları
+  Pop $0
+  Sleep 300
+  Delete "$INSTDIR\*.eski"
+  Delete "$INSTDIR\araclar.json"
+  Delete "$INSTDIR\MYND-Eskiz.mcpb"
   RMDir /r "$INSTDIR\www"
   RMDir /r "$INSTDIR\runtimes"
   Delete "$INSTDIR\*.dll"

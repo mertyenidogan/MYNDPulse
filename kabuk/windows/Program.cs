@@ -9,7 +9,9 @@ using System.Net;
 using System.Net.Http;
 using System.Net.Sockets;
 using System.Runtime.InteropServices;
+using System.Runtime.CompilerServices;
 using System.Security.Cryptography;
+using System.Security.Principal;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
@@ -23,15 +25,16 @@ namespace Mynd.Eskiz {
 
   /// <summary>MYND Eskiz'in Windows kabuğu. Programın kendisi www klasöründeki sayfadır; burası ona klasör, dosya ve Google girişi verir (bkz. src/kabuk.ts).</summary>
   static class Program {
-    const string Boru = "MyndEskiz.Ac"; public const string Yeniden = "--yeniden";
+    static readonly string Boru = "MyndEskiz.Ac." + WindowsIdentity.GetCurrent().User.Value; public const string Yeniden = "--yeniden";
     public static readonly string Yer = Environment.GetEnvironmentVariable("MYND_ESKIZ_VERI") ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MYND Eskiz");
 
-    [STAThread] static void Main(string[] a) {
+    [STAThread] static void Main(string[] a) { if (a.Length > 0 && a[0] == "--mcp") Mcp.Calis(a.Length > 1 ? a[1] : ""); else Pencereli(a); }
+    [MethodImpl(MethodImplOptions.NoInlining)] static void Pencereli(string[] a) { // --mcp ile çalışırken WebView2 dosyaları hiç yüklenmesin: kurulum onları yenileyebilsin
       string[] dosyalar = a.Where(File.Exists).Select(Path.GetFullPath).ToArray();
-      using (var tek = new Mutex(false, @"Local\MyndEskiz")) {
+      using (var tek = new Mutex(false, Mcp.Kilit)) {
         bool ilk; try { ilk = tek.WaitOne(a.Contains(Yeniden) ? 8000 : 0); } catch (AbandonedMutexException) { ilk = true; } if (!ilk) { OburuneVer(dosyalar); return; }
         Application.EnableVisualStyles(); Application.SetCompatibleTextRenderingDefault(false); Directory.CreateDirectory(Yer); Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException); Application.ThreadException += (s, e) => Gunluk(e.Exception);
-        var p = new Pencere(dosyalar); p.Shown += (s, e) => Task.Run(() => Dinle(p)); Application.Run(p); tek.ReleaseMutex();
+        var p = new Pencere(dosyalar); p.Shown += (s, e) => { Task.Run(() => Dinle(p)); Task.Factory.StartNew(() => Mcp.Dinle(p), TaskCreationOptions.LongRunning); }; Application.Run(p); tek.ReleaseMutex();
       }
     }
     public static void Gunluk(Exception e) { try { File.AppendAllText(Path.Combine(Yer, "hata.txt"), $"{DateTime.Now:s} {e}\r\n"); } catch (Exception x) when (x is IOException || x is UnauthorizedAccessException) { } }
@@ -106,6 +109,21 @@ namespace Mynd.Eskiz {
       Veri v; try { v = Ayar.Json.Deserialize<Veri>(s); } catch (ArgumentException) { return; } if (v == null || !v.TryGetValue("n", out object n)) return;
       try { object o = await Yap(v); Yolla(new { n, ok = o }); } catch (Vazgecti) { Yolla(new { n, hata = "", vazgecti = true }); } catch (Exception e) { Yolla(new { n, hata = e.Message }); }
     }
+    /* ---- Claude ve ChatGPT: istek sayfaya gider, yanıtı beklenir (bkz. Mcp.cs, src/mcp.ts) ---- */
+    readonly Dictionary<long, TaskCompletionSource<string>> aiBekler = new Dictionary<long, TaskCompletionSource<string>>(); TaskCompletionSource<bool> aiHazir = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously); long aiNo;
+    public async Task<string> AiSor(string istek) {
+      if (await Task.WhenAny(aiHazir.Task, Task.Delay(45000)) != aiHazir.Task) return Mcp.Olmadi("MYND Eskiz hâlâ açılıyor. Biraz sonra yeniden dene.");
+      var y = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously); long no = Interlocked.Increment(ref aiNo); BeginInvoke((Action)(() => { aiBekler[no] = y; Yolla(new { olay = "ai", no, istek }); }));
+      if (await Task.WhenAny(y.Task, Task.Delay(100000)) != y.Task) y.TrySetResult(Mcp.Olmadi("MYND Eskiz yanıt vermedi. Kullanıcı programa baksın, sonra yeniden dene.")); BeginInvoke((Action)(() => aiBekler.Remove(no))); return await y.Task;
+    }
+    /// <summary>Claude'un uzantı dosyası (.mcpb); açılınca Claude kurulum penceresini gösterir</summary>
+    static string Uzanti => Path.Combine(Application.StartupPath, "MYND-Eskiz.mcpb");
+    static void ClaudeBagla() { using (var k = Microsoft.Win32.Registry.ClassesRoot.OpenSubKey(".mcpb")) if (k == null) throw new InvalidOperationException("Bu bilgisayarda Claude programı bulunamadı. claude.ai/download adresinden kur, bir kez aç, sonra yeniden dene."); Process.Start(new ProcessStartInfo(Uzanti) { UseShellExecute = true })?.Dispose(); }
+    /// <summary>ChatGPT'nin bilgisayar programı bağlantılarını bu dosyadan okur. Metni sayfa hazırlar (src/ai-bagla.ts).</summary>
+    static string GptAyar { get { string k = Environment.GetEnvironmentVariable("CODEX_HOME"); return Path.Combine(string.IsNullOrEmpty(k) ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".codex") : k, "config.toml"); } }
+    static object GptOku() { string y = GptAyar; return new { yol = y, exe = Application.ExecutablePath, var = Directory.Exists(Path.GetDirectoryName(y)), metin = File.Exists(y) ? File.ReadAllText(y) : "" }; }
+    static void GptYaz(string eski, string yeni) { string y = GptAyar, g = y + ".mynd-yeni"; bool v = File.Exists(y); if ((v ? File.ReadAllText(y) : "") != eski) throw new IOException("ChatGPT ayar dosyası bu sırada değişti. Yeniden dene."); File.WriteAllText(g, yeni, new UTF8Encoding(false)); if (v) File.Replace(g, y, y + ".mynd-yedek"); else File.Move(g, y); }
+
     static long Say(Veri v, string k) => Convert.ToInt64(v[k]);
     static string Ara(Veri v) => Path.Combine(Program.Yer, "ara", Say(v, "no") + ".tmp");
     static string Al(Veri v, string k) => v.TryGetValue(k, out object o) ? o as string : null;
@@ -124,6 +142,12 @@ namespace Mynd.Eskiz {
         case "pano": return Clipboard.ContainsText() ? Clipboard.GetText() : "";
         case "giris": return await Giris(Al(v, "url"));
         case "gonder": return await Gonder(Al(v, "url"), Al(v, "govde"));
+        case "aiHazir": foreach (var y in aiBekler.Values) y.TrySetResult(Mcp.Olmadi("MYND Eskiz yenilendi. Bir daha dene.")); aiHazir.TrySetResult(true); return null; // sayfa yeniden yüklendiyse eski istekler yanıtsız kalmasın
+        case "aiYanit": { if (aiBekler.TryGetValue(Say(v, "no"), out var y)) y.TrySetResult(Al(v, "yanit")); return null; }
+        case "claudeBagla": ClaudeBagla(); return null;
+        case "claudeDosya": Process.Start("explorer.exe", "/select,\"" + Uzanti + "\"")?.Dispose(); return null;
+        case "gptOku": return GptOku();
+        case "gptYaz": GptYaz(Al(v, "eski"), Al(v, "yeni")); return null;
         case "kapandi": BeginInvoke((Action)Close); return null;
         default: throw new InvalidOperationException("Bilinmeyen iş: " + Al(v, "is"));
       }

@@ -5,6 +5,8 @@ import { app } from '../app';
 import { aiMd, aiText, parseAi, type AiProposal } from '../core/ai';
 import { aiGorsel, ciktiKutusu, kagitSec, KAGITLAR, pdf, png, type KagitAdi } from '../out/cikti';
 import { anahtar, anahtarYaz, sor, yolu, type Yol } from '../ai-servis';
+import { claudeBagla, claudeDosya, gptBagla, programYolu } from '../ai-bagla';
+import { aiSon, KIM, type Kim } from '../mcp';
 import { BasincDene } from './BasincDene';
 import { bimKl, eldenYaz, kopruDurum, kopruKlasor, kopruKodu, kopruKoduYaz, posta, type KlasorHali, type KopruHali } from '../kopru';
 import { klasorAc, klasorBirak, klasorSec, secilir, seciliKlasor } from '../cikti-yeri';
@@ -54,7 +56,7 @@ export function AiPencere() {
         <div class="satir"><span>Kaç öneri?</span><Secim ad="Öneri sayısı" v={String(adet)} on={(v) => setAdet(+v)} sec={['1', '2', '3', '4'].map((x) => [x, x])} /></div>
         {akis !== null ? <div class="akis" aria-live="polite"><div class="akis-bas"><b>{akis ? 'Claude yazıyor…' : 'Claude düşünüyor…'}</b><button class="d kucuk-d" onClick={() => dur.current?.abort()}><Ikon ad="dur" b={16} />Durdur</button></div><div class="akis-ic" ref={sar}>{akis.split('```json')[0] || 'Bu bir iki dakika sürebilir.'}</div></div>
           : yol ? <><button class="d ana gen buyuk" disabled={!img} onClick={() => void gonder(yol)}><Ikon ad="gonder" b={20} />Claude’a gönder</button><p class="ipucu orta">{YOL[yol]}</p><details><summary>Uygulamada sor</summary>{elden}</details></>
-          : yol === null && (ofis ? <><button class="d ana gen buyuk" disabled={!img} onClick={() => void ofise()}><Ikon ad="gonder" b={20} />Claude’a gönder</button><p class="ipucu orta">{ofis.ad} yanıtlar. Orada MYND Eskiz ile MYND Köprü açık olmalı; son görülme {tarih(ofis.at)}.</p><details><summary>Uygulamada sor</summary>{elden}</details></> : <>{elden}{!yayinda() && <button class="d bag-d" onClick={() => { aiyaGit = true; ui.pen('ayar'); }}>Claude hesabını bağla</button>}</>)}
+          : yol === null && (ofis ? <><button class="d ana gen buyuk" disabled={!img} onClick={() => void ofise()}><Ikon ad="gonder" b={20} />Claude’a gönder</button><p class="ipucu orta">{ofis.ad} yanıtlar. Orada MYND Eskiz ile MYND Köprü açık olmalı; son görülme {tarih(ofis.at)}.</p><details><summary>Uygulamada sor</summary>{elden}</details></> : <>{elden}{!yayinda() && <button class="d bag-d" onClick={() => { aiyaGit = true; ui.pen('ayar'); }}>{KABUK === 'windows' ? 'Claude ve ChatGPT’yi bağla' : 'Claude hesabını bağla'}</button>}</>)}
         {hata && <p class="hata" role="alert">{hata}</p>}{tam && <details><summary>Claude yanıtı</summary><pre>{tam}</pre></details>}</div></div></Pencere>;
 }
 /** Bu cihazın ofis bilgisayarına bıraktığı istekler */
@@ -78,18 +80,32 @@ export function CiktiPencere() {
 
 /* ================= ayarlar ================= */
 let aiyaGit = false;
+/** Kurulu Windows programında: Claude ve ChatGPT'nin bilgisayar programları Eskiz'i kendileri görür (src/mcp.ts) */
+function AiBagla() {
+  useApp(); const s = aiSon(), [adim, setAdim] = useState<Partial<Record<Kim, 'oldu' | 'yok'>>>({}), [hata, setHata] = useState(''), [yol, setYol] = useState(''), yer = useRef<HTMLElement>(null);
+  useEffect(() => { if (aiyaGit) { aiyaGit = false; yer.current?.scrollIntoView(); } void programYolu().then(setYol).catch(() => {}); }, []);
+  const bagla = async (k: Kim) => { setHata(''); try { const o = k === 'claude' ? (await claudeBagla(), true) : await gptBagla(); setAdim((x) => ({ ...x, [k]: o ? 'oldu' : 'yok' })); } catch (e) { setHata((e as Error).message); } };
+  const sat = (k: Kim, not: ComponentChildren) => <><div class="bagli"><div><b>{KIM[k]}</b><small>{s[k] ? `Bağlı, son görülme ${tarih(s[k]!)}` : 'Bağlı değil'}</small></div><button class={'d' + (s[k] ? '' : ' ana')} onClick={() => void bagla(k)}>{s[k] ? 'Yeniden bağla' : 'Bağla'}</button></div>{not}</>;
+  return <section ref={yer} class="ai-bagla"><h3>Claude ve ChatGPT</h3><p>Bağlayınca bu bilgisayardaki Claude ve ChatGPT programları, burada açık olan çizimi kendileri görür ve önerilerini buraya ekler. Senin çizdiğin değişmez.</p>
+    {sat('claude', adim.claude && <p class="ipucu" role="status">Claude’da açılan pencerede “Yükle”ye bas (İngilizcede Install). <button class="d kucuk-d" onClick={() => void claudeDosya()}>Açılmadı, dosyayı göster</button></p>)}
+    {sat('chatgpt', adim.chatgpt === 'oldu' ? <p class="ipucu" role="status">Eklendi. ChatGPT’yi tamamen kapatıp yeniden aç.</p> : adim.chatgpt === 'yok' && <p class="hata" role="alert">Bu bilgisayarda ChatGPT programı bulunamadı. Kurup bir kez aç, sonra yeniden dene.</p>)}
+    {hata && <p class="hata" role="alert">{hata}</p>}
+    <p class="ipucu">Bağlandıktan sonra onlara şöyle yaz: “MYND Eskiz’de açık olan çizime bak, salon için iki yerleşim öner ve programa ekle.”</p>
+    <details><summary>Elle ekle</summary><ol class="adimlar"><li>Claude: Ayarlar, Uzantılar, Gelişmiş ayarlar, “Uzantı yükle” de ve <button class="d kucuk-d" onClick={() => void claudeDosya()}>bu dosyayı</button> seç.</li><li>ChatGPT: Ayarlar, MCP servers, Add server. Ad <code>mynd-eskiz</code>, tür STDIO, komut <code>{yol}</code>, bağımsız değişkenler <code>--mcp</code> ve <code>chatgpt</code>.</li></ol></details></section>;
+}
 /** Claude hesabı: bilgisayarda köprüyle, tablette o bilgisayar üzerinden */
 function AiHesap({ children }: { children: ComponentChildren }) {
   const a = useApp(), [kod, setKod] = useState(kopruKodu()), [h, setH] = useState<KopruHali | null>(null), [m, setM] = useState(false), dok = !matchMedia('(pointer: fine)').matches && !kod;
   const bak = async (taze: boolean) => { setM(true); try { const d = await kopruDurum(taze); setH(d); await posta.tanit(); await bimKl.bak(true); } catch (e) { a.hata(e); } finally { setM(false); } };
-  const yer = useRef<HTMLElement>(null); useEffect(() => { if (aiyaGit) { aiyaGit = false; yer.current?.scrollIntoView(); } if (kopruKodu()) void bak(true); }, []);
+  const yer = useRef<HTMLElement>(null); useEffect(() => { if (aiyaGit && KABUK !== 'windows') { aiyaGit = false; yer.current?.scrollIntoView(); } if (kopruKodu()) void bak(true); }, []);
   const d = h?.servis.claude, o = posta.ofis('claude');
-  return <section ref={yer}><h3>Claude hesabı</h3><p>Claude, bilgisayardaki kendi resmî aracı üzerinden senin hesabınla yanıt verir; Google hesabınla girebilirsin. Şifren bu programa girilmez. Tablet ve telefon da Google Drive eşitlemesi açıkken o bilgisayara sorar.</p>
+  const ic = <><p>Claude, bilgisayardaki kendi resmî aracı üzerinden senin hesabınla yanıt verir; Google hesabınla girebilirsin. Şifren bu programa girilmez. Tablet ve telefon da Google Drive eşitlemesi açıkken o bilgisayara sorar.</p>
     <ul class="hesaplar"><li class={d?.giris || o ? 'var' : ''}><b>Claude</b><span>{d?.giris ? 'Bu bilgisayarda hazır' : o ? `${o.ad} üzerinden, son görülme ${tarih(o.at)}` : d ? (d.kurulu ? <>Giriş yok. Bilgisayarda <code>{d.komut}</code> yaz</> : 'Bu bilgisayarda kurulu değil') : 'Bağlı değil'}</span></li></ul>
     {!dok && <form class="kod-s" onSubmit={(e) => { e.preventDefault(); setKod(kopruKoduYaz(kod)); void bak(true); }}><label class="alan"><span>Köprü kodu</span><input type="text" value={kod} placeholder="xxxxx-xxxxx-xxxxx-xxxxx" autocomplete="off" spellcheck={false} onInput={(e) => setKod(e.currentTarget.value)} /></label><button class="d ana" disabled={m}>{m ? 'Bakılıyor…' : kopruKodu() === kod && kod ? 'Yeniden dene' : kod ? 'Bağlan' : 'Kaldır'}</button></form>}
     {h?.hata && <p class="hata" role="alert">{h.hata}</p>}
     <details><summary>{dok ? 'Bilgisayarda nasıl kurulur?' : 'Nasıl kurulur?'}</summary><ol class="adimlar"><li>Bilgisayara <a href="https://nodejs.org" target="_blank" rel="noopener">Node.js</a> kur.</li><li>Claude Code için PowerShell’de <code>irm https://claude.ai/install.ps1 | iex</code>, ardından <code>claude auth login</code>. Açılan sayfada Google ile gir.</li><li><a href="./kopru/kopru.mjs" download="kopru.mjs" onClick={KABUK ? (e) => { e.preventDefault(); void fetch('./kopru/kopru.mjs').then((r) => r.blob()).then((b) => kaydet('kopru.mjs', b)).catch((x) => app.hata(x)); } : undefined}>kopru.mjs</a> dosyasını indir, kalıcı bir klasöre koy ve <code>node kopru.mjs</code> ile başlat.</li><li>Pencerede yazan kodu buraya yapıştır.</li></ol></details>
-    <details><summary>API anahtarı kullan</summary><p class="ipucu">Yalnızca bu cihazda durur, eşitlenmez. Aboneliğinden ayrı ücretlenir.</p>{children}</details></section>;
+    <details><summary>API anahtarı kullan</summary><p class="ipucu">Yalnızca bu cihazda durur, eşitlenmez. Aboneliğinden ayrı ücretlenir.</p>{children}</details></>;
+  return <section ref={yer}>{KABUK === 'windows' ? <details open={!!kopruKodu()}><summary>“AI’a sor” penceresinden doğrudan sor (isteğe bağlı kurulum)</summary>{ic}</details> : <><h3>Claude hesabı</h3>{ic}</>}</section>;
 }
 /** Dışa aktarılanların ve MYND BIM alışverişinin klasörü; her bilgisayar kendininkini tutar */
 function CiktiYeri() {
@@ -123,6 +139,7 @@ export function AyarPencere() {
       <Anahtar ad="Simge adları" not="Kenar şeritlerinde simgenin altına adını yazar" acik={p.yazili} on={(v) => a.setPrefs({ yazili: v })} /><Anahtar ad="Dokunsal tık" not="Kadran ve düğmelerde hafif titreşim; cihaz destekliyorsa" acik={p.titre} on={(v) => a.setPrefs({ titre: v })} /><Anahtar ad="Sol elle kullanım" not="Başlıklar sağa, katmanlar sola geçer" acik={p.sag} on={(v) => a.setPrefs({ sag: v })} />
       <p class="ipucu">Izgara, yakalama ve 5 cm adımı ekranın altındaki şeritten açılıp kapanır. Alt tuşu basılıyken yakalama geçici olarak durur. Duvar ve çizgide boyu yazıp Enter’a basabilirsin.</p></section>
     {!yayinda() && <CiktiYeri />}
+    {KABUK === 'windows' && <AiBagla />}
     {!yayinda() && <AiHesap><label class="alan"><span>Claude API anahtarı</span><input type="password" value={ka} autocomplete="off" onInput={(e) => { setKa(e.currentTarget.value); anahtarYaz(e.currentTarget.value); }} /></label></AiHesap>}
     {yuklenir() && <section><h3>Program</h3>{yuklu() ? <p>Bu cihazda kurulu. Yeni sürümler internet varken kendiliğinden gelir.</p> : yukleOlur() ? <><p>Kurunca simgesi olur, kendi penceresinde açılır ve internetsiz de çalışır.</p><div class="dugmeler"><button class="d" onClick={() => void yukle().catch((e) => a.hata(e))}><Ikon ad="yukle" b={18} />Bu cihaza yükle</button></div></> : <p>Simgesi olan, internetsiz de açılan bir program olarak kurmak için tarayıcı menüsünden “Uygulamayı yükle” ya da “Ana ekrana ekle” de. iPhone ve iPad’de: Safari, Paylaş, Ana Ekrana Ekle.</p>}</section>}
     <section><h3>Yedek</h3><div class="dugmeler"><button class="d" disabled={m} onClick={() => void dene(async () => kaydet(`MYND-Eskiz-yedek-${new Date().toISOString().slice(0, 10)}.json`, new Blob([await a.exportBackup()], { type: 'application/json' })))}>Bütün projeleri yedekle</button><button class="d" onClick={() => { ui.pen(null); ui.dosyaSec(); }}>Yedekten geri yükle</button></div></section>

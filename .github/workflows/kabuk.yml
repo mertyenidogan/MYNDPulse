@@ -3,7 +3,7 @@ name: Program
 on:
   workflow_dispatch:
   push:
-    paths: ['kabuk/**', 'tests/kabuk/**', 'src/kabuk.ts', '.github/workflows/kabuk.yml']
+    paths: ['kabuk/**', 'tests/kabuk/**', 'src/kabuk.ts', 'src/mcp.ts', '.github/workflows/kabuk.yml']
 permissions: { contents: read }
 concurrency: { group: 'program-${{ github.ref }}', cancel-in-progress: true }
 jobs:

@@ -15,6 +15,9 @@ import { item } from '../core/tefris';
 import type { Baglanti } from '../sync/baglan';
 import { canliBagla, cihazAdi } from '../sync/baglan';
 import { dosyaKaydet, yayinda } from '../platform';
+import { KABUK, kabuk, kabukDinle } from '../kabuk';
+import { AiKopru } from '../mcp';
+import { aiGorsel } from '../out/cikti';
 import { Ikon } from './ikon';
 import { cogalt, kopyala, secili, yapistir, yerinde } from './pano';
 import { DURUM, KAYNAK, KatmanPanel, OneriPanel, RevizyonPanel, TefrisPanel } from './paneller';
@@ -44,6 +47,11 @@ export function Ana({ bag }: { bag: Baglanti }) {
   const ucAl = useCallback(async () => { const { UcEditor } = await import('../uc/uc'); const u = (ucR.current ??= new UcEditor(host.current!, app, edR.current!)); (window as any).__mynd.uc = u; return u; }, []);
   /** Kayıtlı bakışın aydıngerli resmi; plan açıkken de alınır */
   const aydResim = useCallback(async (id: string) => { try { return (await ucAl()).aydResim(id); } catch (e) { console.warn(e); return null; } }, []);
+  // Claude ve ChatGPT'nin bilgisayar programları: istekleri kabuk getirir
+  useEffect(() => {
+    if (KABUK !== 'windows' || !ed) return; const k = new AiKopru(app); k.ekran = { gorsel: () => aiGorsel(app, ucR.current?.resim() ?? null, aydResim), goster: (oneri) => { setPr(false); if (oneri) ac(ref.current.dar ? null : 'oneri'); } };
+    kabukDinle('ai', (m: { no: number; istek: string }) => void k.yanit(JSON.parse(m.istek)).then((y) => kabuk('aiYanit', { no: m.no, yanit: JSON.stringify(y) }))); void kabuk('aiHazir');
+  }, [ed]);
   useEffect(() => {
     if (!ed) return; let on = true; if (!a.uc) { ucR.current?.kapat(() => {}); return; }
     void (async () => { try { const u = await ucAl(); if (!on) return; setUc(u); u.ac(); if (!app.prefs.ucSoy) { app.setPrefs({ ucSoy: true }); app.toast('Kalem neye değerse ona çizer. Bir yüzeye dokununca kilitlenir, karşısına geçebilirsin.'); } } catch (e) { console.error(e); if (on) { app.uzay(false); app.toast('3B görünüm bu cihazda açılamadı.', 'hata'); } } })(); return () => { on = false; };

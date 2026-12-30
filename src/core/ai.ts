@@ -51,7 +51,7 @@ const egri = (d: Duzlem) => (d.ser ? ` · EĞRİ yüzey: u taban çizgisi boyunc
 /** Aydıngerdeki çizginin ardında kalan nesneler */
 const ardinda = (l: Degen[] | undefined, id: Map<string, string>) => (l?.length ? ` · ardında ${l.map((q) => `${one(q.ad)}${q.kim.startsWith('b:') ? ` (BIM ${q.kim.slice(2)})` : q.kim.startsWith('e:') ? ` ([${id.get(q.kim.slice(2)) ?? q.kim.slice(2)}])` : ''} ${J(q.a)}–${J(q.b)}`).join('; ')}` : '');
 /** els plandakilerdir; yuz yüzeylere çizilenler */
-export function aiText(meta: AiMeta, base: BaseModel | null, els: El[], hepsi: YuzeyOzet[] = []): string {
+export function aiText(meta: AiMeta, base: BaseModel | null, els: El[], hepsi: YuzeyOzet[] = [], /** istek ve yanıt biçiminin yerine geçen son bölüm */ sonu?: (yuz: YuzeyOzet[]) => string[]): string {
   const boydan = new Set(hepsi.flatMap((y) => y.boydan ?? [])), yuz = hepsi.filter((y) => !y.kam), ayd = hepsi.filter((y) => y.kam), L: string[] = [], id = shortIds([...els, ...hepsi.flatMap((y) => y.els)]), in_ = (p: XY) => { const o = odaBul(base, p); return o ? ` · mekân: ${o}` : ''; };
   const rev = meta.revision ? ` · revizyon ${meta.revision}` : '';
   L.push(`### ${meta.project}${meta.code ? ` (${meta.code})` : ''} · ${meta.sheet.toLocaleUpperCase('tr')} · Öneri ${meta.proposal}${meta.title ? ` “${one(meta.title)}”` : ''}`);
@@ -96,6 +96,7 @@ export function aiText(meta: AiMeta, base: BaseModel | null, els: El[], hepsi: Y
     const U3 = (v: number[], k = 1) => J(v.map((q) => Math.round(q * k) / k)); L.push('', AYD_ACIK(ayd.length));
     for (const y of ayd) { L.push(`Aydınger [${y.no}] ${one(y.ad)} · E ${U3(gozu(y.kam!))} · O ${U3(y.d.o)} U ${U3(y.d.u, 1000)} V ${U3(y.d.v, 1000)} · düşey görüş açısı ${r1(y.kam!.fov)}°${y.kam!.goz ? ' · göz hizası' : ''}`); yaz(y.els, 'uv_cm', (_, e) => ardinda(y.degen?.get(e.id), id), false); }
   }
+  if (sonu) { L.push('', ...sonu([...yuz, ...ayd])); return L.join('\n'); }
   L.push('', '--- İSTEK ---', meta.istek.trim() || 'Bu eskizi incele; mimari açıdan değerlendir ve yerleşim öner.');
   L.push('', ...yanitBicimi(meta.adet, [...yuz, ...ayd]));
   L.push('### SON');
@@ -105,13 +106,22 @@ export function aiText(meta: AiMeta, base: BaseModel | null, els: El[], hepsi: Y
 function yanitBicimi(adet: number, yuz: YuzeyOzet[]): string[] {
   const L: string[] = [];
   L.push(`Bu isteğe göre ${adet} ayrı öneri hazırla. Önce kısaca gerekçeni yaz, sonra tek bir \`\`\`json bloğu ver. Eskiz programı bu bloğu okuyup her öneriyi ayrı bir seçenek olarak açacak:`);
-  L.push('```json', J({ format: AI_FORMAT, version: 1, proposals: [{ title: 'kısa ad', why: 'bir iki cümle gerekçe', ops: [
+  L.push('```json', J({ format: AI_FORMAT, version: 1, proposals: ORNEK }), '```', ...kurallar(yuz));
+  return L;
+}
+const ORNEK = [{ title: 'kısa ad', why: 'bir iki cümle gerekçe', ops: [
     { op: 'add', item: 'koltuk-uclu', at: [0, 0], angle: 0, width: 220, depth: 90 }, { op: 'move', id: 'yukarıdaki [kimlik]', at: [0, 0], angle: 90 }, { op: 'move', id: 'yukarıdaki [kimlik]', item: 'koltuk-ikili' }, { op: 'delete', id: 'yukarıdaki [kimlik]' },
-    { op: 'wall', points: [[0, 0], [100, 0]], thickness: 10 }, { op: 'line', points: [[0, 0], [100, 0]], color: '#D7262B' }, { op: 'area', name: 'ad', points: [[0, 0], [100, 0], [100, 100]] }, { op: 'note', at: [0, 0], text: 'kısa not' }] }] }), '```');
+    { op: 'wall', points: [[0, 0], [100, 0]], thickness: 10 }, { op: 'line', points: [[0, 0], [100, 0]], color: '#D7262B' }, { op: 'area', name: 'ad', points: [[0, 0], [100, 0], [100, 100]] }, { op: 'note', at: [0, 0], text: 'kısa not' }] }];
+/** Öneri işlemlerinin kuralları ve tefriş kodları */
+function kurallar(yuz: YuzeyOzet[]): string[] {
+  const L: string[] = [];
   L.push('Kurallar: ölçüler cm. Yalnızca değişeni yaz; yazmadığın nesne yerinde kalır. “move” ile width, depth ve angle da değiştirebilirsin; “item” verirsen nesne yerinde o tefrişe döner (ör. masa-4 yerine masa-6). Merdiven (merdiven düz, merdiven-l, merdiven-u, merdiven-uc üç kollu, merdiven-doner) ölçüsünü “stair” ile alır: {"height":300,"risers":18,"tread":28,"width":110,"first":9}; width/depth yazma. Alanlar: height çıkılan yükseklik, risers rıht sayısı, tread basış, width kol genişliği, first ilk kolun rıhtı, middle üç kolluda orta kol, gap U’da kollar arası, landing sahanlık, winders dönel köşe, dönerde turn toplam dönüş açısı ve inner iç yarıçap. Açı 0 iken çıkış yukarı (+Y) başlar ve sağa döner; sola dönmesi için mirrored: true. Duvardan geçme, kapı açılışını ve dolaşımı kapatma. BIM duvarlarını taşıyamazsın; kaldırılmasını istiyorsan “note” ile belirt. Dolap, seki, ada gibi kütle için “area” işlemine height (cm) ekle. Havada duran çizgi (korkuluk, saçak kenarı, gergi) için “line” noktalarını üç sayıyla ver: [X, Y, Z], Z döşemeden kot.' + (yuz.length ? ' Bir yüzeye çizmek için line, area ve note işlemine o yüzeyin kimliğini ekle: “surface”: “' + yuz[0].no + '”; points ve at o yüzeyin uv_cm’si olur, height yüzeyden çıkma boyudur (eksi: yüzeyi oyar, niş; gövdenin kalınlığına ulaşırsa boydan boşluk). Üç sayılı çizgiye surface yazma.' + (yuz.some((y) => y.kam) ? ' Aydıngerde height yazma; orada yalnız çizim durur.' : '') : ''));
   L.push('Tefriş kodları (genişlik x derinlik cm): ' + KATEGORILER.filter((k) => k !== 'Siluet').map((k) => TEFRIS.filter((t) => t.kat === k).map((t) => `${t.id} ${t.w}x${t.d}`).join(', ')).join('; '));
   return L;
 }
+
+/** Köprüden okunan eskizin sonu: yanıt metinle değil oneri_ekle aracıyla döner (bkz. src/mcp.ts) */
+export const aracBicimi = (oneri: string) => (yuz: YuzeyOzet[]) => ['--- ÖNERİ EKLEMEK İÇİN ---', `Kullanıcı öneri isterse oneri_ekle aracını çağır: “oneri” alanına ${J(oneri)}, “oneriler” alanına şu biçimde bir dizi ver (id değerleri yukarıdaki köşeli parantezli kimliklerdir):`, J(ORNEK), ...kurallar(yuz), 'Her öneri programda ayrı bir seçenek olarak açılır; kullanıcının kendi çizimi değişmez.'];
 
 /**
  * Claude'a dosya olarak yüklenen eskiz. Üstte okunur bölüm (istek, mekânlar, tefriş, işaretler),

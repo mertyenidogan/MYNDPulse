@@ -1,6 +1,6 @@
 {
   "name": "mynd-eskiz",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
   "type": "module",
   "description": "MYND Eskiz: tablet, telefon ve bilgisayar için mimari eskiz programı",
