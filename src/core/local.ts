@@ -58,5 +58,8 @@ export async function openLocal(name = 'mynd-eskiz'): Promise<Local> {
   } catch { return new MemLocal(); }
 }
 
+/** Cihazdaki bir veritabanını bütünüyle siler; açık sekmeler bağlantıyı bırakır */
+export const silLocal = (name: string) => new Promise<void>((ok, no) => { setTimeout(() => no(new Error('timeout')), 5000); const r = indexedDB.deleteDatabase(name); r.onsuccess = () => ok(); r.onerror = () => no(r.error); });
+
 export const recKey = (doc: string, r: { id: string }) => `${doc}|${r.id}`;
 export type { Rec };

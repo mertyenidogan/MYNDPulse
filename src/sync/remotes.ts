@@ -43,12 +43,13 @@ interface GFile { id: string; name: string; modifiedTime: string; md5Checksum?: 
 export class DriveRemote implements Remote {
   ad = 'Google Drive'; pollMs = 5000; id: string;
   yeni = false; private folders: GFile[] = []; private bakis = 0; private since = ''; private ids = new Map<string, GFile>();
-  constructor(private token: () => Promise<string>, hesap: string, private f: typeof fetch = (...a) => fetch(...a)) { this.id = 'drive:' + hesap; }
+  constructor(private token: (/** Drive'ın geri çevirdiği jeton */ eski?: string) => Promise<string>, hesap: string, private f: typeof fetch = (...a) => fetch(...a)) { this.id = 'drive:' + hesap; }
 
-  private async call(url: string, init: RequestInit = {}, tekrar = 0): Promise<Response> {
-    const r = await this.f(url, { ...init, headers: { ...(init.headers as Record<string, string>), Authorization: 'Bearer ' + (await this.token()) } });
+  private async call(url: string, init: RequestInit = {}, tekrar = 0, eski?: string): Promise<Response> {
+    const tok = await this.token(eski), r = await this.f(url, { ...init, headers: { ...(init.headers as Record<string, string>), Authorization: 'Bearer ' + tok } });
     if (r.ok) return r;
-    if (r.status === 401) throw new IzinHatasi('Google oturumu sona erdi.');
+    // Süresinden önce düşmüş jeton bir kez yenilenir
+    if (r.status === 401) { if (!eski) return this.call(url, init, tekrar, tok); throw new IzinHatasi('Google oturumu sona erdi.'); }
     const t = await r.text().catch(() => '');
     if ((r.status === 429 || r.status >= 500 || /rateLimit/i.test(t)) && tekrar < 4) { await new Promise((ok) => setTimeout(ok, 500 * 2 ** tekrar + Math.random() * 300)); return this.call(url, init, tekrar + 1); }
     if (r.status === 403 && /insufficient|appNotAuthorized/i.test(t)) throw new IzinHatasi('Drive izni verilmemiş.');

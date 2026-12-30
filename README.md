@@ -37,16 +37,17 @@ Tuval bütün pencereyi kaplar; araçlar kenarda ince şeritlerde durur.
 - **Çıktı klasörü:** dışa aktarılanlar ve BIM alışverişi tek klasörde toplanır; yer her bilgisayarda kendiliğinden bulunur, Ayarlar’dan değişir. [Kural](docs/AI-KOPRU.md#çıktı-klasörü)
 - **BIM:** MYND BIM paketini açar; paket yapının gövdelerini taşıyorsa eğri duvar, çatı ve üst katlar olduğu gibi 3B gelir ve **Bütün yapı** paftası açılır. Köprü açıkken BIM’den atılan proje kendiliğinden listede belirir, **BIM’e geri ver** önerinin farkını, görselini ve isteğini BIM’in okuyacağı klasöre koyar. [Aktarım biçimi](docs/BIM-AKTARIM.md)
 - **Dosya:** DXF ve eski eskiz HTML’i açar; ölçekli PDF, PNG ve DXF verir.
-- **Eşitleme:** Google Drive üzerinden, internetsiz de çalışır. [Kurulum](docs/GOOGLE-DRIVE.md)
+- **Hesap ve eşitleme:** Google ile girilir, her cihazda aynı projeler kendiliğinden görünür; çizimler kişinin kendi Google Drive’ında durur, internetsiz de çizilir. Aynı cihazda her hesabın çizimleri ayrıdır. [Kurulum](docs/GOOGLE-DRIVE.md)
 
 ## Kurulum
 
 Program bir web uygulamasıdır; mağaza gerekmez. Yayın adresini tablette, telefonda ve bilgisayarda Chrome ya da Edge ile aç, menüden **Uygulamayı yükle** de.
 
-Yayın için bir `https://` adresi gerekir. Bu depoda GitHub Pages iş akışı hazırdır, kendiliğinden çalışmaz:
+Yayın için bir `https://` adresi gerekir. Bu depoda GitHub Pages iş akışı hazırdır, kendiliğinden çalışmaz. GitHub, elle çalışan iş akışını ancak kod ana dalda (`main`) olunca gösterir:
 
 1. **Settings → Pages → Source: GitHub Actions**
 2. **Actions → Yayınla → Run workflow**
+3. Google girişi için [istemci kimliği](docs/GOOGLE-DRIVE.md#bir-kez-yapılacaklar) alınır, sonra 2. adım bir kez daha çalıştırılır
 
 Yayınlanan yalnızca programdır. Çizimler bu depoya ya da siteye gitmez; cihazda ve bağlanırsan senin Google Drive’ında durur.
 

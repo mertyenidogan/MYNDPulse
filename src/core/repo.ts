@@ -173,5 +173,12 @@ export class Repo {
     await this.write([['blobs', h, r]]); return r;
   }
   async getJson<T>(h: string): Promise<T | null> { const b = await this.getBlob(h); if (!b) return null; try { return JSON.parse(new TextDecoder().decode(b.data)) as T; } catch { return null; } }
+  /** Başka bir veritabanındaki her şeyi buraya katar; saat damgaları korunur, yinelense de sonuç aynıdır */
+  async kat(l: Local): Promise<void> {
+    for (const [, b] of await l.prefix<BlobRow>('blobs', '')) await this.putBlob(b.data, b.type);
+    const by = new Map<string, Rec[]>(); for (const [k, r] of await l.prefix<Rec>('recs', '')) { const d = k.slice(0, k.indexOf('|')); by.set(d, [...(by.get(d) ?? []), r]); }
+    // Önce öneri içerikleri: listede görünen proje boş açılmasın
+    for (const [d, r] of [...by].sort((a, b) => Number(a[0] === 'ws') - Number(b[0] === 'ws'))) await this.applyRemote('kat', d, r);
+  }
   close() { clearTimeout(this.kalanT); this.chan?.close(); this.local.close(); }
 }

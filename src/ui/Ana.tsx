@@ -19,7 +19,8 @@ import { Ikon } from './ikon';
 import { cogalt, kopyala, secili, yapistir, yerinde } from './pano';
 import { DURUM, KAYNAK, KatmanPanel, OneriPanel, RevizyonPanel, TefrisPanel } from './paneller';
 import { Bildirimler, IB, Menu, Sembol, Sor, titre, UiCtx, useApp, useDar, useUi, type Ui } from './parca';
-import { AiPencere, AyarPencere, CiktiPencere, durumYazi } from './pencereler';
+import { AiPencere, AyarPencere, CiktiPencere } from './pencereler';
+import { GidisSor, GirissizSor, HesapDugme } from './Hesap';
 import { MerdivenDugme, MerdivenPanel } from './MerdivenAyar';
 import { CokluKart } from './Uzay';
 import { Logo, PaftaMenu, Projeler } from './Projeler';
@@ -91,13 +92,13 @@ export function Ana({ bag }: { bag: Baglanti }) {
     {!pr && a.project && <>
       <header class="ust"><div class="ust-sol yuzen"><button class="marka" aria-label="MYND Eskiz, projeler" title="Projeler" onClick={() => setPr(true)}><Logo h={12} /></button><PaftaMenu projeler={() => setPr(true)} /></div>
         {!dar && <OneriSekme />}
-        <div class="ust-sag yuzen">{!dar && <Gecmis ed={ed} />}<EsitDugme /><button class="ai-d" disabled={!a.prop} onClick={() => pen('ai')}><Ikon ad="gonder" b={18} /><span>AI’a sor</span></button></div></header>
+        <div class="ust-sag yuzen">{!dar && <Gecmis ed={ed} />}<HesapDugme /><button class="ai-d" disabled={!a.prop} onClick={() => pen('ai')}><Ikon ad="gonder" b={18} /><span>AI’a sor</span></button></div></header>
       {dar && <OneriSekme />}{dar && <div class="gecmis yuzen"><Gecmis ed={ed} /></div>}
       <Basliklar /><KatmanSerit /><Anahtarlar /><PolyCubuk />{ed && <Olcek ed={ed} />}<YuzeyCubuk />{a.uc && !a.kagit && ucR.current && <CokluKart uc={ucR.current} />}
       {P && <aside class={'panel yuzen' + ' cam' + (panel === 'tefris' ? ' yan' : panel === 'katman' ? ' orta' : '')} aria-label="Panel">{P}</aside>}
       {har && <div key={har.n} class={'hareket' + (har.ol ? '' : ' yok')} style={{ left: har.at[0] + 'px', top: har.at[1] + 'px' }} aria-hidden="true" onAnimationEnd={() => setHar(null)}><Ikon ad={har.w === 'undo' ? 'gerial' : 'yinele'} b={26} /></div>}<Bilgi />{ed && <SecimCubugu ed={ed} />}{ed && a.edit && <YaziKutusu ed={ed} key={a.edit.id ?? 'yeni'} />}</>}
     {pr && <Projeler kapat={a.project ? () => setPr(false) : null} git={() => { setPr(false); requestAnimationFrame(() => ed?.fit()); }} />}
-    {pencere === 'ai' && a.prop && <AiPencere />}{pencere === 'cikti' && a.prop && <CiktiPencere />}{pencere === 'ayar' && <AyarPencere />}
+    {pencere === 'ai' && a.prop && <AiPencere />}{pencere === 'cikti' && a.prop && <CiktiPencere />}{pencere === 'ayar' && <AyarPencere />}<GidisSor /><GirissizSor git={() => { if (app.project) { setPr(false); requestAnimationFrame(() => ed?.fit()); } }} />
     {kal && <Sor ad="Görseli ölçekle" etiket="Bu çizginin gerçek uzunluğu (cm)" deger={String(Math.round(kal.d))} tip="number" tamam="Ölçekle" kapat={() => setKal(null)} on={(v) => { const n = parseFloat(v.replace(',', '.')); if (n > 0) kal.f(n); }} />}
     {bir && <div class="birak"><b>Bırak, açılsın</b><span>MYND BIM paketi, DXF, eski eskiz HTML’i, görsel ya da yedek</span></div>}
     <Bildirimler />
@@ -110,10 +111,6 @@ function OneriSekme() {
   return <div class="sekmeler yuzen" role="tablist" aria-label="Öneriler">{l.map((p) => <button key={p.id} role="tab" aria-selected={p.id === a.prop?.id} class={'sekme st-' + p.status} title={`Öneri ${p.name}${p.title ? ': ' + p.title : ''} · ${DURUM[p.status]} · ${KAYNAK[p.origin]}`} onClick={() => (p.id === a.prop?.id ? ui.ac(ui.panel === 'oneri' ? null : 'oneri') : void a.go(s.project, s.id, p.id, true))}><b>{p.name}</b>{p.id === a.prop?.id && p.title && <span>{p.title}</span>}{p.status !== 'taslak' && <Ikon ad={p.status === 'onay' ? 'tamam' : 'x'} b={14} />}</button>)}<IB ikon="arti" b={18} ad={a.prop ? `Öneri ${a.prop.name} çizimini çoğalt` : 'Öneri ekle'} on={() => void (a.prop ? a.duplicate() : a.addProp(s.id))} /></div>;
 }
 const Gecmis = ({ ed }: { ed: Editor | null }) => { const a = useApp(); return <><IB ikon="gerial" b={20} ad="Geri al" off={!a.can('undo') && !ed?.poly} on={() => { if (!ed?.polyGeri()) a.undo(); }} /><IB ikon="yinele" b={20} ad="Yinele" off={!a.can('redo')} on={() => a.redo()} /></>; };
-function EsitDugme() {
-  const a = useApp(), ui = useUi(), s = a.syncState, kapali = ui.bag.tur === 'yok', kotu = s.hal === 'hata' || s.hal === 'izin', ad = kapali ? 'Eşitleme kapalı' : `${ui.bag.ad}: ${durumYazi(a)}`;
-  return <button type="button" class={`ib esit-d ${kapali ? 'kapali' : s.hal}`} title={ad} aria-label={ad} onClick={() => { if (kapali) ui.pen('ayar'); else if (kotu) { a.toast(durumYazi(a), 'hata'); void Promise.resolve(ui.bag.simdi()).catch((e) => a.hata(e)); } else { a.toast(ad); void ui.bag.simdi(); } }}><Ikon ad={kapali || kotu || s.hal === 'cevrimdisi' ? 'bulutyok' : 'bulut'} /><i /></button>;
-}
 /* ---- ölçek çubuğu ve yakınlaştırma ---- */
 function Olcek({ ed }: { ed: Editor }) {
   const [, s] = useState(0), im = useRef<HTMLElement>(null); useEffect(() => { let r = 0; ed.onImlec = (w) => { if (im.current) im.current.textContent = `X ${(w[0] / 100).toFixed(2)}  Y ${(w[1] / 100).toFixed(2)}`.replaceAll('.', ','); }; ed.onCam = () => { r ||= requestAnimationFrame(() => { r = 0; s((n) => n + 1); }); }; return () => { ed.onCam = ed.onImlec = null; cancelAnimationFrame(r); }; }, [ed]);

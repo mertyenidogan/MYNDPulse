@@ -93,6 +93,21 @@ describe('Google Drive bağdaştırıcısı', () => {
     const g = sahteDrive(); let tok = 'tok'; const r = new Repo(new MemLocal(), null); await r.open(); const y = new Sync(r, new DriveRemote(async () => tok, 'h', g.f)); await y.start();
     tok = 'eski'; r.commit('ws', [E('1', 1)]); await y.run(); expect(y.state).toMatchObject({ hal: 'izin', bekleyen: 1 }); tok = 'tok'; await y.run(); expect(y.state).toMatchObject({ hal: 'esit', bekleyen: 0 }); y.stop();
   });
+  it('süresinden önce düşen jeton bir kez yenilenir, kimseye sorulmaz', async () => {
+    const g = sahteDrive(), istek: (string | undefined)[] = []; let tok = 'tok'; const r = new Repo(new MemLocal(), null); await r.open(); const y = new Sync(r, new DriveRemote(async (eski) => { if (eski) { istek.push(eski); tok = 'tok'; } return tok; }, 'h', g.f)); await y.start(); expect(istek).toEqual([]);
+    tok = 'düştü'; r.commit('ws', [E('1', 1)]); await y.run(); expect(y.state).toMatchObject({ hal: 'esit', bekleyen: 0 }); expect(new Set(istek)).toEqual(new Set(['düştü'])); y.stop();
+  });
+});
+
+describe('girişsiz çizimleri hesaba katma', () => {
+  it('kayıtları ve görselleri taşır, hesapta daha yeni olanı ezmez, eşitlenecek diye işaretler', async () => {
+    const l = await openLocal('kat-eski'), e = new Repo(l, null); await e.open(); await e.load('p-1'); e.commit('ws', [E('ortak', 'eski'), E('yeni', 'a')]); e.commit('p-1', [E('c', 'çizgi')]); const h = await e.putBlob(new Uint8Array([1, 2, 3]).buffer, 'image/png'); await e.flush();
+    const s = new MemStore(), a = await cihaz(s), b = await cihaz(s); for (let i = 0; i < 4; i++) a.r.commit('ws', [E('ortak', 'hesap' + i)]); a.r.commit('ws', [E('hesapta', 1)]); await a.y.run();
+    await a.r.kat(l); await a.r.flush(); await a.y.run(); await b.y.run(); await b.r.load('p-1');
+    expect((b.r.get('ws')!.get('ortak') as any).v).toBe('hesap3'); expect((b.r.get('ws')!.get('yeni') as any).v).toBe('a'); expect(b.r.get('ws')!.has('hesapta')).toBe(true); expect((b.r.get('p-1')!.get('c') as any).v).toBe('çizgi'); expect([...new Uint8Array((await b.r.getBlob(h))!.data)]).toEqual([1, 2, 3]);
+    // Bir daha katmak bir şey değiştirmez
+    const once = dump(a.r); await a.r.kat(l); expect(dump(a.r)).toBe(once); a.y.stop(); b.y.stop(); l.close();
+  });
 });
 
 /** Yayın veritabanının kullandığımız kadarının sahtesi */

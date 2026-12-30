@@ -1,30 +1,41 @@
-# Google Drive eşitlemesi
+# Google ile giriş ve eşitleme
 
-Tablet, telefon ve bilgisayar aynı Google hesabına bağlanır; çizimler birkaç saniyede öbür cihaza geçer. Program Drive’da yalnızca kendi açtığı “MYND Eskiz Verisi” klasörünü görür, öteki dosyalarına erişemez (`drive.file` izni).
+Tablet, telefon ve bilgisayarda aynı Google hesabıyla girilir; projeler, çizimler, öneriler ve revizyonlar birkaç saniyede öbür cihaza geçer. Yeni bir cihazda yapılacak tek şey giriş yapmaktır.
 
-Google bunun için bir **istemci kimliği** ister. Ofis için bir kez alınır, ücretsizdir, gizli değildir.
+Program Drive’da yalnızca kendi açtığı “MYND Eskiz Verisi” klasörünü görür, öteki dosyalarına erişemez (`drive.file` izni). Arada başka bir sunucu yoktur: çizimler cihaz ile senin Drive’ın arasında gidip gelir.
 
 ## Bir kez yapılacaklar
 
-Programın `https://` ile başlayan bir adreste yayında olması gerekir. Bu adres aşağıda `https://ADRES` diye geçiyor (yalnızca alan adı; sonunda `/` ve klasör yok).
+Google, girişi yapan programı tanımak için bir **istemci kimliği** ister. Ofis için bir kez alınır, ücretsizdir, gizli değildir.
+
+Önce programın `https://` ile başlayan bir adreste yayında olması gerekir (bkz. [README](../README.md#kurulum)). GitHub Pages’te adres `https://KULLANICI.github.io/DEPO/` biçimindedir.
 
 1. [console.cloud.google.com](https://console.cloud.google.com) adresinde yeni bir proje aç: “MYND Eskiz”.
 2. **API’ler ve Hizmetler → Kitaplık** sayfasında **Google Drive API**’yi etkinleştir.
 3. **Google Auth Platform** sayfasında uygulama adını ve iletişim adresini gir.
-4. **Kitle (Audience)**: Google Workspace kullanıyorsan **Dahili** seç. Kişisel Gmail’de **Harici** seçilir; bağlanacak hesapları **test kullanıcısı** olarak ekle ya da uygulamayı yayına al. `drive.file` hassas olmayan bir izindir, Google doğrulaması istemez.
-5. **İstemciler (Clients) → İstemci oluştur → Web uygulaması**. **Yetkilendirilmiş JavaScript kaynakları** alanına `https://ADRES` yaz. Yönlendirme adresi gerekmez.
-6. Oluşan `…apps.googleusercontent.com` kimliğini kopyala.
+4. **Kitle (Audience)**: Google Workspace kullanıyorsan **Dahili** seç. Kişisel Gmail’de **Harici** seç, ardından **Uygulamayı yayınla**’ya bas. Yayınlanmazsa yalnızca test kullanıcısı olarak eklenen hesaplar girebilir ve izinleri yedi günde bir düşer.
+5. **İstemciler (Clients) → İstemci oluştur → Web uygulaması**. **Yetkilendirilmiş yönlendirme URI’leri** alanına programın adresini sonuna `oturum.html` ekleyerek yaz: `https://KULLANICI.github.io/DEPO/oturum.html`. Harfi harfine aynı olmalıdır; programda **Ayarlar → Hesap ve eşitleme** altında hazır yazar.
+6. Oluşan `…apps.googleusercontent.com` kimliğini depoda **Settings → Secrets and variables → Actions → Variables** altında `GOOGLE_CLIENT_ID` adıyla kaydet ve programı yeniden yayınla. Bundan sonra hiçbir cihazda kimlik sorulmaz.
+
+Yeniden yayınlamadan denemek için kimlik, cihazda **Ayarlar → Hesap ve eşitleme → Google girişini aç** alanına da yapıştırılabilir.
 
 Ekran adları Google’da zaman zaman değişir; sıra aynıdır.
 
-## Her cihazda
+## Oturum
 
-**Ayarlar → Eşitleme** alanına kimliği yapıştır ve **Google Drive’a bağlan**’a dokun. Kimlik derleme sırasında `VITE_GOOGLE_CLIENT_ID` ile verilirse cihazlarda bu alan dolu gelir.
+Google’ın verdiği oturum anahtarı bir saat geçerlidir. Program onu süresi dolmadan arka planda yeniler; bir şeye dokunman gerekmez. Tarayıcı üçüncü taraf çerezlerini kapatıyorsa arka planda yenilenemez: o zaman sayfa açılışta bir anlığına Google’a gidip kendiliğinden döner, sayfa açıkken süre biterse hesap düğmesinin noktası kırmızıya döner ve bir dokunuş ister. Bu sırada çizim durmaz, değişiklikler cihazda bekler.
+
+## Hesaplar
+
+- **Girişsiz kullanım:** girmeden de çizilir; çizimler o cihazda kalır. Sonradan girince “Hesabıma ekle” ile hesaba geçer.
+- **Hesap değiştirme:** her hesabın çizimleri cihazda ayrı saklanır. Aynı bilgisayarda iki kişi girerse birbirinin çizimini görmez, birbirinin Drive’ına yazmaz.
+- **Çıkış:** çizimler Drive’da durur. Ortak bir bilgisayarda “Çık ve çizimleri bu cihazdan sil” seçilir; Drive’a gitmemiş değişiklik varken silmez. Tarayıcıda Google hesabı açık kalır: sıradaki kişi aynı hesapla giremesin diye oradan da çıkılmalı.
+- Bir proje şimdilik tek hesaba aittir; iki kişinin aynı projede çalışması için aynı hesapla girmesi gerekir.
 
 ## Bilinmesi gerekenler
 
-- Google oturumu bir saatte biter. Bulut simgesi kırmızıya dönünce bir kez dokunman yeterli. Bu sırada çizim durmaz; değişiklikler cihazda bekler.
 - İnternet yokken çizebilirsin. Bağlantı gelince iki tarafın değişiklikleri birleşir. Aynı nesne iki cihazda da değiştiyse son değişiklik kalır.
 - “MYND Eskiz Verisi” klasöründeki dosyaları elle değiştirme ya da silme. İnsan için okunur çıktı **Dışa aktar** menüsündedir.
-- **Bilgisayar klasörü** seçeneği (önerilen yer `F:\01_MYND\MYND_Eskiz`) yalnızca Chrome ya da Edge’de, bilgisayarlar arasında çalışır. Tabletin Drive bağlantısı bu klasörü göremez; tablet de kullanılacaksa bütün cihazlar Google Drive’a bağlanmalı.
-- Eşitleme yedek değildir: silinen çizim her cihazdan silinir (çöp kutusundan geri alınabilir). Düzenli yedek için **Ayarlar → Yedek al**.
+- **Bilgisayar klasörü** seçeneği (önerilen yer `F:\01_MYND\MYND_Eskiz`) yalnızca Chrome ya da Edge’de, bilgisayarlar arasında çalışır. Tablet de kullanılacaksa bütün cihazlarda Google ile girilmeli.
+- Eşitleme yedek değildir: silinen çizim her cihazdan silinir (çöp kutusundan geri alınabilir). Düzenli yedek için **Ayarlar → Bütün projeleri yedekle**.
+- claude.ai’daki deneme sayfasında Google girişi yoktur; o sayfa claude.ai hesabınla eşitlenir. Oradaki projeler yedek dosyasıyla yayınlanan programa taşınır.

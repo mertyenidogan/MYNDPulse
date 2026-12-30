@@ -1,46 +1,28 @@
 /** Eşitleme bağlantısını kurar: hangi depo, izin, sekmeler arası nöbet, canlı imleç. */
 import type { App } from '../app';
 import type { Canli, Editor, Peer } from '../canvas/editor';
-import type { XY } from '../core/types';
+import { openLocal, silLocal } from '../core/local';
+import type { Project, XY } from '../core/types';
 import { yayinda, yetenek } from '../platform';
 import { IzinHatasi, Sync, type Remote } from './engine';
+import { depoAdi, GIRISSIZ, girisOlur, Google, googleaGit, googleClient, hesapDegisince, hesapKapat, silinecek, type Hesap } from './google';
 import { ArtifactRemote, DriveRemote, FolderRemote } from './remotes';
 
 export type Tur = 'yok' | 'drive' | 'klasor' | 'yayin';
-const A = { tur: 'mynd-eskiz-esitleme', cid: 'mynd-eskiz-google-client', tok: 'mynd-eskiz-google-oturum' };
-const oku = (k: string, s: Storage = localStorage) => { try { return s.getItem(k) ?? ''; } catch { return ''; } }, yaz = (k: string, v: string, s: Storage = localStorage) => { try { if (v) s.setItem(k, v); else s.removeItem(k); } catch { /* özel sekme */ } };
-export const googleClient = () => oku(A.cid) || (import.meta.env.VITE_GOOGLE_CLIENT_ID as string | undefined) || '';
-export const googleClientYaz = (v: string) => yaz(A.cid, v.trim());
+const TUR = 'mynd-eskiz-esitleme';
+const turOku = () => { try { return localStorage.getItem(TUR) ?? ''; } catch { return ''; } }, turYaz = (v: Tur | '') => { try { if (v) localStorage.setItem(TUR, v); else localStorage.removeItem(TUR); } catch { /* özel sekme */ } };
 export const klasorVar = () => typeof (globalThis as any).showDirectoryPicker === 'function' && !yayinda();
 
-/* ---- Google oturumu: jeton yalnızca bu sekmenin oturumunda durur ---- */
-class Google {
-  private t: { v: string; son: number } | null = null;
-  constructor() { try { const j = JSON.parse(oku(A.tok, sessionStorage)); if (j?.v && j.son > Date.now() + 60_000) this.t = j; } catch { /* yok */ } }
-  get gecerli() { return !!this.t && this.t.son > Date.now() + 30_000; }
-  token = async () => { if (!this.gecerli) throw new IzinHatasi('Google oturumu bir saatte bir yenilenir. Yeniden bağlan.'); return this.t!.v; };
-  private yukle: Promise<void> | null = null;
-  hazirla(): Promise<void> { return (this.yukle ??= new Promise((ok, no) => { if ((globalThis as any).google?.accounts?.oauth2) return ok(); const s = document.createElement('script'); s.src = 'https://accounts.google.com/gsi/client'; s.async = true; s.onload = () => ok(); s.onerror = () => { this.yukle = null; s.remove(); no(new Error('Google oturum sayfasına ulaşılamadı. İnternet bağlantısını kontrol et.')); }; document.head.append(s); })); }
-  /** Bir dokunuşla çağrılmalı: açılır pencere kullanır */
-  async giris(cid: string): Promise<void> {
-    await this.hazirla(); const g = (globalThis as any).google.accounts.oauth2;
-    await new Promise<void>((ok, no) => {
-      const c = g.initTokenClient({ client_id: cid, scope: 'https://www.googleapis.com/auth/drive.file',
-        callback: (r: any) => { if (r.error || !r.access_token) return no(new Error('Google girişi tamamlanmadı: ' + (r.error_description ?? r.error ?? 'izin yok'))); if (!g.hasGrantedAllScopes(r, 'https://www.googleapis.com/auth/drive.file')) return no(new Error('Drive kutusu işaretlenmedi. Yeniden bağlanıp Drive iznini aç.')); this.t = { v: r.access_token, son: Date.now() + Number(r.expires_in) * 1000 }; yaz(A.tok, JSON.stringify(this.t), sessionStorage); ok(); },
-        error_callback: (e: any) => no(new Error(e?.type === 'popup_failed_to_open' ? 'Tarayıcı Google penceresini engelledi. Açılır pencereye izin ver.' : 'Google penceresi kapatıldı.')) });
-      c.requestAccessToken({ prompt: '' });
-    });
-  }
-  cikis() { this.t = null; yaz(A.tok, '', sessionStorage); }
-}
-
 export class Baglanti {
-  tur: Tur = 'yok'; ad = ''; hesap = ''; nobetci = true; private g = new Google(); private birak: (() => void) | null = null; private n = 0;
-  constructor(private app: App) {}
+  tur: Tur = 'yok'; ad = ''; hesap: Hesap | null = null; nobetci = true; private g: Google | null = null; private birak: (() => void) | null = null; private n = 0;
+  /** hesap: açık deponun sahibi. Etkin hesap yeniden okunmaz: depo ile Drive hep aynı kişinindir */
+  constructor(private app: App, private sahip: Hesap | null) { if (girisOlur()) hesapDegisince(sahip?.id, () => void this.hesapDegisti()); }
+  private degisti = false;
+  private async hesapDegisti() { this.degisti = true; this.durdur(); if (!this.app.repo.local.kalici && this.app.allProjects().length) return this.durum('hata', 'Hesap başka sekmede değişti. Çizimlerini dışa aktar, sonra sayfayı yenile.'); await this.app.repo.flush().finally(() => location.reload()); }
 
   async baslat() {
-    if (yayinda()) return this.yayin();
-    const t = oku(A.tur) as Tur; try { if (t === 'drive' && googleClient()) { this.tur = 'drive'; this.ad = 'Google Drive'; if (this.g.gecerli) await this.drive(); else this.durum('izin', 'Google Drive’a yeniden bağlan.'); void this.g.hazirla().catch(() => {}); } else if (t === 'klasor') await this.klasor(false); } catch (e) { this.durum('hata', (e as Error).message); }
+    if (this.degisti) return; if (yayinda()) return this.yayin();
+    try { if (this.sahip) await this.drive(this.sahip); else if (turOku() === 'klasor') await this.klasor(false); } catch (e) { this.durum('hata', (e as Error).message); }
   }
   private durum(hal: 'izin' | 'hata' | 'kapali' | 'calisiyor', hata?: string) { this.app.syncState = { hal, hata, bekleyen: 0 }; this.app.changed(); }
 
@@ -56,21 +38,45 @@ export class Baglanti {
   durdur() { this.n++; this.birak?.(); this.birak = null; this.app.sync = null; }
   simdi() { if (this.app.syncState.hal === 'izin') return this.yenile(); return this.app.sync?.run(); }
   /** İzni bir dokunuşla yeniler */
-  async yenile() { if (this.tur === 'drive') return this.driveBagla(); if (this.tur === 'klasor') return this.klasor(true); }
+  async yenile() { if (this.g) try { await this.g.yenile(true); return await this.app.sync?.run(); } catch (e) { if (e instanceof IzinHatasi) return void (await this.gir(true)); throw e; } if (this.tur === 'klasor') return this.klasor(true); }
 
-  async driveBagla() { const c = googleClient(); if (!c) throw new Error('Önce Google istemci kimliğini gir.'); await this.g.giris(c); yaz(A.tur, 'drive'); this.tur = 'drive'; await this.drive(); }
-  private async drive() {
-    this.durum('calisiyor'); const r = await fetch('https://www.googleapis.com/drive/v3/about?fields=user(permissionId,emailAddress)', { headers: { Authorization: 'Bearer ' + (await this.g.token()) } });
-    if (!r.ok) { if (r.status === 401) this.g.cikis(); throw new Error(r.status === 403 ? 'Google Cloud projesinde Drive API açık değil.' : `Google Drive ${r.status} hatası`); } const u = (await r.json()).user; this.hesap = u.emailAddress ?? '';
-    await this.ac(new DriveRemote(this.g.token, u.permissionId)); this.ad = 'Google Drive'; this.app.changed();
+  /** Sayfadan ayrılınca kaybolacak ya da geride kalacak bir şey varsa önce sorulur */
+  gidis: { not: string; ayni: boolean } | null = null;
+  gidisBirak() { this.gidis = null; this.app.changed(); }
+  private async gidisNotu(ayni: boolean) {
+    const a = this.app, n = await this.bekleyen(); if (!a.repo.local.kalici) return (this.hesap ? n : a.allProjects().length) ? 'Bu tarayıcı cihazda kayıt tutmuyor. Google’a gidince eşitlenmemiş çizimler silinir. Önce Ayarlar’dan bütün projeleri yedekle.' : '';
+    if (ayni || !n) return ''; if (a.syncState.hal !== 'izin') await Promise.race([a.sync?.run(), new Promise((k) => setTimeout(k, 4000))]); const k = await this.bekleyen(); return k ? `${k} değişiklik henüz ${this.hesap!.eposta} hesabının Drive’ına gitmedi. Hesap değiştirirsen bu cihazda bekler; bu hesapla yeniden girince gider.` : '';
   }
+  /** Sayfa Google'a gider, dönünce program girilen hesapla açılır. ayni: hesap sorulmadan oturum yenilenir. Sorulacak bir şey varsa gitmez, false döner. */
+  async gir(ayni = false, soruldu = false) {
+    if (!googleClient()) throw new Error('Google girişi bu kurulumda henüz açılmadı. Bir kerelik ayar gerekiyor: Ayarlar → Hesap.'); await this.app.repo.flush();
+    const not = soruldu ? '' : await this.gidisNotu(ayni); this.gidis = not ? { not, ayni } : null; if (not) { this.app.changed(); return false; } googleaGit(ayni ? this.hesap?.eposta : ''); return true;
+  }
+  private async drive(h: Hesap) { this.hesap = h; this.tur = 'drive'; this.g = new Google(h); this.durum('calisiyor'); await this.ac(new DriveRemote(this.g.token, h.id)); this.app.changed(); }
+  /** Bu tarayıcı oturumu kendi kendine yenileyebiliyor mu: ilk girişten sonra öğrenilir, bir saat sonra sürpriz olmaz */
+  yokla() { void this.g?.yenile().catch(() => {}); }
+  /** Drive'a henüz gitmemiş değişiklik sayısı */
+  async bekleyen() { if (!this.hesap) return 0; const d = await this.app.repo.dirty('drive:' + this.hesap.id); return d.blobs.length + [...d.docs.values()].reduce((a, b) => a + b.length, 0); }
+  /** Hesaptan çıkar. Çizimler hesabın Drive'ında durur; bu cihazdaki kopya istenirse silinir, istenmezse aynı hesapla girilince geri gelir */
+  async cikis(sil = false) {
+    const h = this.hesap; if (!h) return; await this.app.repo.flush(); if (sil && (await this.bekleyen())) throw new Error('Drive’a gitmemiş değişiklikler var; bu cihazdaki kopya silinmedi.');
+    this.durdur(); if (sil && this.app.repo.local.kalici) silinecek(depoAdi(h)); hesapKapat(sil ? h.id : undefined); this.app.setPrefs({ route: {}, ...(this.app.prefs.ad === h.ad ? { ad: '' } : {}) }); this.app.repo.close(); location.reload();
+  }
+
+  /** Girmeden önce bu cihazda çizilmiş projelerin adları */
+  girissiz: string[] = []; /** Girişten önce açık olan yer: eklenince oraya dönülür */ onceki: { project?: string; sheet?: string; prop?: string } = {};
+  async girissizBak() { const l = await openLocal(GIRISSIZ); try { this.girissiz = (await l.prefix<Project>('recs', 'ws|')).map(([, r]) => r).filter((r) => r.k === 'project' && !r.x).map((r) => r.name); } finally { l.close(); } if (this.girissiz.length) this.app.changed(); }
+  girissizBirak() { this.girissiz = []; this.app.changed(); }
+  /** Girişsiz çizilenleri hesaba katar; hepsi yazıldıktan sonra eski yerinden kaldırılır */
+  async girissizKat() { const l = await openLocal(GIRISSIZ); if (!l.kalici || !this.app.repo.local.kalici) { l.close(); throw new Error('Bu cihazdaki çizimler şu an okunamadı; yerlerinde duruyorlar. Sayfayı yenileyip yeniden dene.'); } try { await this.app.repo.kat(l); await this.app.repo.flush(); } finally { l.close(); } this.girissizBirak(); await silLocal(GIRISSIZ).catch(() => {}); void this.app.sync?.run(); const o = this.onceki; if (this.app.rec(o.project)) await this.app.go(o.project, o.sheet, o.prop); }
+
   async klasor(dokunus: boolean, yeni = false) {
     const L = this.app.repo.local; let k = yeni ? undefined : await L.get<{ h: any; id: string }>('meta', 'klasor');
     if (!k) { if (!dokunus) return; const h = await (globalThis as any).showDirectoryPicker({ id: 'mynd-eskiz', mode: 'readwrite' }); k = { h, id: 'klasor:' + Math.random().toString(36).slice(2, 10) }; await this.app.repo.writeMeta([['meta', 'klasor', k]]); }
-    yaz(A.tur, 'klasor'); this.tur = 'klasor'; this.ad = 'Klasör: ' + k.h.name; const izin = dokunus ? await FolderRemote.sor(k.h) : (await k.h.queryPermission({ mode: 'readwrite' })) === 'granted';
+    turYaz('klasor'); this.tur = 'klasor'; this.ad = 'Klasör: ' + k.h.name; const izin = dokunus ? await FolderRemote.sor(k.h) : (await k.h.queryPermission({ mode: 'readwrite' })) === 'granted';
     if (!izin) { this.durum('izin', `“${k.h.name}” klasörüne erişim izni gerekiyor.`); return; } await this.ac(new FolderRemote(k.h, k.id)); this.app.changed();
   }
-  async kapat() { const id = this.app.sync?.remote.id; this.durdur(); if (id) await this.app.repo.dropRemote(id); this.g.cikis(); this.tur = 'yok'; this.ad = this.hesap = ''; yaz(A.tur, ''); this.durum('kapali'); }
+  async kapat() { const id = this.app.sync?.remote.id; this.durdur(); if (id) await this.app.repo.dropRemote(id); this.tur = 'yok'; this.ad = ''; turYaz(''); this.durum('kapali'); }
 
   private async yayin() {
     this.tur = 'yayin'; this.ad = 'claude.ai'; this.durum('calisiyor'); const db = await yetenek('db'); if (!db) { this.durum('hata', 'Yayın veritabanı açılamadı; çizimler yalnızca bu cihazda duruyor.'); return; } await this.ac(new ArtifactRemote(db, await yetenek('assets')));

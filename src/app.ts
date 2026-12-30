@@ -99,9 +99,9 @@ export class App {
 
   /* ---- açılış ---- */
   async open(dbName?: string) {
-    this.repo = new Repo(await openLocal(dbName)); this.repo.onError = (m) => this.toast(m, 'hata');
+    this.repo = new Repo(await openLocal(dbName), dbName); this.repo.onError = (m) => this.toast(m, 'hata');
     await this.repo.open(); this.repo.on((c) => this.onChange(c.doc, c.recs, c.origin));
-    if (!this.repo.local.kalici) this.toast('Bu tarayıcı cihazda kayıt tutmuyor. Eşitleme açık değilse çizimler sayfa kapanınca silinir.', 'hata');
+    if (!this.repo.local.kalici) this.toast('Bu tarayıcı cihazda kayıt tutmuyor. Eşitlenmeyen çizimler sayfa kapanınca silinir; tarayıcının site verisi iznini aç.', 'hata');
     else void navigator.storage?.persist?.().catch(() => {});
     this.hazir = true; const r = this.prefs.route; await this.go(r.project, r.sheet, r.prop); this.changed();
   }

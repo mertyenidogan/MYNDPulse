@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<title>MYND Eskiz</title>
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+</head>
+<body>
+<script>
+// Google girişinin döndüğü yer (bkz. src/sync/google.ts): yanıtı programa verir, adres çubuğunda ve geçmişte bırakmaz
+(function () {
+  var h = location.hash.slice(1) || location.search.slice(1);
+  try { history.replaceState(null, '', location.pathname); } catch (e) { /* önemsiz */ }
+  if (window.parent !== window) { window.parent.postMessage({ mynd: 'oturum', h: h }, location.origin); return; }
+  try { sessionStorage.setItem('mynd-eskiz-donus', h); } catch (e) { /* program girişin tamamlanmadığını söyler */ }
+  location.replace('./');
+})();
+</script>
+</body>
+</html>
