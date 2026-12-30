@@ -1,4 +1,4 @@
-/** Eskizi Claude ve ChatGPT'ye anlatan metin; dönen yanıtı yeni öneriye çeviren okuyucu. */
+/** Eskizi Claude'a anlatan metin; dönen yanıtı yeni öneriye çeviren okuyucu. */
 import { bicimle, donusu, merdivenDegis, merdivenMi, merdivenOzet, merdivenPlan, yeniMerdiven } from './merdiven';
 import type { Area, BaseModel, Box, Dim, El, Furn, Hat, HatUcu, Line, Merdiven, Note, Stroke, Wall, XY, XYZ, Yuzey } from './types';
 import { area, boxGrow, boxOf, centroid, dist, normDeg, pathLen, r1, rot, simplify, unpackStroke } from './geom';
@@ -114,7 +114,7 @@ function yanitBicimi(adet: number, yuz: YuzeyOzet[]): string[] {
 }
 
 /**
- * Claude ya da ChatGPT'ye dosya olarak yüklenen eskiz. Üstte okunur bölüm (istek, mekânlar, tefriş, işaretler),
+ * Claude'a dosya olarak yüklenen eskiz. Üstte okunur bölüm (istek, mekânlar, tefriş, işaretler),
  * altta aynı nesnelerin kimlik ve koordinatları tek JSON bloğunda. Görsel ayrı dosyadır, el çizgileri orada görünür.
  */
 export function aiMd(meta: AiMeta, base: BaseModel | null, els: El[], hepsi: YuzeyOzet[] = [], gorsel = '', /** yanıt biçiminin yerine geçen son bölüm */ son?: string[]): string {

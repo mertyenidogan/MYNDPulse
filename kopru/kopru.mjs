@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 /**
- * MYND Köprü: MYND Eskiz'i bu bilgisayardaki Claude Code ve Codex CLI ile konuşturur.
+ * MYND Köprü: MYND Eskiz'i bu bilgisayardaki Claude Code ile konuşturur.
  *
- * İki aracı da kendi hesabınla (Google ile girilebilir) sen açarsın: `claude auth login` ve `codex login`.
+ * Aracı kendi hesabınla (Google ile girilebilir) sen açarsın: `claude auth login`.
  * Köprü şifre, oturum ya da anahtar okumaz ve saklamaz; yalnızca resmî aracı çalıştırıp yazdığını geri verir.
  * Yalnızca bu bilgisayardan (127.0.0.1) ve aşağıda yazan kodla ulaşılır.
  *
@@ -35,7 +35,7 @@ function kodOku() {
 }
 const KOD = kodOku(), esit = (v) => { const a = Buffer.from(String(v ?? '')), b = Buffer.from(KOD); return a.length === b.length && timingSafeEqual(a, b); };
 
-/* ---- resmî araçlar ---- */
+/* ---- resmî araç ---- */
 /** Windows'ta npm ile kurulan araç .cmd dosyasıdır; kabuk ister. Bağımsız değişkenlerde bu yüzden boşluk ve özel karakter yoktur. */
 function yer(ad) {
   if (process.env['MYND_KOPRU_' + ad.toUpperCase()]) return { yol: process.env['MYND_KOPRU_' + ad.toUpperCase()], kabuk: false };
@@ -54,20 +54,10 @@ const ARAC = {
       if (e.type === 'result') { if (e.is_error) d.hata = String(e.result ?? e.errors?.join(' ') ?? e.subtype ?? 'Claude yanıtı tamamlayamadı.'); else d.son = String(e.result ?? ''); }
     },
   },
-  chatgpt: {
-    ad: 'Codex CLI', giris: ['login', 'status'],
-    komut: () => ['exec', '--image', 'eskiz.png', '--skip-git-repo-check', '--ephemeral', '--ignore-user-config', '--sandbox', 'read-only', '--web-search', 'disabled', '--color', 'never', '--json'],
-    istem: (m) => `Bu bir tasarım sorusu: komut çalıştırma, dosya arama, yalnızca ekli görsele ve aşağıdaki metne bakıp yanıtla.\n\n${m}`,
-    olay(e, d) {
-      if (e.type === 'item.completed' && e.item?.type === 'agent_message') { d.t = d.son = String(e.item.text ?? ''); return true; }
-      if (e.type === 'turn.failed') d.hata = String(e.error?.message ?? 'ChatGPT yanıtı tamamlayamadı.'); else if (e.type === 'error') d.hata = String(e.message ?? '');
-      else if (e.type === 'turn.completed') d.hata = '';
-    },
-  },
 };
-const KOMUT = { claude: 'claude', chatgpt: 'codex' }, GIRIS = { claude: 'claude auth login', chatgpt: 'codex login' };
-/** Bilgisayarda tanımlı API anahtarı varsa araçlar aboneliğin yerine onu harcar; hesabın kullanılsın diye ayrılır */
-const ORTAM = Object.fromEntries(Object.entries(process.env).filter(([k]) => process.env.MYND_KOPRU_ANAHTAR === '1' || !/^(ANTHROPIC_API_KEY|ANTHROPIC_AUTH_TOKEN|OPENAI_API_KEY|CODEX_API_KEY)$/.test(k)));
+const KOMUT = { claude: 'claude' }, GIRIS = { claude: 'claude auth login' };
+/** Bilgisayarda tanımlı API anahtarı varsa araç aboneliğin yerine onu harcar; hesabın kullanılsın diye ayrılır */
+const ORTAM = Object.fromEntries(Object.entries(process.env).filter(([k]) => process.env.MYND_KOPRU_ANAHTAR === '1' || !/^(ANTHROPIC_API_KEY|ANTHROPIC_AUTH_TOKEN)$/.test(k)));
 const cikis = (yer, arg, sure = 20_000) => new Promise((ok) => { const c = spawn(yer.yol, arg, { shell: yer.kabuk, env: ORTAM, windowsHide: true, stdio: 'ignore' }), t = setTimeout(() => oldur(c), sure); c.on('error', () => { clearTimeout(t); ok(-1); }); c.on('exit', (k) => { clearTimeout(t); ok(k ?? -1); }); });
 function oldur(c) { if (c.exitCode !== null || c.signalCode) return; if (WIN && c.pid) spawn('taskkill', ['/pid', String(c.pid), '/t', '/f'], { windowsHide: true, stdio: 'ignore' }); else c.kill('SIGTERM'); }
 let son = null, sonT = 0;
@@ -172,7 +162,7 @@ const sunucu = createServer(async (q, r) => {
 const saat = () => new Date().toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' });
 sunucu.on('error', (e) => { console.error(e.code === 'EADDRINUSE' ? 'MYND Köprü zaten açık (ya da kapıyı başka program kullanıyor: ' + KAPI + ').' : e.message); process.exit(1); });
 sunucu.listen(KAPI, '127.0.0.1', async () => {
-  console.log(`\nMYND Köprü açık. Bu pencere açık kaldıkça çalışır.\n\n  Bağlantı kodu:  ${KOD}\n\nMYND Eskiz → Ayarlar → AI hesapları alanına yapıştır.\n`); if (WIN) try { spawnSync('clip', { input: KOD, windowsHide: true }); console.log('Kod panoya kopyalandı.\n'); } catch { /* elle kopyalanır */ }
+  console.log(`\nMYND Köprü açık. Bu pencere açık kaldıkça çalışır.\n\n  Bağlantı kodu:  ${KOD}\n\nMYND Eskiz → Ayarlar → Claude hesabı alanına yapıştır.\n`); if (WIN) try { spawnSync('clip', { input: KOD, windowsHide: true }); console.log('Kod panoya kopyalandı.\n'); } catch { /* elle kopyalanır */ }
   const d = await durum(); for (const s of Object.keys(ARAC)) console.log(`  ${d[s].giris ? '✓' : '✗'} ${ARAC[s].ad}${d[s].giris ? ' hazır' : d[s].kurulu ? `: giriş yok, “${GIRIS[s]}” yaz` : ': kurulu değil'}`); console.log(klasorHazir() ? `  ✓ Çıktı klasörü: ${KLASOR}` : `  ✗ Çıktı klasörü: ${klasorHata}`); console.log('');
 });
 for (const s of ['SIGINT', 'SIGTERM']) process.on(s, () => { for (const a of calisan) a.abort(); sunucu.close(); setTimeout(() => process.exit(0), 200); });

@@ -1,31 +1,27 @@
-# Claude ve ChatGPT bağlantısı
+# Claude bağlantısı
 
 Üç yol var. Hangisi hazırsa **AI’a sor** penceresi onu kendisi seçer.
 
 | Yol | Nerede | Ne ister |
 | --- | --- | --- |
 | **Ofis bilgisayarı (MYND Köprü)** | Bilgisayarda doğrudan, tablet ve telefonda eşitleme üzerinden | Bilgisayarda bir kez kurulum, kendi hesabınla giriş |
-| **Uygulamada sor** | Her cihazda | Claude ya da ChatGPT uygulamasında açık hesabın |
+| **Uygulamada sor** | Her cihazda | Claude uygulamasında açık hesabın |
 | **API anahtarı** | Girildiği cihazda | Aboneliğinden ayrı ücretlenen anahtar |
 
 ## Google hesabıyla giriş neyi açar
 
-Claude’a da ChatGPT’ye de Google hesabınla girebilirsin; bu, **onların kendi** uygulamasında oturum açar. MYND Eskiz’e Google ile girmek yalnızca Drive eşitlemesini açar, Claude ya da ChatGPT aboneliğini açmaz:
+Claude’a Google hesabınla girebilirsin; bu, **Claude’un kendi** uygulamasında oturum açar. MYND Eskiz’e Google ile girmek yalnızca Drive eşitlemesini açar, Claude aboneliğini açmaz: Anthropic, başka uygulamaların claude.ai girişi sunmasına ve isteklerini Free, Pro ya da Max hesabından geçirmesine izin vermiyor. Kendi aboneliğinle değiştirilmemiş Claude Code’a girmek serbest. ([Claude Code hukuki koşulları](https://code.claude.com/docs/en/legal-and-compliance))
 
-- **Claude:** Anthropic, başka uygulamaların claude.ai girişi sunmasına ve isteklerini Free, Pro ya da Max hesabından geçirmesine izin vermiyor. Kendi aboneliğinle değiştirilmemiş Claude Code’a girmek serbest. ([Claude Code hukuki koşulları](https://code.claude.com/docs/en/legal-and-compliance))
-- **ChatGPT:** Codex CLI, ChatGPT planıyla girişi destekliyor. ([Codex](https://github.com/openai/codex#using-codex-with-your-chatgpt-plan))
-
-Köprü bu yüzden iki firmanın resmî aracını kullanır: girişi sen o araçta yaparsın, MYND Eskiz yalnızca soruyu verip yanıtı alır. Herkes kendi hesabıyla girmeli; tek kişinin aboneliği ofise paylaştırılmamalı.
+Köprü bu yüzden Claude’un resmî aracını kullanır: girişi sen o araçta yaparsın, MYND Eskiz yalnızca soruyu verip yanıtı alır. Herkes kendi hesabıyla girmeli; tek kişinin aboneliği ofise paylaştırılmamalı.
 
 ## Bilgisayarda kurulum (bir kez)
 
 1. [Node.js](https://nodejs.org) kur.
-2. Claude için PowerShell’de `irm https://claude.ai/install.ps1 | iex`, ardından `claude auth login`. Açılan sayfada Google ile gir.
-3. ChatGPT için `npm install -g @openai/codex`, ardından `codex login`. **Sign in with ChatGPT** seç.
-4. `kopru` klasörünü kalıcı bir yere koy (MYND ofis bilgisayarında `F:\01_MYND\MYND_Eskiz\kopru`), `MYND-Kopru.cmd` dosyasına çift tıkla. Pencere açık kaldıkça köprü çalışır; bağlantı kodunu yazar ve panoya kopyalar.
-5. MYND Eskiz’de **Ayarlar → AI hesapları** alanına kodu yapıştır. Tarayıcı yerel ağ izni sorarsa izin ver.
+2. PowerShell’de `irm https://claude.ai/install.ps1 | iex`, ardından `claude auth login`. Açılan sayfada Google ile gir.
+3. `kopru` klasörünü kalıcı bir yere koy (MYND ofis bilgisayarında `F:\01_MYND\MYND_Eskiz\kopru`), `MYND-Kopru.cmd` dosyasına çift tıkla. Pencere açık kaldıkça köprü çalışır; bağlantı kodunu yazar ve panoya kopyalar.
+4. MYND Eskiz’de **Ayarlar → Claude hesabı** alanına kodu yapıştır. Tarayıcı yerel ağ izni sorarsa izin ver.
 
-Yalnızca biri kuruluysa o çalışır; öteki için “Uygulamada sor” yolu kalır.
+Köprü kurulu değilse “Uygulamada sor” yolu kalır.
 
 ## Çıktı klasörü
 
@@ -51,7 +47,7 @@ Tablet, telefon ve bilgisayar aynı Google Drive hesabına bağlı olmalı. Tabl
 
 ## Uygulamada sor
 
-1. **Dosyalar** iki dosya indirir; Claude’a ya da ChatGPT’ye ikisini birlikte yükle. **Paylaş** aynı içeriği telefonda ve tablette doğrudan uygulamaya verir, metin panoya da kopyalanır.
+1. **Dosyalar** iki dosya indirir; Claude’a ikisini birlikte yükle. **Paylaş** aynı içeriği telefonda ve tablette doğrudan uygulamaya verir, metin panoya da kopyalanır.
 2. Yanıtın tamamını kopyala, MYND Eskiz’e dön, **Panodan ekle**’ye dokun.
 
 Android’de MYND Eskiz ana ekrana kuruluysa yanıtı seçip **Paylaş → Eskiz** demek de yeter: öneri, sorduğun plana eklenir. Paylaşım menüsünden DXF, JSON ve görsel de açılır.
@@ -59,17 +55,17 @@ Android’de MYND Eskiz ana ekrana kuruluysa yanıtı seçip **Paylaş → Eskiz
 ## Güvenlik
 
 - Köprü yalnızca kendi bilgisayarından (`127.0.0.1`) ve bağlantı koduyla ulaşılır. Kodu değiştirmek için: `node kopru.mjs --yeni`
-- Köprü şifre, oturum dosyası ya da anahtar okumaz. Bilgisayarda API anahtarı tanımlıysa aboneliğin yerine o harcanmasın diye araçlara geçirmez.
+- Köprü şifre, oturum dosyası ya da anahtar okumaz. Bilgisayarda API anahtarı tanımlıysa aboneliğin yerine o harcanmasın diye araca geçirmez.
 - Köprü ayrıca çıktı klasörüne ulaşır: `gelen` bölümünü okur, `donen` ve `cikti` bölümlerine yazar. Bu üçünün dışına yazmaz, var olan çıktının üstüne yazmaz, dosya silmez, gelen dosyayı çalıştırmaz. Klasörü yalnız bağlantı kodunu bilen uygulama değiştirebilir. [Ayrıntı](BIM-AKTARIM.md#mynd-bimdeki-iki-komut)
-- Araçlar geçici bir klasörde açılır. Claude Code’a yalnızca dosya okuma açıktır; Codex salt okunur çalışır.
-- Eskizin görseli ve metni, sorduğun servise gider. Tabletten sorulduğunda ayrıca kendi Drive klasöründen geçer.
+- Claude Code geçici bir klasörde açılır; ona yalnızca dosya okuma açıktır.
+- Eskizin görseli ve metni, Claude’a gider. Tabletten sorulduğunda ayrıca kendi Drive klasöründen geçer.
 
 ### Hangi dosya ne işe yarar
 
 | Dosya | İçinde | Kime |
 | --- | --- | --- |
-| `.md` | İstek, mekân tablosu, odalara göre tefriş ve notlar okunur metinle; aynı nesnelerin kimlik ve koordinatları küçük bir JSON bölümünde; yanıtın hangi biçimde isteneceği | Claude, ChatGPT |
-| `.png` | Çizimin kendisi: el çizgileri, renkler, notların yeri | Claude, ChatGPT |
+| `.md` | İstek, mekân tablosu, odalara göre tefriş ve notlar okunur metinle; aynı nesnelerin kimlik ve koordinatları küçük bir JSON bölümünde; yanıtın hangi biçimde isteneceği | Claude |
+| `.png` | Çizimin kendisi: el çizgileri, renkler, notların yeri | Claude |
 | `.bim.json` | Yalnız BIM’e göre fark | MYND BIM |
 
-Yalnız JSON yüklemek yerine `.md` ile `.png` birlikte verilir: metin isteği ve ölçüyü, görsel el çizgisinin ne anlattığını taşır. Kapalı katmanlar ve kapalı yerleşimler ikisine de girmez. Aynı dosyalar **Proje → Dışa aktar → Claude ve ChatGPT** ile de iner.
+Yalnız JSON yüklemek yerine `.md` ile `.png` birlikte verilir: metin isteği ve ölçüyü, görsel el çizgisinin ne anlattığını taşır. Kapalı katmanlar ve kapalı yerleşimler ikisine de girmez. Aynı dosyalar **Proje → Dışa aktar → Claude** ile de iner.

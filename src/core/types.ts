@@ -39,15 +39,15 @@ export interface BaseRec extends Rec { k: 'base'; sheet: string; hash: string; l
 export type PropStatus = 'taslak' | 'onay' | 'ret';
 export interface Prop extends Rec {
   k: 'prop'; sheet: string; name: string; title: string; o: number; at: number;
-  status: PropStatus; origin: 'elle' | 'claude' | 'chatgpt' | 'ai';
+  status: PropStatus; origin: 'elle' | 'claude' | /** eski kayıtlar */ 'chatgpt' | 'ai';
   /** nereden çoğaltıldı */
   src?: string; why?: string;
 }
 export interface Rev extends Rec { k: 'rev'; prop: string; no: number; note: string; at: number; by: string; hash: string; n: number }
 /** MYND Köprü açık olan bilgisayar ve yanıt verebildiği hesaplar */
-export interface Kopru extends Rec { k: 'kopru'; ad: string; /** bim: MYND BIM klasörüne yazabilir */ servis: ('claude' | 'chatgpt' | 'bim')[]; at: number }
+export interface Kopru extends Rec { k: 'kopru'; ad: string; /** bim: MYND BIM klasörüne yazabilir */ servis: ('claude' | 'bim')[]; at: number }
 /** Bir cihazın köprülü bilgisayara bıraktığı AI isteği; içerik blob, yanıt metni kaydın içinde döner */
-export interface AiIstek extends Rec { k: 'istek'; servis: 'claude' | 'chatgpt' | 'bim'; ozet: string; icerik: string; /** proje, pafta, öneri */ yer: [string, string, string]; cihaz: string; at: number; hal: 'bekliyor' | 'calisiyor' | 'bitti' | 'hata'; alan?: string; alindi?: number; yanit?: string }
+export interface AiIstek extends Rec { k: 'istek'; servis: 'claude' | 'bim'; ozet: string; icerik: string; /** proje, pafta, öneri */ yer: [string, string, string]; cihaz: string; at: number; hal: 'bekliyor' | 'calisiyor' | 'bitti' | 'hata'; alan?: string; alindi?: number; yanit?: string }
 /** Paftanın kesiti: n yanında kalan kaldırılır. Bütün önerilerde ortaktır. */
 export interface KesitRec extends Rec { k: 'kesit'; sheet: string; ad: string; o: XYZ; n: XYZ; der?: number }
 /** Kayıtlı 3B bakış: kamera ve o anda açık kesitler */

@@ -1,12 +1,12 @@
 /**
  * MYND Köprü bağlantısı ve cihazlar arası AI posta kutusu.
  *
- * Bilgisayarda köprü (kopru/kopru.mjs) açıksa istek doğrudan oradaki Claude Code ya da Codex CLI'ye gider.
+ * Bilgisayarda köprü (kopru/kopru.mjs) açıksa istek doğrudan oradaki Claude Code'a gider.
  * Tablet ve telefon isteği eşitlemeye bırakır (`istek` kaydı); köprülü bilgisayar alır, yanıtı aynı kayda yazar,
  * öneriyi isteği yapan cihaz ekler.
  */
 import { app as APP, type App } from './app';
-import type { Istek, Servis } from './ai-servis';
+import type { Istek } from './ai-servis';
 import { parseAi, YONERGE } from './core/ai';
 import { bimMd } from './core/ai';
 import type { AiIstek, Kopru, Prop } from './core/types';
@@ -16,7 +16,7 @@ const K = 'mynd-eskiz-kopru', ADRES = 'http://127.0.0.1:47826', BAYAT = 3 * 86_4
 export interface ServisHali { kurulu: boolean; giris: boolean; komut: string }
 /** Bu bilgisayarın çıktı klasörü; gelen, donen ve cikti bölümleri onun içindedir */
 export interface KlasorHali { yol: string; /** ayarlardan seçildi; değilse kendiliğinden bulundu */ secilmis: boolean; acik: boolean; /** işletim sisteminin klasör penceresi açılabilir */ secici: boolean; hata?: string; vazgecti?: boolean }
-export interface KopruHali { acik: boolean; /** MYND BIM klasörü bu bilgisayarda */ bim?: boolean; klasor?: KlasorHali; servis: Partial<Record<Servis, ServisHali>>; hata?: string }
+export interface KopruHali { acik: boolean; /** MYND BIM klasörü bu bilgisayarda */ bim?: boolean; klasor?: KlasorHali; servis: { claude?: ServisHali }; hata?: string }
 export const kopruKodu = () => { try { return localStorage.getItem(K) ?? ''; } catch { return ''; } };
 export const kopruKoduYaz = (v: string) => { const t = v.toLowerCase().replace(/[^a-z2-7]/g, '').replace(/(.{5})(?=.)/g, '$1-'); try { if (t) localStorage.setItem(K, t); else localStorage.removeItem(K); } catch { /* özel sekme */ } hal = null; return t; };
 const bas = () => ({ 'x-mynd-kopru': kopruKodu() }), YOK = 'Köprüye ulaşılamadı. Bu bilgisayarda “MYND Köprü” penceresi açık mı? Tarayıcı yerel ağ izni sorarsa izin ver.';
@@ -37,8 +37,8 @@ export async function kopruKlasor(is: { yol: string } | 'sec' | 'ac'): Promise<K
 export async function kopruYaz(ad: string, veri: Blob): Promise<string> { const r = await fetch(ADRES + '/cikti/' + encodeURIComponent(ad), { method: 'POST', headers: { ...bas(), 'Content-Type': 'application/octet-stream' }, body: veri }), j = await r.json().catch(() => null); if (!r.ok) throw new Error(j?.hata ?? `Köprü ${r.status} hatası verdi.`); return String(j.yol); }
 const b64 = (b: Blob) => new Promise<string>((ok, no) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(',')[1] ?? ''); r.onerror = () => no(r.error); r.readAsDataURL(b); });
 
-export async function kopruSor(s: Servis, q: Istek): Promise<string> {
-  let r: Response; try { r = await fetch(ADRES + '/sor', { method: 'POST', headers: { ...bas(), 'Content-Type': 'application/json' }, signal: q.sinyal, body: JSON.stringify({ servis: s, metin: YONERGE + '\n\n' + q.metin, gorsel: await b64(q.gorsel) }) }); } catch (e) { if ((e as Error).name === 'AbortError') throw e; hal = null; throw new Error(YOK); }
+export async function kopruSor(q: Istek): Promise<string> {
+  let r: Response; try { r = await fetch(ADRES + '/sor', { method: 'POST', headers: { ...bas(), 'Content-Type': 'application/json' }, signal: q.sinyal, body: JSON.stringify({ servis: 'claude', metin: YONERGE + '\n\n' + q.metin, gorsel: await b64(q.gorsel) }) }); } catch (e) { if ((e as Error).name === 'AbortError') throw e; hal = null; throw new Error(YOK); }
   if (!r.ok) throw new Error((await r.json().catch(() => null))?.hata ?? `Köprü ${r.status} hatası verdi.`);
   const rd = r.body!.pipeThrough(new TextDecoderStream()).getReader(); let buf = '';
   for (;;) {
@@ -58,17 +58,17 @@ export class AiPosta {
   }
   dur() { clearInterval(this.t); }
 
-  /** Bu bilgisayarın hangi hesaplarla yanıt verebildiğini öteki cihazlara duyurur */
+  /** Bu bilgisayarın Claude ile yanıt verip veremediğini ve BIM klasörünü öteki cihazlara duyurur */
   async tanit(taze = false) {
     if (yayinda()) return; const a = this.app, id = 'kopru-' + a.repo.device, e = a.rec<Kopru>(id); if (!kopruKodu()) { if (e) a.kaydet([{ ...e, x: 1 }]); return; }
-    const d = await kopruDurum(taze), l: Kopru['servis'] = [...(['claude', 'chatgpt'] as Servis[]).filter((s) => d.servis[s]?.giris), ...(d.bim ? ['bim' as const] : [])]; if (!d.acik) return;
+    const d = await kopruDurum(taze), l: Kopru['servis'] = [...(d.servis.claude?.giris ? ['claude' as const] : []), ...(d.bim ? ['bim' as const] : [])]; if (!d.acik) return;
     if (!e || e.servis.join() !== l.join() || Date.now() - e.at > 3_600_000) a.kaydet([{ id, k: 'kopru', ad: a.prefs.ad ? `${a.prefs.ad}, bilgisayar` : 'Bilgisayar', servis: l, at: Date.now() }]);
   }
   /** Yanıtlayabilecek başka bilgisayar: en son görülen */
   ofis(s: Kopru['servis'][number]): Kopru | undefined { return this.app.kopruler().filter((k) => k.id !== 'kopru-' + this.app.repo.device && k.servis.includes(s) && Date.now() - k.at < 30 * 86_400_000).sort((x, y) => y.at - x.at)[0]; }
   benim() { return this.app.istekler().filter((i) => i.cihaz === this.app.repo.device); }
 
-  gonder(s: Servis, metin: string, gorsel: Blob, ozet: string) { return b64(gorsel).then((g) => this.birak(s, { metin, gorsel: g }, ozet)); }
+  gonder(metin: string, gorsel: Blob, ozet: string) { return b64(gorsel).then((g) => this.birak('claude', { metin, gorsel: g }, ozet)); }
   /** Eşitlemeye bırakılan iş: köprülü bilgisayar alır */
   async birak(s: AiIstek['servis'], ic: object, ozet: string) {
     const a = this.app, r = a.prefs.route; if (!r.project || !r.sheet || !r.prop) throw new Error('Önce bir öneri aç.');
@@ -83,7 +83,7 @@ export class AiPosta {
 
   /** Yanıtı gelen isteği bir kez haber verir; çizimin ortasında ekranı değiştirmez */
   private haber() {
-    for (const i of this.benim()) { if (this.bildirilen.has(i.id) || (i.hal !== 'bitti' && i.hal !== 'hata')) continue; this.bildirilen.add(i.id); const ad = i.servis === 'bim' ? 'MYND BIM' : i.servis === 'claude' ? 'Claude' : 'ChatGPT';
+    for (const i of this.benim()) { if (this.bildirilen.has(i.id) || (i.hal !== 'bitti' && i.hal !== 'hata')) continue; this.bildirilen.add(i.id); const ad = i.servis === 'bim' ? 'MYND BIM' : 'Claude';
       if (i.servis === 'bim' && i.hal === 'bitti') { this.app.toast(`${i.ozet} ofis bilgisayarında BIM’e verildi.`, 'tamam'); this.sil(i); } else if (i.hal === 'hata') this.app.toast(`${ad}: ${i.yanit ?? 'yanıt gelmedi.'}`, 'hata'); else this.app.toast(`${ad} yanıtladı.`, 'tamam', { ad: 'Öneriyi aç', f: () => void this.ekle(i).catch((e) => this.app.hata(e)) }); }
   }
 
@@ -100,7 +100,7 @@ export class AiPosta {
     this.elde.add(i.id); a.kaydet([{ ...i, hal: 'calisiyor', alan: a.repo.device, alindi: Date.now() }]); void a.sync?.run();
     try {
       const c = await a.repo.getJson<{ metin: string; gorsel: string; ad?: string; dosyalar?: Record<string, string> }>(i.icerik); if (!c) throw new Error('İstek dosyası bilgisayara ulaşmadı.'); if (i.servis === 'bim') { yaz({ hal: 'bitti', yanit: await donenYaz(c.ad!, c.dosyalar!) }); return; }
-      const g = new Blob([Uint8Array.from(atob(c.gorsel), (x) => x.charCodeAt(0))], { type: 'image/png' }), t = await kopruSor(i.servis, { metin: c.metin, gorsel: g, sinyal: new AbortController().signal, yaz: () => {} }); yaz({ hal: 'bitti', yanit: t });
+      const g = new Blob([Uint8Array.from(atob(c.gorsel), (x) => x.charCodeAt(0))], { type: 'image/png' }), t = await kopruSor({ metin: c.metin, gorsel: g, sinyal: new AbortController().signal, yaz: () => {} }); yaz({ hal: 'bitti', yanit: t });
     } catch (e) { yaz({ hal: 'hata', yanit: (e as Error).message }); } finally { this.elde.delete(i.id); }
   }
 }
@@ -146,8 +146,8 @@ export const bimKl = new BimKlasor(APP);
 /* ================= paylaşım menüsünden gelen ================= */
 const P = 'mynd-eskiz-ai-bekleyen';
 /** Elden gönderilen sorunun hangi öneriye ait olduğunu hatırlar: yanıt sonra gelince doğru yere eklenir */
-export const eldenYaz = (yer: [string, string, string], servis: Servis) => { try { localStorage.setItem(P, JSON.stringify({ yer, servis, at: Date.now() })); } catch { /* özel sekme */ } };
-export const eldenOku = (): { yer: [string, string, string]; servis: Servis } | null => { try { const j = JSON.parse(localStorage.getItem(P) ?? 'null'); return j && Date.now() - j.at < 86_400_000 ? j : null; } catch { return null; } };
+export const eldenYaz = (yer: [string, string, string]) => { try { localStorage.setItem(P, JSON.stringify({ yer, at: Date.now() })); } catch { /* özel sekme */ } };
+export const eldenOku = (): { yer: [string, string, string] } | null => { try { const j = JSON.parse(localStorage.getItem(P) ?? 'null'); return j && Date.now() - j.at < 86_400_000 ? j : null; } catch { return null; } };
 
 /** Android paylaşım menüsünden “MYND Eskiz” seçildiyse metni ve dosyaları alır (sw.js bırakır) */
 export async function paylasilanAl(): Promise<{ metin: string; dosyalar: File[] } | null> {
@@ -155,5 +155,5 @@ export async function paylasilanAl(): Promise<{ metin: string; dosyalar: File[] 
   try { const c = await caches.open('mynd-paylasim'), metin = (await (await c.match('./paylasim/metin'))?.text()) ?? '', dosyalar: File[] = []; for (const k of await c.keys()) if (/\/paylasim\/\d+$/.test(k.url)) { const r = (await c.match(k))!, b = await r.blob(); dosyalar.push(new File([b], decodeURIComponent(r.headers.get('x-ad') ?? 'dosya'), { type: b.type })); } await caches.delete('mynd-paylasim'); return { metin, dosyalar }; } catch { return null; }
 }
 export async function paylasilanEkle(app: App, metin: string): Promise<void> {
-  const l = parseAi(metin), b = eldenOku(); if (b && app.rec<Prop>(b.yer[2])) await app.go(...b.yer, true); if (!app.prop) throw new Error('Yanıtın ekleneceği öneri açık değil. Önce projeyi aç, sonra yeniden paylaş.'); await app.addAi(l, b?.servis ?? 'ai');
+  const l = parseAi(metin), b = eldenOku(); if (b && app.rec<Prop>(b.yer[2])) await app.go(...b.yer, true); if (!app.prop) throw new Error('Yanıtın ekleneceği öneri açık değil. Önce projeyi aç, sonra yeniden paylaş.'); await app.addAi(l, b ? 'claude' : 'ai');
 }
