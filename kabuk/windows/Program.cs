@@ -82,7 +82,7 @@ namespace Mynd.Eskiz {
         c.Navigate(Adres); w.Focus();
       } catch (WebView2RuntimeNotFoundException) {
         if (MessageBox.Show(this, "MYND Eskiz, Microsoft’un ücretsiz WebView2 bileşenini kullanır ve bu bilgisayarda yok.\n\nTamam deyince indirme sayfası açılır. Kurduktan sonra MYND Eskiz’i yeniden aç.", "MYND Eskiz", MessageBoxButtons.OKCancel, MessageBoxIcon.Information) == DialogResult.OK) Disarda("https://go.microsoft.com/fwlink/p/?LinkId=2124703"); kapanir = true; Close();
-      } catch (Exception e) { MessageBox.Show(this, "MYND Eskiz açılamadı.\n\n" + e.Message, "MYND Eskiz", MessageBoxButtons.OK, MessageBoxIcon.Error); kapanir = true; Close(); }
+      } catch (Exception e) { Program.Gunluk(e); MessageBox.Show(this, "MYND Eskiz açılamadı.\n\n" + e.Message, "MYND Eskiz", MessageBoxButtons.OK, MessageBoxIcon.Error); kapanir = true; Close(); }
     }
     static string Www => Path.Combine(Application.StartupPath, "www");
     static bool Bizim(string u) => Uri.TryCreate(u, UriKind.Absolute, out var x) && x.Scheme == "https" && x.Host == Host;
