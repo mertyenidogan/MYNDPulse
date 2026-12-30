@@ -26,7 +26,7 @@ public class Ana extends Activity {
   private final ExecutorService is = Executors.newCachedThreadPool(); private final List<Intent> gelen = new ArrayList<Intent>(); private volatile ServerSocket dinleyen;
 
   @Override protected void onCreate(Bundle b) {
-    super.onCreate(b); deneme = (getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0; File[] kalan = getCacheDir().listFiles(); if (kalan != null) for (File f : kalan) if (f.getName().startsWith("ara-") || f.getName().startsWith("gelen-")) f.delete(); if (b == null) gelenAl(getIntent());
+    super.onCreate(b); deneme = (getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0; File[] kalan = getCacheDir().listFiles(); if (kalan != null) for (File f : kalan) if (f.getName().startsWith("ara-") || f.getName().startsWith("gelen-")) f.delete(); if (getFilesDir().getUsableSpace() < 500L << 20) soz("Cihazda yer çok azaldı. Çizimlerin için yer aç ve yedek al."); if (b == null) gelenAl(getIntent());
     kok = new FrameLayout(this); kok.setBackgroundColor(0xFFEEF1F6); setContentView(kok); ekran(); sayfa();
   }
 
