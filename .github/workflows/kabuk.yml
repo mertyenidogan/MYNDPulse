@@ -1,0 +1,59 @@
+# Kurulu programları derler ve gerçek Windows'ta, sanal Android tablette dener. Buradaki .apk geçici anahtarla imzalıdır, dağıtılmaz.
+name: Program
+on:
+  workflow_dispatch:
+  push:
+    paths: ['kabuk/**', 'tests/kabuk/**', 'src/kabuk.ts', '.github/workflows/kabuk.yml']
+permissions: { contents: read }
+concurrency: { group: 'program-${{ github.ref }}', cancel-in-progress: true }
+jobs:
+  derle:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: sudo apt-get update -q && sudo apt-get install -yq --no-install-recommends nsis aapt zipalign apksigner dalvik-exchange python3-pil
+      - run: npm ci
+      - run: npm run kabuk && node kabuk/yap.mjs android --deneme
+      - uses: actions/upload-artifact@v4
+        with: { name: program, path: 'dist-kabuk/MYND-Eskiz*', retention-days: 3 }
+  windows:
+    needs: derle
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: program, path: program }
+      - run: npm install --prefix tests/kabuk --no-save --no-package-lock playwright-core@1
+      - run: node tests/kabuk/windows.mjs program/MYND-Eskiz-Kur.exe
+        env: { SS: ss }
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: windows-goruntu, path: ss, retention-days: 3 }
+  android:
+    needs: derle
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: program, path: program }
+      - run: npm install --prefix tests/kabuk --no-save --no-package-lock playwright-core@1
+      - name: Sanal tablet
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules; sudo udevadm control --reload-rules; sudo udevadm trigger --name-match=kvm
+          B="$ANDROID_HOME/cmdline-tools/latest/bin"; R='system-images;android-34;google_apis;x86_64'; echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"; echo "$ANDROID_HOME/emulator" >> "$GITHUB_PATH"
+          yes | "$B/sdkmanager" --licenses > /dev/null || true; "$B/sdkmanager" emulator platform-tools "$R" > /dev/null
+          echo no | "$B/avdmanager" create avd -n tablet -k "$R" -d pixel_tablet
+          nohup "$ANDROID_HOME/emulator/emulator" -avd tablet -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 4096 -cores 4 > emulator.log 2>&1 &
+          timeout 300 "$ANDROID_HOME/platform-tools/adb" wait-for-device; for i in $(seq 100); do [ "$("$ANDROID_HOME/platform-tools/adb" shell getprop sys.boot_completed | tr -d '\r')" = 1 ] && break; sleep 3; done
+          for k in window_animation_scale transition_animation_scale animator_duration_scale; do "$ANDROID_HOME/platform-tools/adb" shell settings put global $k 0; done
+          "$ANDROID_HOME/platform-tools/adb" shell 'echo "chrome --disable-fre --no-first-run --no-default-browser-check" > /data/local/tmp/chrome-command-line'; "$ANDROID_HOME/platform-tools/adb" shell am set-debug-app --persistent com.android.chrome; "$ANDROID_HOME/platform-tools/adb" shell input keyevent 82; sleep 10
+      - run: node tests/kabuk/android.mjs program/MYND-Eskiz-deneme.apk program/MYND-Eskiz.apk
+        env: { SS: ss }
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: android-goruntu, path: ss, retention-days: 3 }

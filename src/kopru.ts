@@ -7,6 +7,7 @@
  */
 import { app as APP, type App } from './app';
 import type { Istek } from './ai-servis';
+import { b64 } from './kabuk';
 import { parseAi, YONERGE } from './core/ai';
 import { bimMd } from './core/ai';
 import type { AiIstek, Kopru, Prop } from './core/types';
@@ -35,7 +36,6 @@ export async function kopruKlasor(is: { yol: string } | 'sec' | 'ac'): Promise<K
 }
 /** Dosyayı çıktı klasörüne yazar, yerini döner */
 export async function kopruYaz(ad: string, veri: Blob): Promise<string> { const r = await fetch(ADRES + '/cikti/' + encodeURIComponent(ad), { method: 'POST', headers: { ...bas(), 'Content-Type': 'application/octet-stream' }, body: veri }), j = await r.json().catch(() => null); if (!r.ok) throw new Error(j?.hata ?? `Köprü ${r.status} hatası verdi.`); return String(j.yol); }
-const b64 = (b: Blob) => new Promise<string>((ok, no) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(',')[1] ?? ''); r.onerror = () => no(r.error); r.readAsDataURL(b); });
 
 export async function kopruSor(q: Istek): Promise<string> {
   let r: Response; try { r = await fetch(ADRES + '/sor', { method: 'POST', headers: { ...bas(), 'Content-Type': 'application/json' }, signal: q.sinyal, body: JSON.stringify({ servis: 'claude', metin: YONERGE + '\n\n' + q.metin, gorsel: await b64(q.gorsel) }) }); } catch (e) { if ((e as Error).name === 'AbortError') throw e; hal = null; throw new Error(YOK); }

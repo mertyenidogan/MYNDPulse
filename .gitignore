@@ -1,6 +1,10 @@
 node_modules/
 dist/
 dist-tek/
+dist-kabuk/
 tests/e2e/cikti/
 *.local
 .env*
+*.p12
+*.apk
+*.exe

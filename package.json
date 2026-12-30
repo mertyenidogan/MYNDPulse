@@ -8,6 +8,7 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build && node scripts/yapi.mjs",
     "build:tek": "tsc --noEmit && vite build --mode tek && node scripts/tek-dosya.mjs",
+    "kabuk": "npm run build && node kabuk/yap.mjs",
     "preview": "vite preview",
     "test": "vitest run",
     "e2e": "node tests/e2e/run.mjs"

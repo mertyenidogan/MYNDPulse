@@ -3,15 +3,16 @@ import type { App } from '../app';
 import type { Canli, Editor, Peer } from '../canvas/editor';
 import { openLocal, silLocal } from '../core/local';
 import type { Project, XY } from '../core/types';
+import { KABUK } from '../kabuk';
 import { yayinda, yetenek } from '../platform';
 import { IzinHatasi, Sync, type Remote } from './engine';
-import { depoAdi, GIRISSIZ, girisOlur, Google, googleaGit, googleClient, hesapDegisince, hesapKapat, silinecek, type Hesap } from './google';
+import { depoAdi, GIRISSIZ, girisOlur, Google, googleaGit, googleClient, hesapDegisince, hesapKapat, kabukGiris, kabukUnut, silinecek, type Hesap } from './google';
 import { ArtifactRemote, DriveRemote, FolderRemote } from './remotes';
 
 export type Tur = 'yok' | 'drive' | 'klasor' | 'yayin';
 const TUR = 'mynd-eskiz-esitleme';
 const turOku = () => { try { return localStorage.getItem(TUR) ?? ''; } catch { return ''; } }, turYaz = (v: Tur | '') => { try { if (v) localStorage.setItem(TUR, v); else localStorage.removeItem(TUR); } catch { /* özel sekme */ } };
-export const klasorVar = () => typeof (globalThis as any).showDirectoryPicker === 'function' && !yayinda();
+export const klasorVar = () => typeof (globalThis as any).showDirectoryPicker === 'function' && !yayinda() && KABUK !== 'android';
 
 export class Baglanti {
   tur: Tur = 'yok'; ad = ''; hesap: Hesap | null = null; nobetci = true; private g: Google | null = null; private birak: (() => void) | null = null; private n = 0;
@@ -50,17 +51,18 @@ export class Baglanti {
   /** Sayfa Google'a gider, dönünce program girilen hesapla açılır. ayni: hesap sorulmadan oturum yenilenir. Sorulacak bir şey varsa gitmez, false döner. */
   async gir(ayni = false, soruldu = false) {
     if (!googleClient()) throw new Error('Google girişi bu kurulumda henüz açılmadı. Bir kerelik ayar gerekiyor: Ayarlar → Hesap.'); await this.app.repo.flush();
-    const not = soruldu ? '' : await this.gidisNotu(ayni); this.gidis = not ? { not, ayni } : null; if (not) { this.app.changed(); return false; } googleaGit(ayni ? this.hesap?.eposta : ''); return true;
+    const not = soruldu ? '' : await this.gidisNotu(ayni); this.gidis = not ? { not, ayni } : null; if (not) { this.app.changed(); return false; }
+    if (KABUK) { this.app.changed(); const h = await kabukGiris(ayni ? this.hesap?.eposta : ''); if (h.id === this.sahip?.id) { await this.app.sync?.run(); return false; } this.durdur(); await this.app.repo.flush(); location.reload(); return true; } googleaGit(ayni ? this.hesap?.eposta : ''); return true;
   }
   private async drive(h: Hesap) { this.hesap = h; this.tur = 'drive'; this.g = new Google(h); this.durum('calisiyor'); await this.ac(new DriveRemote(this.g.token, h.id)); this.app.changed(); }
   /** Bu tarayıcı oturumu kendi kendine yenileyebiliyor mu: ilk girişten sonra öğrenilir, bir saat sonra sürpriz olmaz */
-  yokla() { void this.g?.yenile().catch(() => {}); }
+  yokla() { if (!KABUK) void this.g?.yenile().catch(() => {}); }
   /** Drive'a henüz gitmemiş değişiklik sayısı */
   async bekleyen() { if (!this.hesap) return 0; const d = await this.app.repo.dirty('drive:' + this.hesap.id); return d.blobs.length + [...d.docs.values()].reduce((a, b) => a + b.length, 0); }
   /** Hesaptan çıkar. Çizimler hesabın Drive'ında durur; bu cihazdaki kopya istenirse silinir, istenmezse aynı hesapla girilince geri gelir */
   async cikis(sil = false) {
     const h = this.hesap; if (!h) return; await this.app.repo.flush(); if (sil && (await this.bekleyen())) throw new Error('Drive’a gitmemiş değişiklikler var; bu cihazdaki kopya silinmedi.');
-    this.durdur(); if (sil && this.app.repo.local.kalici) silinecek(depoAdi(h)); hesapKapat(sil ? h.id : undefined); this.app.setPrefs({ route: {}, ...(this.app.prefs.ad === h.ad ? { ad: '' } : {}) }); this.app.repo.close(); location.reload();
+    this.durdur(); if (KABUK) await kabukUnut(h).catch(() => {}); if (sil && this.app.repo.local.kalici) silinecek(depoAdi(h)); hesapKapat(sil ? h.id : undefined); this.app.setPrefs({ route: {}, ...(this.app.prefs.ad === h.ad ? { ad: '' } : {}) }); this.app.repo.close(); location.reload();
   }
 
   /** Girmeden önce bu cihazda çizilmiş projelerin adları */

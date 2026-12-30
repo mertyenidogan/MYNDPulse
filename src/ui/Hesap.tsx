@@ -1,6 +1,7 @@
 /** Hesap: Google ile giriş, hesap kartı, çıkış. Eşitlemenin durumu da hesap düğmesinin noktasında görünür. */
 import { useEffect, useState } from 'preact/hooks';
 import { girisOlur, googleClient } from '../sync/google';
+import { KABUK } from '../kabuk';
 import { yukle, yukleOlur } from '../yukle';
 import { Ikon } from './ikon';
 import { durumYazi } from './pencereler';
@@ -13,7 +14,7 @@ export function GoogleGir({ ad = 'Google ile giriş yap', ayni = false }: { ad?:
   // Geri tuşuyla dönülürse sayfa bellekten açılabilir: düğme basılı kalmasın
   useEffect(() => { const f = () => setM(false); addEventListener('pageshow', f); return () => removeEventListener('pageshow', f); }, []);
   if (!googleClient()) return <p class="ipucu">Google girişi bu kurulumda henüz açılmadı; bir kerelik ayarı var. <button type="button" class="baglanti" onClick={() => ui.pen('ayar')}>Ayarı aç</button></p>;
-  return <button type="button" class="d google" disabled={m} onClick={() => { setM(true); ui.bag.gir(ayni).then((g) => { if (!g) setM(false); }).catch((e) => { a.hata(e); setM(false); }); }}><G />{m ? 'Google açılıyor…' : ad}</button>;
+  return <button type="button" class="d google" disabled={m && !KABUK} onClick={() => { setM(true); ui.bag.gir(ayni).then((g) => { if (!g) setM(false); }).catch((e) => { if (e?.name === 'AbortError') return; a.hata(e); setM(false); }); }}><G />{m ? (KABUK ? 'Tarayıcıda devam et…' : 'Google açılıyor…') : ad}</button>;
 }
 function Resim({ b }: { b: number }) {
   const h = useUi().bag.hesap!, [yok, setYok] = useState(false), harf = (h.ad || h.eposta || '?').trim()[0].toLocaleUpperCase('tr');

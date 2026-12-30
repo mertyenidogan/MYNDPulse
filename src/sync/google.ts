@@ -2,21 +2,31 @@
  * Google oturumu. Girişte sayfa Google'a gider, `oturum.html` üzerinden döner; açılır pencere kullanılmaz, çünkü tablette
  * ve kurulu uygulamada sık engellenir. Google'ın verdiği jeton bir saat geçerlidir. Süresi dolmadan görünmeyen bir çerçevede
  * yenilenir; tarayıcı çerçevede Google çerezini vermiyorsa sayfa açılışta bir kez gidip gelir; o da olmazsa bir dokunuş ister.
+ * Kurulu programda (KABUK) giriş cihazın kendi tarayıcısında yapılır ve Google kalıcı bir yenileme anahtarı verir: anahtarı kabuk saklar.
  */
 import { silLocal } from '../core/local';
 import { rid } from '../core/merge';
+import { KABUK, kabuk } from '../kabuk';
 import { TEK } from '../platform';
 import { IzinHatasi } from './engine';
 
 const KAPSAM = 'https://www.googleapis.com/auth/drive.file', SAYFA = 'https://accounts.google.com/o/oauth2/v2/auth';
-const A = { cid: 'mynd-eskiz-google-client', tok: 'mynd-eskiz-google-oturum', bek: 'mynd-eskiz-google-bekleyen', cer: 'mynd-eskiz-google-cerceve', def: 'mynd-eskiz-hesaplar', don: 'mynd-eskiz-donus', sil: 'mynd-eskiz-silinecek' };
+const A = { cid: 'mynd-eskiz-google-client', tok: 'mynd-eskiz-google-oturum', bek: 'mynd-eskiz-google-bekleyen', cer: 'mynd-eskiz-google-cerceve', def: 'mynd-eskiz-hesaplar', don: 'mynd-eskiz-donus', sil: 'mynd-eskiz-silinecek', uyg: 'mynd-eskiz-google-uygulama', yeni: 'mynd-eskiz-yeni-giris' };
 const oku = (k: string) => { try { return localStorage.getItem(k) ?? ''; } catch { return ''; } }, yaz = (k: string, v: string) => { try { if (v) localStorage.setItem(k, v); else localStorage.removeItem(k); } catch { /* özel sekme */ } };
 const coz = <T>(k: string): T | null => { try { return JSON.parse(oku(k)) as T; } catch { return null; } };
 
 const HAZIR = (import.meta.env.VITE_GOOGLE_CLIENT_ID as string | undefined) || '';
+/** Kurulu programın istemcisi “Masaüstü uygulaması” türündedir; Google bu türün “gizli” alanını gizli saymaz */
+interface Uyg { id: string; gizli: string }
+const UYG: Uyg = { id: (import.meta.env.VITE_GOOGLE_APP_ID as string | undefined) || '', gizli: (import.meta.env.VITE_GOOGLE_APP_SECRET as string | undefined) || '' }, uyg = (): Uyg | null => (UYG.id ? UYG : coz<Uyg>(A.uyg));
 /** Kimlik programla birlikte geldiyse cihazda sorulmaz */
-export const clientHazir = () => !!HAZIR;
-export const googleClient = () => HAZIR || oku(A.cid);
+export const clientHazir = () => !!(KABUK ? UYG.id : HAZIR);
+export const googleClient = () => (KABUK ? uyg()?.id ?? '' : HAZIR || oku(A.cid));
+/** Google'dan indirilen istemci dosyasını (client_secret_….json) okur */
+export function googleDosyasi(t: string) {
+  let j: any; try { j = JSON.parse(t); } catch { /* aşağıda söylenir */ } if (j?.web) throw new Error('Bu dosya “Web uygulaması” türünde. İstemciyi “Masaüstü uygulaması” türünde oluşturup onun dosyasını seç.');
+  const i = j?.installed; if (!/\.apps\.googleusercontent\.com$/.test(i?.client_id ?? '') || !i.client_secret) throw new Error('Bu dosya Google istemci dosyası değil. Adı client_secret ile başlar.'); yaz(A.uyg, JSON.stringify({ id: i.client_id, gizli: i.client_secret }));
+}
 export const googleClientYaz = (v: string) => yaz(A.cid, v.trim());
 /** Google girişi yalnızca yayınlanmış programda olur: claude.ai sayfası ve tek dosyalık kopya Google'a gidip dönemez */
 export const girisOlur = () => !TEK && /^https?:$/.test(location.protocol);
@@ -69,6 +79,22 @@ async function kimlik(v: string): Promise<Hesap> {
 const SOZ: Record<string, string> = { access_denied: 'Google girişi tamamlanmadı: izin verilmedi.', kapsam: 'Drive kutusu işaretlenmedi. Yeniden girip Drive iznini aç.', bos: 'Google girişi tamamlanmadı.', state: 'Giriş süresi doldu. Yeniden dene.' };
 const DOKUN = 'Google oturumunu yenilemek için dokun.';
 
+/* ---- kurulu program: cihazın tarayıcısında giriş ---- */
+const url64 = (u: Uint8Array) => btoa(String.fromCharCode(...u)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''), anahtarAdi = (id: string) => 'google-' + id;
+async function jetonAl(v: Record<string, string>): Promise<{ j: Jeton; yenileme?: string; kapsam: string }> {
+  const u = uyg()!, r = await kabuk<{ durum: number; metin: string }>('gonder', { url: 'https://oauth2.googleapis.com/token', govde: new URLSearchParams({ client_id: u.id, client_secret: u.gizli, ...v }).toString() }); let d: any = {}; try { d = JSON.parse(r.metin); } catch { /* durum yeter */ }
+  if (r.durum !== 200 || !d.access_token) throw Object.assign(new Error(`Google oturum vermedi (${d.error ?? r.durum}).`), { kod: d.error }); return { j: { v: d.access_token, son: Date.now() + (Number(d.expires_in) || 3600) * 1000 }, yenileme: d.refresh_token, kapsam: d.scope ?? '' };
+}
+/** Tarayıcıyı açar, kişi girince kabuğun dinlediği yerel adrese döner. Dönen hesap etkin yapılır; başka bir hesapsa sayfa yeniden açılmalıdır. */
+export async function kabukGiris(eposta = ''): Promise<Hesap> {
+  const u = uyg()!, n = rid(24), dog = url64(crypto.getRandomValues(new Uint8Array(48))), oz = url64(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(dog)))), a = new URL(SAYFA);
+  for (const [k, v] of Object.entries({ client_id: u.id, redirect_uri: 'http://127.0.0.1:__PORT__', response_type: 'code', scope: KAPSAM, state: n, code_challenge: oz, code_challenge_method: 'S256', access_type: 'offline', prompt: eposta ? 'consent' : 'select_account consent', ...(eposta ? { login_hint: eposta } : {}) })) a.searchParams.set(k, v);
+  const d = await kabuk<{ sorgu: string; port: number }>('giris', { url: a.href }), q = new URLSearchParams(d.sorgu), hata = q.get('error'), kod = q.get('code'); if (q.get('state') !== n) throw new Error(SOZ.state); if (hata || !kod) throw new Error(SOZ[hata ?? 'bos'] ?? `Google girişi tamamlanmadı: ${hata}`);
+  const t = await jetonAl({ grant_type: 'authorization_code', code: kod, code_verifier: dog, redirect_uri: `http://127.0.0.1:${d.port}` }); if (!t.kapsam.split(' ').includes(KAPSAM)) throw new Error(SOZ.kapsam);
+  const h = await kimlik(t.j.v), eski = aktifHesap(); if (t.yenileme) await kabuk('sakla', { ad: anahtarAdi(h.id), deger: t.yenileme }); if (h.id !== eski?.id) try { sessionStorage.setItem(A.yeni, JSON.stringify(eski)); } catch { /* özel sekme */ } Google.yaz(h, t.j); hesapAc(h); return h;
+}
+export const kabukUnut = (h: Hesap) => kabuk('sakla', { ad: anahtarAdi(h.id), deger: null });
+
 /** Jetonu tutar, süresi dolmadan yeniler. Jeton hesabın kimliğiyle saklanır; başka hesabınki kullanılmaz. */
 export class Google {
   constructor(readonly h: Hesap) {}
@@ -83,12 +109,13 @@ export class Google {
   private is: Promise<void> | null = null; private olmadi = 0;
   yenile(simdi = false): Promise<void> { return (this.is ??= this.yap(simdi).finally(() => (this.is = null))); }
   private async yap(simdi: boolean) {
-    if (!googleClient()) throw new IzinHatasi('Google istemci kimliği eksik. Ayarlar’dan gir.'); if (navigator.onLine === false) throw new Error('İnternet bağlantısı yok.');
+    if (!googleClient()) throw new IzinHatasi('Google istemci kimliği eksik. Ayarlar’dan gir.'); if (navigator.onLine === false) throw new Error('İnternet bağlantısı yok.'); if (KABUK) return this.kabukta();
     if (!simdi && Date.now() - this.olmadi < (oku(A.cer) ? 600_000 : 60_000)) throw new IzinHatasi(DOKUN); const d = await cercevede(this.h.eposta);
     if (!d.j) { if (d.hata === 'sure' && !(await ulasilir())) throw new Error('Google’a ulaşılamadı.'); if (!oku(A.cer)) yaz(A.cer, 'yok'); this.olmadi = Date.now(); throw new IzinHatasi(DOKUN); }
     if ((await kimlik(d.j.v)).id !== this.h.id) { this.olmadi = Date.now(); throw new IzinHatasi('Google başka bir hesapla yanıt verdi. Yeniden gir.'); }
     yaz(A.cer, ''); this.olmadi = 0; Google.yaz(this.h, d.j);
   }
+  private async kabukta() { const y = await kabuk<string | null>('oku', { ad: anahtarAdi(this.h.id) }); if (!y) throw new IzinHatasi(DOKUN); try { Google.yaz(this.h, (await jetonAl({ grant_type: 'refresh_token', refresh_token: y })).j); } catch (e) { if ((e as any).kod === 'invalid_grant') throw new IzinHatasi('Google oturumu sona erdi. Yeniden gir.'); throw e; } }
 }
 
 /**
@@ -97,6 +124,7 @@ export class Google {
  */
 export async function oturumBaslat(kal = false): Promise<{ hata?: string; yeni?: boolean; onceki?: Hesap | null }> {
   if (!girisOlur()) return {};
+  if (KABUK) { let y: string | null = null; try { y = sessionStorage.getItem(A.yeni); sessionStorage.removeItem(A.yeni); } catch { /* özel sekme */ } return y ? { yeni: true, onceki: JSON.parse(y) } : {}; }
   let h = ''; try { h = sessionStorage.getItem(A.don) ?? ''; sessionStorage.removeItem(A.don); } catch { /* özel sekme */ }
   const b = coz<{ n: string; sessiz: boolean; at: number }>(A.bek), eski = aktifHesap();
   if (h) {

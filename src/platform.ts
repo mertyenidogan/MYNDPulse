@@ -1,4 +1,5 @@
-/** Çalıştığı yer: kurulabilir uygulama (PWA) ya da claude.ai yayını. Fark yalnızca burada bilinir. */
+/** Çalıştığı yer: tarayıcı, kurulu program (bkz. kabuk.ts) ya da claude.ai yayını. */
+import { dosyaVer, KABUK, kabuk } from './kabuk';
 declare const __TEK__: boolean;
 declare const __SURUM__: string;
 export const TEK = __TEK__;
@@ -26,6 +27,9 @@ export async function kopyala(t: string): Promise<boolean> {
   try { await navigator.clipboard.writeText(t); return true; } catch { /* eski yol */ }
   const x = document.createElement('textarea'); x.value = t; x.style.cssText = 'position:fixed;opacity:0'; document.body.append(x); x.select(); let ok = false; try { ok = document.execCommand('copy'); } catch { /* olmadı */ } x.remove(); return ok;
 }
+/** Panodaki metin */
+export const panoOkunur = () => !!KABUK || (!yayinda() && typeof navigator.clipboard?.readText === 'function');
+export const panoOku = () => (KABUK ? kabuk<string>('pano') : navigator.clipboard.readText());
 export async function gorselKopyala(p: Promise<Blob>): Promise<boolean> { try { await navigator.clipboard.write([new ClipboardItem({ 'image/png': p })]); return true; } catch { return false; } }
-export const paylasilir = () => !yayinda() && typeof navigator.canShare === 'function' && navigator.canShare({ files: [new File(['x'], 'x.png', { type: 'image/png' })] });
-export async function paylas(baslik: string, metin: string, dosyalar: File[]): Promise<boolean> { try { await navigator.share({ title: baslik, text: metin, files: dosyalar }); return true; } catch (e) { if ((e as Error).name === 'AbortError') return false; throw e; } }
+export const paylasilir = () => KABUK ? KABUK === 'android' : !yayinda() && typeof navigator.canShare === 'function' && navigator.canShare({ files: [new File(['x'], 'x.png', { type: 'image/png' })] });
+export async function paylas(baslik: string, metin: string, dosyalar: File[]): Promise<boolean> { if (KABUK) { await kabuk('paylas', { baslik, metin, dosyalar: await Promise.all(dosyalar.map((f) => dosyaVer(f.name, f))) }); return true; } try { await navigator.share({ title: baslik, text: metin, files: dosyalar }); return true; } catch (e) { if ((e as Error).name === 'AbortError') return false; throw e; } }
