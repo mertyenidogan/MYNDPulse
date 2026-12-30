@@ -1,33 +1,30 @@
-# Geçici: sanal tabletteki donma yeni sürüme mi ait, sanal tabletin kendisine mi? Aynı deneme eski ve yeni uygulamayla üçer kez.  (ikinci tur: kapanma nedeni)
+# Geçici: Google Play Hizmetleri ölünce Android uygulamamızı da kapatıyor. Bağı hangi sayfa içeriği kurduruyor?
 name: Tablet donması
 on: { push: { paths: ['.github/workflows/tablet-donma.yml'] } }
 permissions: { contents: read }
 jobs:
-  derle:
+  bag:
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    strategy: { matrix: { include: [{ surum: yeni, ref: '' }, { surum: eski, ref: 40d54eee7eaa4ca22a1bb5b54c64061a72f3e62b }] } }
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
-        with: { ref: '${{ matrix.ref }}', fetch-depth: 0 }
       - uses: actions/setup-node@v4
         with: { node-version: 22, cache: npm }
       - run: sudo apt-get update -q && sudo apt-get install -yq --no-install-recommends aapt zipalign apksigner dalvik-exchange python3-pil
       - run: npm ci
-      - run: npm run build && node kabuk/yap.mjs android && node kabuk/yap.mjs android --deneme
-      - uses: actions/upload-artifact@v4
-        with: { name: 'program-${{ matrix.surum }}', path: 'dist-kabuk/MYND-Eskiz*', retention-days: 1 }
-  tablet:
-    needs: derle
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    strategy: { fail-fast: false, matrix: { surum: [yeni, eski], kez: [1, 2, 3, 4] } }
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with: { name: 'program-${{ matrix.surum }}', path: program }
-      - run: npm install --prefix tests/kabuk --no-save --no-package-lock playwright-core@1
-      - run: sudo apt-get install -yq python3-pil || (sudo apt-get update -q && sudo apt-get install -yq python3-pil)
+      - name: Sayfalar
+        run: |
+          npm run build; mkdir -p cesit; cp -r dist dist-asil
+          node kabuk/yap.mjs android --deneme && cp dist-kabuk/MYND-Eskiz-deneme.apk cesit/0-asil.apk
+          B='<!DOCTYPE html><html lang="tr"><meta charset="utf-8"><title>d</title><body>'
+          yap() { rm -rf dist; mkdir dist; printf '%s%s' "$B" "$2" > dist/index.html; node kabuk/yap.mjs android --deneme > /dev/null && cp dist-kabuk/MYND-Eskiz-deneme.apk "cesit/$1.apk"; }
+          yap 1-bos ''
+          yap 2-metin 'Merhaba dünya'
+          yap 3-sistem '<p style="font-family:system-ui">Merhaba dünya</p>'
+          yap 4-segoe '<p style="font-family:Segoe UI Variable Text,Segoe UI">Merhaba dünya</p>'
+          yap 5-archivo '<p style="font-family:Archivo">Merhaba dünya</p>'
+          yap 6-mono '<p style="font-family:monospace">Merhaba dünya</p>'
+          ls -la cesit
       - name: Sanal tablet
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules; sudo udevadm control --reload-rules; sudo udevadm trigger --name-match=kvm
@@ -40,5 +37,13 @@ jobs:
           for i in $(seq 100); do [ "$("$ANDROID_HOME/platform-tools/adb" shell getprop sys.boot_completed | tr -d '\r')" = 1 ] && break; sleep 3; done
           for k in window_animation_scale transition_animation_scale animator_duration_scale; do "$ANDROID_HOME/platform-tools/adb" shell settings put global $k 0; done
           "$ANDROID_HOME/platform-tools/adb" shell 'echo "chrome --disable-fre --no-first-run --no-default-browser-check" > /data/local/tmp/chrome-command-line'; "$ANDROID_HOME/platform-tools/adb" shell am set-debug-app --persistent com.android.chrome; "$ANDROID_HOME/platform-tools/adb" shell input keyevent 82; sleep 10
-      - run: node tests/kabuk/android.mjs program/MYND-Eskiz-deneme.apk program/MYND-Eskiz.apk
-        env: { SS: ss }
+      - name: Ölç
+        run: |
+          adb root; sleep 3; adb wait-for-device; P=com.mynd.eskiz
+          for f in cesit/*.apk; do
+            echo "=== $f"; adb uninstall $P > /dev/null 2>&1; adb logcat -c; adb install -r "$f" > /dev/null; adb shell am start -W -n $P/.Ana > /dev/null; sleep 7
+            I=$(adb shell pidof $P | tr -d '\r'); echo "süreç $I"; echo "bağ: $(adb shell dumpsys activity providers com.google.android.gms/.fonts.provider.FontsProvider | grep -i mynd | head -3)"
+            echo "açık dosyalar:"; adb shell "ls -l /proc/$I/fd" | grep -i 'font\|gms' | grep -v '/system/fonts' | sed 's/.*-> //' | sort | uniq -c | head -12
+            adb logcat -d -v time | grep -iE 'font' | grep -v 'am_\|GnssM' | cut -c1-240 | head -12
+            G=$(adb shell pidof com.google.android.gms.persistent | tr -d '\r'); adb shell kill -9 $G; sleep 4; Y=$(adb shell pidof $P | tr -d '\r'); [ "$Y" = "$I" ] && echo "SONUÇ $f: yaşıyor" || echo "SONUÇ $f: KAPANDI"; sleep 8
+          done
