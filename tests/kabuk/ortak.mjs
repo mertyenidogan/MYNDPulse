@@ -16,4 +16,6 @@ export const iste = (p, is, v = {}) => p.evaluate(([is, v]) => new Promise((ok, 
 export const kaydet = (p, ad, boy = 6, c = 100) => p.evaluate(([ad, boy, c]) => { const u = new Uint8Array(boy).fill(c); for (let i = 0; i < boy; i += 97) u[i] = i % 251; return __mynd.dosyaKaydet(ad, new Blob([u])); }, [ad, boy, c]);
 export const ozet = (b) => { let h = 0; for (let i = 0; i < b.length; i += 97) if (b[i] !== i % 251) h++; return h; };
 export const depo = (p) => p.evaluate(async () => { const e = await navigator.storage?.estimate?.(); return `kalıcı izin ${await navigator.storage?.persisted?.()}, yer ${Math.round((e?.quota ?? 0) / 1e9)} GB`; });
+/** Açık proje varken gelen DXF o projeye yeni kat olur */
+export const kat = (p) => p.evaluate(() => __mynd.app.allProjects().reduce((n, x) => n + __mynd.app.sheets(x.id).length, 0));
 export const hazir = (p) => bekle('program açılır', () => p.evaluate(() => !!window.__mynd?.app.hazir), 60000), say = (p) => p.evaluate(() => __mynd.app.els.reduce((o, e) => ((o[e.k] = (o[e.k] ?? 0) + 1), o), {}));
