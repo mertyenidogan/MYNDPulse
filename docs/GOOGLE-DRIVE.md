@@ -10,11 +10,16 @@ Google, girişi yapan programı tanımak için bir **istemci kimliği** ister. O
 
 ### Kurulu programda (.exe ve .apk)
 
-1. [console.cloud.google.com](https://console.cloud.google.com) adresinde yeni bir proje aç: “MYND Eskiz”. Tarayıcıdan kurulan program için daha önce açtıysan aynı projeyi kullan: Drive, dosyaları yalnız onları açan projeye gösterir; başka projeyle giren çizimleri göremez.
-2. **API’ler ve Hizmetler → Kitaplık** sayfasında **Google Drive API**’yi etkinleştir.
-3. **Google Auth Platform** sayfasında uygulama adını ve iletişim adresini gir. **Kitle**: Google Workspace’te **Dahili**; kişisel Gmail’de **Harici**, ardından **Uygulamayı yayınla**.
-4. **İstemciler → İstemci oluştur → Masaüstü uygulaması**. Oluşunca **JSON dosyasını indir**.
-5. Programda **Ayarlar → Hesap ve eşitleme → Google dosyasını seç** ile bu dosyayı göster. Her cihazda bir kez yapılır; dosyayı tablete kendine e-posta ya da Drive ile gönderebilirsin. Dosyayı bu herkese açık depoya koyma.
+Adımlar programda da **Ayarlar → Hesap ve eşitleme** altında bağlantılarıyla durur.
+
+1. [Yeni proje](https://console.cloud.google.com/projectcreate) aç: “MYND Eskiz”. Tarayıcıdan kurulan program için daha önce açtıysan aynı projeyi kullan: Drive, dosyaları yalnız onları açan projeye gösterir; başka projeyle giren çizimleri göremez.
+2. [Google Drive API](https://console.cloud.google.com/apis/library/drive.googleapis.com) sayfasında **Etkinleştir**.
+3. [Google Auth Platform](https://console.cloud.google.com/auth/overview) sayfasında **Başlayın**; uygulama adını ve e-postanı yaz. **Kitle**: kişisel Gmail’de **Harici**, Google Workspace’te **Dahili**.
+4. Harici seçtiysen [Kitle](https://console.cloud.google.com/auth/audience) sayfasında **Uygulamayı yayınla**. Yayınlanmazsa giriş yedi günde bir düşer.
+5. [İstemciler](https://console.cloud.google.com/auth/clients) sayfasında **İstemci oluştur → Masaüstü uygulaması**. Açılan pencerede **JSON dosyasını indir**.
+6. Programda **Google dosyasını seç** ile bu dosyayı göster. Her cihazda bir kez yapılır; dosyayı tablete kendi Drive’ınla gönderebilirsin. Dosyayı bu herkese açık depoya koyma.
+
+**Adımları Claude yapsın** düğmesi, 1–5. adımları Chrome’da senin yerine yapması için Claude’a verilecek metni kopyalar. Bilgisayarda Claude’un Chrome’a bağlı olması gerekir (Claude in Chrome); Google’a girişi sen yaparsın.
 
 Sonra **Google ile gir**: giriş cihazın kendi tarayıcısında açılır, bitince programa dönülür. Giriş kalıcıdır; oturum anahtarı Windows’ta kullanıcı hesabına bağlı şifrelemeyle, Android’de uygulamanın kendi alanında durur.
 

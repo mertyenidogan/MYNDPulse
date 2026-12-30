@@ -1,6 +1,30 @@
-# Claude bağlantısı
+# Claude ve ChatGPT bağlantısı
 
-Üç yol var. Hangisi hazırsa **AI’a sor** penceresi onu kendisi seçer.
+## Kurulu programda (Windows)
+
+Bu bilgisayardaki **Claude** ve **ChatGPT** programları MYND Eskiz’i kendileri görür: açık çizimi okur, önerilerini programa yeni öneri olarak ekler. Kopyala yapıştır gerekmez.
+
+1. MYND Eskiz’de **Ayarlar → Claude ve ChatGPT**.
+2. **Claude → Bağla**: Claude’da açılan pencerede **Yükle**’ye bas.
+3. **ChatGPT → Bağla**, sonra ChatGPT’yi tamamen kapatıp yeniden aç.
+4. Onlara yaz: “MYND Eskiz’de açık olan çizime bak, salon için iki yerleşim öner ve programa ekle.”
+
+| Araç | Ne yapar |
+| --- | --- |
+| `eskizi_oku` | Ekranda açık öneriyi görsel ve ölçülü metin olarak verir |
+| `oneri_ekle` | Okunan önerinin kopyası üzerine bir ya da birkaç yeni öneri ekler |
+| `projeleri_listele`, `pafta_ac` | Projeleri sayar, istenen paftayı ekrana getirir |
+| `bim_farki` | MYND BIM’e göre farkı kimlikleriyle verir |
+
+Çizimi değiştiren ya da silen araç yoktur. Kalem kâğıttayken istek bekler. Öneri, sen bu arada başka paftaya geçsen de okunan paftaya eklenir; aynı istek yinelenirse ikinci kez eklenmez.
+
+Program kapalıysa ilk istekte açılır. Bağlantı `MYND Eskiz.exe --mcp` ile kurulur (MCP, stdin/stdout); açık programla yalnız bu Windows kullanıcısının ulaşabildiği bir boru üzerinden konuşur, ağda bir şey dinlemez. Okunan çizim, hangi programa sorduysan onun hesabına gider. ChatGPT’nin ayar dosyası değişmeden önce `config.toml.mynd-yedek` adıyla yedeklenir; MYND Eskiz kaldırılırken eklenen bölüm de çıkarılır.
+
+Claude ve ChatGPT’nin web sayfası ile telefon uygulamaları bu bilgisayardaki programa ulaşamaz. Tablette çizilen, Google eşitlemesi açıksa bilgisayardaki programda da belirir ve oradan sorulur; ya da tablette **AI’a sor → Paylaş** kullanılır.
+
+## Tarayıcıda ve tablette
+
+Burada üç yol var. Hangisi hazırsa **AI’a sor** penceresi onu kendisi seçer.
 
 | Yol | Nerede | Ne ister |
 | --- | --- | --- |

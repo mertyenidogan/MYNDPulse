@@ -98,11 +98,20 @@ Section
 SectionEnd
 
 Section "Uninstall"
+  ExecWait '"$INSTDIR\${EXE}" --birak' ; ChatGPT'nin ayarında, artık olmayan programı arayan bölüm kalmasın
   Call un.Kapat
   nsExec::Exec 'taskkill /F /IM "${EXE}"' ; Claude ve ChatGPT'nin arka planda çalıştırdıkları
   Pop $0
+  StrCpy $1 0
+  biter:
   Sleep 300
+  ClearErrors
+  Delete "$INSTDIR\${EXE}"
   Delete "$INSTDIR\*.eski"
+  IfErrors 0 bitti
+  IntOp $1 $1 + 1
+  IntCmp $1 10 0 biter 0
+  bitti:
   Delete "$INSTDIR\araclar.json"
   Delete "$INSTDIR\MYND-Eskiz.mcpb"
   RMDir /r "$INSTDIR\www"
