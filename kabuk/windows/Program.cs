@@ -57,7 +57,7 @@ namespace Mynd.Eskiz {
   }
 
   class Pencere : Form {
-    const string Host = "mynd-eskiz.example", Adres = "https://" + Host + "/";
+    const string Host = "mynd-eskiz.example", Adres = "https://" + Host + "/index.html"; // klasör adresi (…/) sayfayı açmaz
     readonly WebView2 w = new WebView2 { Dock = DockStyle.Fill, DefaultBackgroundColor = Color.FromArgb(238, 241, 246) };
     readonly List<string> gelen = new List<string>(), okunan = new List<string>(); readonly bool deneme = Environment.GetEnvironmentVariable("MYND_ESKIZ_DENEME") == "1";
     bool hazir, kapanir; TcpListener dinleyen; FormBorderStyle eskiKenar; FormWindowState eskiHal;
@@ -71,7 +71,7 @@ namespace Mynd.Eskiz {
 
     async Task Basla() {
       try {
-        var ort = await CoreWebView2Environment.CreateAsync(null, Path.Combine(Program.Yer, "veri"), new CoreWebView2EnvironmentOptions { Language = "tr" }); await w.EnsureCoreWebView2Async(ort); CoreWebView2 c = w.CoreWebView2; CoreWebView2Settings a = c.Settings;
+        var ort = await CoreWebView2Environment.CreateAsync(null, Path.Combine(Program.Yer, "veri"), new CoreWebView2EnvironmentOptions(deneme ? Environment.GetEnvironmentVariable("MYND_ESKIZ_BAYRAK") : null, "tr")); await w.EnsureCoreWebView2Async(ort); CoreWebView2 c = w.CoreWebView2; CoreWebView2Settings a = c.Settings;
         a.AreDevToolsEnabled = deneme; a.IsStatusBarEnabled = false; a.IsZoomControlEnabled = false; a.IsPinchZoomEnabled = false; a.IsSwipeNavigationEnabled = false; a.AreBrowserAcceleratorKeysEnabled = false; a.IsPasswordAutosaveEnabled = false; a.IsGeneralAutofillEnabled = false;
         string surum = File.GetLastWriteTimeUtc(Path.Combine(Www, "index.html")).Ticks.ToString(); if (Ayar.Oku("surum") != surum) { await c.Profile.ClearBrowsingDataAsync(CoreWebView2BrowsingDataKinds.DiskCache); Ayar.Yaz("surum", surum); } // yeni sürüm kurulunca eski sayfa önbellekten gelmesin
         c.SetVirtualHostNameToFolderMapping(Host, Www, CoreWebView2HostResourceAccessKind.DenyCors);

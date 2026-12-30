@@ -6,7 +6,7 @@ const kac = (s) => String(s).replace(/%/g, '%25').replace(/\r/g, '%0D').replace(
 /** Görüntüyü küçültüp iş günlüğüne yazar: GitHub'ın dosya deposuna ulaşamayan da görebilsin */
 export const gunluge = (ad, jpg) => { const s = jpg.toString('base64'); for (let i = 0; i < s.length; i += 16000) console.log(`@@${ad} ${i / 16000} ${s.slice(i, i + 16000)}`); };
 const satir = []; let kaldi = 0;
-export async function adim(ad, f) { const t = Date.now(); try { const v = await f(); satir.push(`GEÇTİ  ${ad}${v ? ': ' + v : ''} (${((Date.now() - t) / 1000).toFixed(1)} sn)`); } catch (e) { kaldi++; satir.push(`KALDI  ${ad}: ${e.message.slice(0, 3500)}`); } console.log(satir.at(-1)); }
+export async function adim(ad, f) { const t = Date.now(); try { const v = await Promise.race([f(), dur(100_000).then(() => { throw new Error('100 saniyede bitmedi'); })]); satir.push(`GEÇTİ  ${ad}${v ? ': ' + v : ''} (${((Date.now() - t) / 1000).toFixed(1)} sn)`); } catch (e) { kaldi++; satir.push(`KALDI  ${ad}: ${e.message.slice(0, 3500)}`); } console.log(satir.at(-1)); }
 export const bitir = (b) => { not(kaldi ? 'error' : 'notice', b, satir.join('\n')); process.exit(kaldi ? 1 : 0); };
 /** Google'ın giriş sayfası yerine geçer: gelen kişiyi hemen programın dinlediği adrese yollar */
 export const sahteGiris = (kapi) => new Promise((ok) => { const s = http.createServer((q, r) => { const u = new URL(q.url, 'http://x'); if (u.pathname !== '/giris') { r.writeHead(404); return r.end(); } r.writeHead(302, { location: `${u.searchParams.get('don')}/?state=${u.searchParams.get('state')}&code=deneme-kodu` }); r.end(); }); s.listen(kapi, '127.0.0.1', () => ok(s)); });
