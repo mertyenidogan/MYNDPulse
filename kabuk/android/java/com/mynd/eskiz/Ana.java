@@ -22,11 +22,11 @@ import org.json.*;
 public class Ana extends Activity {
   static final String HOST = "mynd-eskiz.example", YER = "https://" + HOST + "/";
   private static final int SEC = 7;
-  private FrameLayout kok; private WebView w; private ValueCallback<Uri[]> secici; private long geri; private boolean deneme;
+  private FrameLayout kok; private WebView w; private ValueCallback<Uri[]> secici; private long geri; private int gelenNo; private boolean deneme;
   private final ExecutorService is = Executors.newCachedThreadPool(); private final List<Intent> gelen = new ArrayList<Intent>(); private volatile ServerSocket dinleyen;
 
   @Override protected void onCreate(Bundle b) {
-    super.onCreate(b); deneme = (getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0; if (b == null) gelenAl(getIntent());
+    super.onCreate(b); deneme = (getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0; File[] kalan = getCacheDir().listFiles(); if (kalan != null) for (File f : kalan) if (f.getName().startsWith("ara-") || f.getName().startsWith("gelen-")) f.delete(); if (b == null) gelenAl(getIntent());
     kok = new FrameLayout(this); kok.setBackgroundColor(0xFFEEF1F6); setContentView(kok); ekran(); sayfa();
   }
 
@@ -86,9 +86,9 @@ public class Ana extends Activity {
   @SuppressWarnings("deprecation") private Object gelenVer() throws Exception {
     List<Intent> l; synchronized (gelen) { l = new ArrayList<Intent>(gelen); gelen.clear(); } if (l.isEmpty()) return JSONObject.NULL; StringBuilder m = new StringBuilder(); JSONArray d = new JSONArray();
     for (Intent i : l) {
-      CharSequence t = i.getCharSequenceExtra(Intent.EXTRA_TEXT); if (t != null) m.append(t).append('\n'); List<Uri> u = new ArrayList<Uri>(); if (i.getData() != null) u.add(i.getData());
+      CharSequence metin = i.getCharSequenceExtra(Intent.EXTRA_TEXT); if (metin != null) m.append(metin).append('\n'); List<Uri> u = new ArrayList<Uri>(); if (i.getData() != null) u.add(i.getData());
       if (Intent.ACTION_SEND_MULTIPLE.equals(i.getAction())) { ArrayList<Uri> c = i.getParcelableArrayListExtra(Intent.EXTRA_STREAM); if (c != null) u.addAll(c); } else { Uri c = i.getParcelableExtra(Intent.EXTRA_STREAM); if (c != null) u.add(c); }
-      for (Uri x : u) d.put(new JSONObject().put("ad", adi(x)).put("tur", String.valueOf(getContentResolver().getType(x))).put("b64", Base64.encodeToString(oku(getContentResolver().openInputStream(x)), Base64.NO_WRAP)));
+      for (Uri x : u) { int no = ++gelenNo; File f = new File(getCacheDir(), "gelen-" + no); aktar(getContentResolver().openInputStream(x), new FileOutputStream(f)); String t = getContentResolver().getType(x); d.put(new JSONObject().put("ad", adi(x)).put("tur", t == null ? "" : t).put("no", no).put("boy", f.length())); }
     }
     return new JSONObject().put("metin", m.toString().trim()).put("dosyalar", d);
   }
@@ -100,15 +100,19 @@ public class Ana extends Activity {
   private class Kapi {
     @JavascriptInterface public void cagir(final String s) {
       is.execute(new Runnable() { @Override public void run() {
-        JSONObject c = new JSONObject(); try { JSONObject v = new JSONObject(s); c.put("n", v.getInt("n")); try { Object o = yap(v); c.put("ok", o == null ? JSONObject.NULL : o); } catch (Vazgecti e) { c.put("hata", "").put("vazgecti", true); } catch (Exception e) { c.put("hata", e.getMessage() == null ? e.toString() : e.getMessage()); } } catch (JSONException e) { return; } yanit(c.toString());
+        JSONObject c = new JSONObject(); try { JSONObject v = new JSONObject(s); c.put("n", v.getInt("n")); try { Object o = yap(v); c.put("ok", o == null ? JSONObject.NULL : o); } catch (Vazgecti e) { c.put("hata", "").put("vazgecti", true); } catch (OutOfMemoryError e) { c.put("hata", "Bellek yetmedi."); } catch (Exception e) { c.put("hata", e.getMessage() == null ? e.toString() : e.getMessage()); } } catch (JSONException e) { return; } yanit(c.toString());
       } });
     }
   }
+  private File ara(JSONObject v) throws JSONException { return new File(getCacheDir(), "ara-" + v.getLong("no")); }
+  private static void aktar(InputStream g, OutputStream c) throws IOException { try { byte[] b = new byte[65536]; for (int n; (n = g.read(b)) > 0;) c.write(b, 0, n); } finally { try { g.close(); } finally { c.close(); } } }
   private static class Vazgecti extends Exception { }
   private Object yap(final JSONObject v) throws Exception {
     String i = v.getString("is"); SharedPreferences g = getSharedPreferences("gizli", MODE_PRIVATE);
-    if (i.equals("klasor")) return "İndirilenler › MYND Eskiz";
-    if (i.equals("kaydet")) return kaydet(v.getString("ad"), Base64.decode(v.getString("b64"), Base64.DEFAULT));
+    if (i.equals("klasor")) return Build.VERSION.SDK_INT < 29 ? String.valueOf(getExternalFilesDir(Environment.DIRECTORY_DOCUMENTS)) : "İndirilenler › MYND Eskiz";
+    if (i.equals("parca")) { OutputStream o = new FileOutputStream(ara(v), v.getLong("yer") > 0); try { o.write(Base64.decode(v.getString("b64"), Base64.DEFAULT)); } finally { o.close(); } return null; }
+    if (i.equals("kaydet")) { File a = ara(v); String y = kaydet(v.getString("ad"), a); a.delete(); return y; }
+    if (i.equals("gelenParca")) { RandomAccessFile f = new RandomAccessFile(new File(getCacheDir(), "gelen-" + v.getInt("no")), "r"); try { f.seek(v.getLong("yer")); byte[] b = new byte[(int) Math.min(v.getInt("boy"), f.length() - v.getLong("yer"))]; f.readFully(b); return Base64.encodeToString(b, Base64.NO_WRAP); } finally { f.close(); } }
     if (i.equals("paylas")) { paylas(v); return null; }
     if (i.equals("gelen")) return gelenVer();
     if (i.equals("oku")) return g.getString(v.getString("ad"), null);
@@ -121,16 +125,16 @@ public class Ana extends Activity {
   private String pano() throws Exception { return arayuzde(new Callable<String>() { @Override public String call() { ClipData c = getSystemService(ClipboardManager.class).getPrimaryClip(); CharSequence t = c == null || c.getItemCount() == 0 ? null : c.getItemAt(0).coerceToText(Ana.this); return t == null ? "" : t.toString(); } }); }
   private <T> T arayuzde(Callable<T> c) throws Exception { FutureTask<T> f = new FutureTask<T>(c); runOnUiThread(f); return f.get(); }
 
-  private String kaydet(String ad, byte[] b) throws IOException {
+  private String kaydet(String ad, File ara) throws IOException {
     ad = ad.replaceAll("[\\\\/:*?\"<>|\\x00-\\x1f]", "_");
-    if (Build.VERSION.SDK_INT < 29) { File k = getExternalFilesDir(Environment.DIRECTORY_DOCUMENTS), f = new File(k, ad); int n = ad.lastIndexOf('.') < 0 ? ad.length() : ad.lastIndexOf('.'); for (int i = 2; f.exists(); i++) f = new File(k, ad.substring(0, n) + " (" + i + ")" + ad.substring(n)); OutputStream o = new FileOutputStream(f); try { o.write(b); } finally { o.close(); } return f.getPath(); }
+    if (Build.VERSION.SDK_INT < 29) { File k = getExternalFilesDir(Environment.DIRECTORY_DOCUMENTS), f = new File(k, ad); int n = ad.lastIndexOf('.') < 0 ? ad.length() : ad.lastIndexOf('.'); for (int i = 2; f.exists(); i++) f = new File(k, ad.substring(0, n) + " (" + i + ")" + ad.substring(n)); aktar(new FileInputStream(ara), new FileOutputStream(f)); return f.getPath(); }
     ContentResolver r = getContentResolver(); ContentValues v = new ContentValues(); v.put(MediaStore.MediaColumns.DISPLAY_NAME, ad); String t = MimeTypeMap.getSingleton().getMimeTypeFromExtension(ad.substring(ad.lastIndexOf('.') + 1).toLowerCase(Locale.ROOT)); v.put(MediaStore.MediaColumns.MIME_TYPE, t != null ? t : "application/octet-stream"); v.put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/MYND Eskiz"); v.put(MediaStore.MediaColumns.IS_PENDING, 1);
     Uri u = r.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, v); if (u == null) throw new IOException("Dosya oluşturulamadı.");
-    try { OutputStream o = r.openOutputStream(u); try { o.write(b); } finally { o.close(); } v.clear(); v.put(MediaStore.MediaColumns.IS_PENDING, 0); r.update(u, v, null, null); } catch (IOException e) { r.delete(u, null, null); throw e; } return "İndirilenler › MYND Eskiz › " + adi(u);
+    try { aktar(new FileInputStream(ara), r.openOutputStream(u)); v.clear(); v.put(MediaStore.MediaColumns.IS_PENDING, 0); r.update(u, v, null, null); } catch (IOException e) { r.delete(u, null, null); throw e; } return "İndirilenler › MYND Eskiz › " + adi(u);
   }
   private void paylas(JSONObject v) throws Exception {
     File k = Dosya.klasor(this); k.mkdirs(); File[] eski = k.listFiles(); if (eski != null) for (File f : eski) if (System.currentTimeMillis() - f.lastModified() > 3600000) f.delete();
-    JSONArray l = v.getJSONArray("dosyalar"); ArrayList<Uri> u = new ArrayList<Uri>(); String t = "text/plain"; for (int i = 0; i < l.length(); i++) { JSONObject d = l.getJSONObject(i); File f = new File(k, d.getString("ad").replaceAll("[\\\\/]", "_")); OutputStream o = new FileOutputStream(f); try { o.write(Base64.decode(d.getString("b64"), Base64.DEFAULT)); } finally { o.close(); } u.add(Dosya.adres(f)); t = i == 0 ? tur(f.getName()) : "*/*"; }
+    JSONArray l = v.getJSONArray("dosyalar"); ArrayList<Uri> u = new ArrayList<Uri>(); String t = "text/plain"; for (int i = 0; i < l.length(); i++) { JSONObject d = l.getJSONObject(i); File f = new File(k, d.getString("ad").replaceAll("[\\\\/]", "_")); aktar(new FileInputStream(ara(d)), new FileOutputStream(f)); ara(d).delete(); u.add(Dosya.adres(f)); t = i == 0 ? tur(f.getName()) : "*/*"; }
     final Intent i = new Intent(u.size() > 1 ? Intent.ACTION_SEND_MULTIPLE : Intent.ACTION_SEND).setType(t).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION); if (v.optString("baslik").length() > 0) i.putExtra(Intent.EXTRA_SUBJECT, v.getString("baslik")); if (v.optString("metin").length() > 0) i.putExtra(Intent.EXTRA_TEXT, v.getString("metin"));
     if (u.size() > 1) i.putParcelableArrayListExtra(Intent.EXTRA_STREAM, u); else if (u.size() == 1) i.putExtra(Intent.EXTRA_STREAM, u.get(0)); if (u.size() > 0) { ClipData c = ClipData.newUri(getContentResolver(), "MYND Eskiz", u.get(0)); for (int n = 1; n < u.size(); n++) c.addItem(new ClipData.Item(u.get(n))); i.setClipData(c); }
     arayuzde(new Callable<Void>() { @Override public Void call() { startActivity(Intent.createChooser(i, null)); return null; } });

@@ -19,7 +19,7 @@ export class Baglanti {
   /** hesap: açık deponun sahibi. Etkin hesap yeniden okunmaz: depo ile Drive hep aynı kişinindir */
   constructor(private app: App, private sahip: Hesap | null) { if (girisOlur()) hesapDegisince(sahip?.id, () => void this.hesapDegisti()); }
   private degisti = false;
-  private async hesapDegisti() { this.degisti = true; this.durdur(); if (!this.app.repo.local.kalici && this.app.allProjects().length) return this.durum('hata', 'Hesap başka sekmede değişti. Çizimlerini dışa aktar, sonra sayfayı yenile.'); await this.app.repo.flush().finally(() => location.reload()); }
+  private async hesapDegisti() { this.degisti = true; this.durdur(); if (!this.app.repo.local.kalici && this.app.allProjects().length) return this.durum('hata', 'Hesap başka pencerede değişti. Çizimlerini dışa aktar, sonra Eskiz’i yeniden aç.'); await this.app.repo.flush().finally(() => location.reload()); }
 
   async baslat() {
     if (this.degisti) return; if (yayinda()) return this.yayin();
@@ -70,7 +70,7 @@ export class Baglanti {
   async girissizBak() { const l = await openLocal(GIRISSIZ); try { this.girissiz = (await l.prefix<Project>('recs', 'ws|')).map(([, r]) => r).filter((r) => r.k === 'project' && !r.x).map((r) => r.name); } finally { l.close(); } if (this.girissiz.length) this.app.changed(); }
   girissizBirak() { this.girissiz = []; this.app.changed(); }
   /** Girişsiz çizilenleri hesaba katar; hepsi yazıldıktan sonra eski yerinden kaldırılır */
-  async girissizKat() { const l = await openLocal(GIRISSIZ); if (!l.kalici || !this.app.repo.local.kalici) { l.close(); throw new Error('Bu cihazdaki çizimler şu an okunamadı; yerlerinde duruyorlar. Sayfayı yenileyip yeniden dene.'); } try { await this.app.repo.kat(l); await this.app.repo.flush(); } finally { l.close(); } this.girissizBirak(); await silLocal(GIRISSIZ).catch(() => {}); void this.app.sync?.run(); const o = this.onceki; if (this.app.rec(o.project)) await this.app.go(o.project, o.sheet, o.prop); }
+  async girissizKat() { const l = await openLocal(GIRISSIZ); if (!l.kalici || !this.app.repo.local.kalici) { l.close(); throw new Error('Bu cihazdaki çizimler şu an okunamadı; yerlerinde duruyorlar. Eskiz’i kapatıp yeniden aç, sonra yeniden dene.'); } try { await this.app.repo.kat(l); await this.app.repo.flush(); } finally { l.close(); } this.girissizBirak(); await silLocal(GIRISSIZ).catch(() => {}); void this.app.sync?.run(); const o = this.onceki; if (this.app.rec(o.project)) await this.app.go(o.project, o.sheet, o.prop); }
 
   async klasor(dokunus: boolean, yeni = false) {
     const L = this.app.repo.local; let k = yeni ? undefined : await L.get<{ h: any; id: string }>('meta', 'klasor');

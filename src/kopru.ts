@@ -7,7 +7,7 @@
  */
 import { app as APP, type App } from './app';
 import type { Istek } from './ai-servis';
-import { b64 } from './kabuk';
+import { b64, KABUK } from './kabuk';
 import { parseAi, YONERGE } from './core/ai';
 import { bimMd } from './core/ai';
 import type { AiIstek, Kopru, Prop } from './core/types';
@@ -20,7 +20,7 @@ export interface KlasorHali { yol: string; /** ayarlardan seçildi; değilse ken
 export interface KopruHali { acik: boolean; /** MYND BIM klasörü bu bilgisayarda */ bim?: boolean; klasor?: KlasorHali; servis: { claude?: ServisHali }; hata?: string }
 export const kopruKodu = () => { try { return localStorage.getItem(K) ?? ''; } catch { return ''; } };
 export const kopruKoduYaz = (v: string) => { const t = v.toLowerCase().replace(/[^a-z2-7]/g, '').replace(/(.{5})(?=.)/g, '$1-'); try { if (t) localStorage.setItem(K, t); else localStorage.removeItem(K); } catch { /* özel sekme */ } hal = null; return t; };
-const bas = () => ({ 'x-mynd-kopru': kopruKodu() }), YOK = 'Köprüye ulaşılamadı. Bu bilgisayarda “MYND Köprü” penceresi açık mı? Tarayıcı yerel ağ izni sorarsa izin ver.';
+const bas = () => ({ 'x-mynd-kopru': kopruKodu() }), YOK = 'Köprüye ulaşılamadı. Bu bilgisayarda “MYND Köprü” penceresi açık mı? ' + (KABUK ? '' : 'Tarayıcı yerel ağ izni sorarsa izin ver.') + '';
 
 let hal: { h: KopruHali; t: number } | null = null;
 export async function kopruDurum(taze = false): Promise<KopruHali> {

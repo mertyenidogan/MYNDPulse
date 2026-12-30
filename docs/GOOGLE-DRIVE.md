@@ -6,7 +6,19 @@ Program Drive’da yalnızca kendi açtığı “MYND Eskiz Verisi” klasörün
 
 ## Bir kez yapılacaklar
 
-Google, girişi yapan programı tanımak için bir **istemci kimliği** ister. Ofis için bir kez alınır, ücretsizdir, gizli değildir.
+Google, girişi yapan programı tanımak için bir **istemci kimliği** ister. Ofis için bir kez alınır, ücretsizdir.
+
+### Kurulu programda (.exe ve .apk)
+
+1. [console.cloud.google.com](https://console.cloud.google.com) adresinde yeni bir proje aç: “MYND Eskiz”. Tarayıcıdan kurulan program için daha önce açtıysan aynı projeyi kullan: Drive, dosyaları yalnız onları açan projeye gösterir; başka projeyle giren çizimleri göremez.
+2. **API’ler ve Hizmetler → Kitaplık** sayfasında **Google Drive API**’yi etkinleştir.
+3. **Google Auth Platform** sayfasında uygulama adını ve iletişim adresini gir. **Kitle**: Google Workspace’te **Dahili**; kişisel Gmail’de **Harici**, ardından **Uygulamayı yayınla**.
+4. **İstemciler → İstemci oluştur → Masaüstü uygulaması**. Oluşunca **JSON dosyasını indir**.
+5. Programda **Ayarlar → Hesap ve eşitleme → Google dosyasını seç** ile bu dosyayı göster. Her cihazda bir kez yapılır; dosyayı tablete kendine e-posta ya da Drive ile gönderebilirsin. Dosyayı bu herkese açık depoya koyma.
+
+Sonra **Google ile gir**: giriş cihazın kendi tarayıcısında açılır, bitince programa dönülür. Giriş kalıcıdır; oturum anahtarı Windows’ta kullanıcı hesabına bağlı şifrelemeyle, Android’de uygulamanın kendi alanında durur.
+
+### Tarayıcıdan kurulan programda
 
 Önce programın `https://` ile başlayan bir adreste yayında olması gerekir (bkz. [README](../README.md#kurulum)). GitHub Pages’te adres `https://KULLANICI.github.io/DEPO/` biçimindedir.
 
@@ -22,6 +34,8 @@ Yeniden yayınlamadan denemek için kimlik, cihazda **Ayarlar → Hesap ve eşit
 Ekran adları Google’da zaman zaman değişir; sıra aynıdır.
 
 ## Oturum
+
+Kurulu programda giriş, sen çıkana ya da izni Google hesabından kaldırana kadar sürer. Aşağısı tarayıcıdan kurulan program içindir.
 
 Google’ın verdiği oturum anahtarı bir saat geçerlidir. Program onu süresi dolmadan arka planda yeniler; bir şeye dokunman gerekmez. Tarayıcı üçüncü taraf çerezlerini kapatıyorsa arka planda yenilenemez: o zaman sayfa açılışta bir anlığına Google’a gidip kendiliğinden döner, sayfa açıkken süre biterse hesap düğmesinin noktası kırmızıya döner ve bir dokunuş ister. Bu sırada çizim durmaz, değişiklikler cihazda bekler.
 

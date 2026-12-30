@@ -71,7 +71,7 @@ export class Repo {
       try { if (ops.length) await this.local.write(ops); } catch (e) { if (sakla) this.kalan = [...new Map([...this.kalan, ...ops].map((o) => [o[0] + '|' + o[1], o])).values()]; throw e; }
       finally { clearTimeout(this.kalanT); if (this.kalan.length) { this.kalanT = setTimeout(() => void this.write([]).catch(() => {}), 20_000); (this.kalanT as { unref?: () => void }).unref?.(); } }
     });
-    this.q = r.catch((e) => { this.onError(e?.name === 'QuotaExceededError' ? 'Cihazda yer kalmadı; son değişiklikler henüz kaydedilemedi. Yer açılınca yeniden denenecek, sayfayı kapatma.' : 'Cihaza kaydedilemedi, yeniden denenecek: ' + (e?.message ?? e)); });
+    this.q = r.catch((e) => { this.onError(e?.name === 'QuotaExceededError' ? 'Cihazda yer kalmadı; son değişiklikler henüz kaydedilemedi. Yer açılınca yeniden denenecek, Eskiz’i kapatma.' : 'Cihaza kaydedilemedi, yeniden denenecek: ' + (e?.message ?? e)); });
     return r;
   }
   /** Bekleyen işlem yazılana kadar kayıt yeniden değişmiş olabilir: son hâli yazılır */

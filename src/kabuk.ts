@@ -17,10 +17,14 @@ export const kabukDinle = (olay: string, f: () => void) => { dinler.set(olay, f)
 
 export const b64 = (b: Blob) => new Promise<string>((ok, no) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(',')[1] ?? ''); r.onerror = () => no(r.error); r.readAsDataURL(b); });
 export const b64Coz = (s: string) => { const t = atob(s), u = new Uint8Array(t.length); for (let i = 0; i < t.length; i++) u[i] = t.charCodeAt(i); return u; };
-export interface KabukDosya { ad: string; tur: string; b64: string }
-export const dosyaVer = async (ad: string, b: Blob): Promise<KabukDosya> => ({ ad, tur: b.type, b64: await b64(b) });
+/** Dosyalar kabuğa parça parça geçer: onlarca MB'lık yedek tek yazı olarak belleğe sığmayabilir */
+const PARCA = 3 << 20; let no = Date.now();
+export async function dosyaVer(ad: string, b: Blob): Promise<{ ad: string; tur: string; no: number }> { const m = ++no; let i = 0; do { await kabuk('parca', { no: m, yer: i, b64: await b64(b.slice(i, i + PARCA)) }); i += PARCA; } while (i < b.size); return { ad, tur: b.type, no: m }; }
 /** Başka programdan açılan ya da paylaşılan dosyalar */
-export async function kabukGelen(): Promise<{ metin: string; dosyalar: File[] } | null> { const g = await kabuk<{ metin?: string; dosyalar?: KabukDosya[] } | null>('gelen'); return g && (g.metin || g.dosyalar?.length) ? { metin: g.metin ?? '', dosyalar: (g.dosyalar ?? []).map((d) => new File([b64Coz(d.b64)], d.ad, { type: d.tur })) } : null; }
+export async function kabukGelen(): Promise<{ metin: string; dosyalar: File[] } | null> { 
+  const g = await kabuk<{ metin?: string; dosyalar?: { ad: string; tur: string; no: number; boy: number }[] } | null>('gelen'); if (!g || !(g.metin || g.dosyalar?.length)) return null;
+  const dosyalar: File[] = []; for (const d of g.dosyalar ?? []) { const p: BlobPart[] = []; for (let i = 0; i < d.boy; i += PARCA) p.push(b64Coz(await kabuk<string>('gelenParca', { no: d.no, yer: i, boy: PARCA }))); dosyalar.push(new File(p, d.ad, { type: d.tur })); } return { metin: g.metin ?? '', dosyalar };
+}
 
 // Android geri tuşu: açık pencere ya da menü varsa onu kapatır; yoksa kabuk ikinci basışta programdan çıkar
 if (KABUK === 'android') W.__geri = () => { const d = [...document.querySelectorAll('dialog[open]')].at(-1); if (d) { d.dispatchEvent(new Event('cancel', { cancelable: true })); return true; } const acik = !!document.querySelector('.menu-liste, .yay, .ks-ince'); dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); return acik; };

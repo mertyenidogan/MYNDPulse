@@ -24,6 +24,7 @@ import { yansiyanlar } from './core/coklu';
 import { binaMi } from './core/govde';
 import { elsBox, type Kagit } from './canvas/render';
 import type { Basinc } from './canvas/murekkep';
+import { KABUK } from './kabuk';
 import type { Sync, SyncState } from './sync/engine';
 
 export type ToolId = 'sec' | 'el' | 'kalem' | 'kursun' | 'kara' | 'komur' | 'firca' | 'kece' | 'sulu' | 'fosfor' | 'cizgi' | 'duvar' | 'alan' | 'dikdortgen' | 'olcu' | 'not' | 'silgi' | 'tefris' | 'kalibre';
@@ -101,7 +102,7 @@ export class App {
   async open(dbName?: string) {
     this.repo = new Repo(await openLocal(dbName), dbName); this.repo.onError = (m) => this.toast(m, 'hata');
     await this.repo.open(); this.repo.on((c) => this.onChange(c.doc, c.recs, c.origin));
-    if (!this.repo.local.kalici) this.toast('Bu tarayıcı cihazda kayıt tutmuyor. Eşitlenmeyen çizimler sayfa kapanınca silinir; tarayıcının site verisi iznini aç.', 'hata');
+    if (!this.repo.local.kalici) this.toast((KABUK ? 'Bu cihazda kayıt tutulamıyor. Eşitlenmeyen çizimler Eskiz kapanınca silinir. Eskiz’i kapatıp yeniden aç.' : 'Bu tarayıcı cihazda kayıt tutmuyor. Eşitlenmeyen çizimler sayfa kapanınca silinir; tarayıcının site verisi iznini aç.'), 'hata');
     else void navigator.storage?.persist?.().catch(() => {});
     this.hazir = true; const r = this.prefs.route; await this.go(r.project, r.sheet, r.prop); this.changed();
   }

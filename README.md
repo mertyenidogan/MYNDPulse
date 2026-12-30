@@ -41,7 +41,22 @@ Tuval bütün pencereyi kaplar; araçlar kenarda ince şeritlerde durur.
 
 ## Kurulum
 
-Program bir web uygulamasıdır; mağaza gerekmez. Yayın adresini tablette, telefonda ve bilgisayarda bir kez Chrome ya da Edge ile aç, **Cihaza yükle**’ye bas. Bundan sonra simgesinden, kendi penceresinde ve internetsiz de açılır.
+İki dosya yeter:
+
+- **Windows:** `MYND-Eskiz-Kur.exe`. Yönetici izni istemez. Dosya imzalı olmadığından Windows ilk açılışta uyarır: **Ek bilgi → Yine de çalıştır**.
+- **Android tablet ve telefon:** `MYND-Eskiz.apk`. Dosyaya dokun, tarayıcıya ya da dosya uygulamasına **bilinmeyen uygulama yükleme** iznini ver, **Yükle** de.
+
+Yeni sürüm eskisinin üstüne kurulur, çizimler yerinde kalır. **Android’de uygulamayı kaldırmak ya da verilerini temizlemek o cihazdaki çizimleri siler**; Google ile girdiysen Drive’dan geri gelir, girmediysen önce **Ayarlar → Bütün projeleri yedekle** de.
+
+Tarayıcıdaki ya da claude.ai’deki çizimler programa kendiliğinden geçmez: orada **Bütün projeleri yedekle**, programda **Yedekten geri yükle**.
+
+Program internetsiz açılır. Cihazlar arasında eşitleme için [Google girişi](docs/GOOGLE-DRIVE.md) gerekir.
+
+Kendin derlemek için `npm run kabuk`; gerekenler [kabuk/yap.mjs](kabuk/yap.mjs) başında yazar. `.apk` güncellemeleri hep aynı anahtarla imzalanır; anahtar bu depoda durmaz.
+
+### Tarayıcıdan kurmak
+
+iPhone, iPad ve Mac için ya da dosya dağıtmadan kurmak için program bir web adresinde de yayınlanabilir. Adresi Chrome ya da Edge ile aç, **Cihaza yükle**’ye bas.
 
 Yayın için bir `https://` adresi gerekir. Bu depoda GitHub Pages iş akışı hazırdır, kendiliğinden çalışmaz. GitHub, elle çalışan iş akışını ancak kod ana dalda (`main`) olunca gösterir:
 
@@ -74,6 +89,7 @@ npm run dev
 | `npm test` | Çekirdek, eşitleme ve biçim testleri |
 | `npm run build` | `dist/`: kurulabilir uygulama |
 | `npm run e2e` | Tarayıcı testleri (önce `build`; Playwright ister) |
+| `npm run kabuk` | `dist-kabuk/`: Windows kurulum dosyası ve Android uygulaması |
 | `npm run build:tek` | `dist-tek/index.html`: claude.ai yayını için tek dosya |
 
 | Klasör | İçerik |
@@ -83,6 +99,8 @@ npm run dev
 | `src/uc` | 3B: kamera, sahne (three.js), yüzeye çizim |
 | `src/sync` | Eşitleme motoru; Drive, klasör ve claude.ai bağdaştırıcıları |
 | `src/ui` | Arayüz |
+| `kabuk` | Windows ve Android kabukları; sayfayla `src/kabuk.ts` üzerinden konuşurlar |
+| `tests/kabuk` | Kurulu programı gerçek Windows’ta ve sanal Android’de deneyen betikler (GitHub’da **Program** işi) |
 
 Koordinatlar cm, y yukarı: BIM ve DXF ile aynı. Her kayıt kendi saatini taşır; hiçbir cihaz başkasının dosyasına yazmaz, bu yüzden aynı anda çalışmak çakışma üretmez.
 

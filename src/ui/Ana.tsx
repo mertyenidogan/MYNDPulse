@@ -14,7 +14,7 @@ import { merdivenMi } from '../core/merdiven';
 import { item } from '../core/tefris';
 import type { Baglanti } from '../sync/baglan';
 import { canliBagla, cihazAdi } from '../sync/baglan';
-import { yayinda } from '../platform';
+import { dosyaKaydet, yayinda } from '../platform';
 import { Ikon } from './ikon';
 import { cogalt, kopyala, secili, yapistir, yerinde } from './pano';
 import { DURUM, KAYNAK, KatmanPanel, OneriPanel, RevizyonPanel, TefrisPanel } from './paneller';
@@ -37,7 +37,7 @@ export function Ana({ bag }: { bag: Baglanti }) {
   useEffect(() => {
     const e = new Editor(host.current!, app); e.tik = () => titre(5); e.hareket = (w, at, ol) => { titre(ol ? 8 : 0); setHar({ w, at, ol, n: performance.now() }); }; e.pad = () => { const r = ref.current; if (r.dar) return innerHeight < 480 ? [58, 16, 66, 16] : [112, 16, 122, 16]; const g = 386, sol = (r.panel === 'tefris') !== r.sag; return [66, r.panel && !sol ? g : 76, 62, r.panel && sol ? g : 76]; };
     e.kalibre = (p, q) => { const g = app.els.find((x) => app.sel.has(x.id) && x.k === 'img') as Img | undefined ?? app.els.filter((x) => x.k === 'img').at(-1) as Img | undefined; if (!g) return; setKal({ d: dist(p, q), f: (cm) => { const k = cm / dist(p, q); app.commit([{ ...g, at: [r1(p[0] + (g.at[0] - p[0]) * k), r1(p[1] + (g.at[1] - p[1]) * k)], w: r1(g.w * k), h: r1(g.h * k) }]); app.tool('sec'); app.changed('sayfa'); } }); };
-    setEd(e); e.fit(); (window as any).__mynd = { app, ed: e, bag }; void canliBagla(app, e, cihazAdi()); return () => e.destroy();
+    setEd(e); e.fit(); (window as any).__mynd = { app, ed: e, bag, dosyaKaydet }; void canliBagla(app, e, cihazAdi()); return () => e.destroy();
   }, []);
   // 3B görünüm ilk istendiğinde yüklenir, sonra hazır bekler
   const [uc, setUc] = useState<UcEditor | null>(null), ucR = useRef<UcEditor | null>(null);
