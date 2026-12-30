@@ -12,6 +12,7 @@ import { dosyaKaydet, gorselKopyala, kopyala, paylas, paylasilir, SURUM, yayinda
 import { klasorVar } from '../sync/baglan';
 import { clientHazir, donusAdresi, girisOlur, googleClient, googleClientYaz } from '../sync/google';
 import { GoogleGir } from './Hesap';
+import { yukle, yuklenir, yukleOlur, yuklu } from '../yukle';
 import type { Project, Sheet, Prop, Folder } from '../core/types';
 import { Ikon } from './ikon';
 import { Anahtar, IB, Pencere, Secim, tarih, useApp, useUi } from './parca';
@@ -122,6 +123,7 @@ export function AyarPencere() {
       <p class="ipucu">Izgara, yakalama ve 5 cm adımı ekranın altındaki şeritten açılıp kapanır. Alt tuşu basılıyken yakalama geçici olarak durur. Duvar ve çizgide boyu yazıp Enter’a basabilirsin.</p></section>
     {!yayinda() && <CiktiYeri />}
     {!yayinda() && <AiHesap><label class="alan"><span>Claude API anahtarı</span><input type="password" value={ka} autocomplete="off" onInput={(e) => { setKa(e.currentTarget.value); anahtarYaz(e.currentTarget.value); }} /></label></AiHesap>}
+    {yuklenir() && <section><h3>Program</h3>{yuklu() ? <p>Bu cihazda kurulu. Yeni sürümler internet varken kendiliğinden gelir.</p> : yukleOlur() ? <><p>Kurunca simgesi olur, kendi penceresinde açılır ve internetsiz de çalışır.</p><div class="dugmeler"><button class="d" onClick={() => void yukle().catch((e) => a.hata(e))}><Ikon ad="yukle" b={18} />Bu cihaza yükle</button></div></> : <p>Simgesi olan, internetsiz de açılan bir program olarak kurmak için tarayıcı menüsünden “Uygulamayı yükle” ya da “Ana ekrana ekle” de. iPhone ve iPad’de: Safari, Paylaş, Ana Ekrana Ekle.</p>}</section>}
     <section><h3>Yedek</h3><div class="dugmeler"><button class="d" disabled={m} onClick={() => void dene(async () => kaydet(`MYND-Eskiz-yedek-${new Date().toISOString().slice(0, 10)}.json`, new Blob([await a.exportBackup()], { type: 'application/json' })))}>Bütün projeleri yedekle</button><button class="d" onClick={() => { ui.pen(null); ui.dosyaSec(); }}>Yedekten geri yükle</button></div></section>
     {cop.length > 0 && <section><h3>Çöp kutusu</h3><ul class="cop">{cop.slice(0, 40).map((r) => <li key={r.id}><span>{r.k === 'prop' ? `Öneri ${(r as Prop).name}` : (r as Project | Sheet | Folder).name}<small>{{ project: 'Proje', sheet: 'Pafta', prop: 'Öneri', folder: 'Klasör' }[r.k as 'project']}</small></span><button class="d kucuk-d" onClick={() => a.restore(r.id)}>Geri al</button></li>)}</ul></section>}
     <p class="ipucu surum">MYND Eskiz {SURUM}</p></Pencere>;

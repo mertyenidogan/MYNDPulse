@@ -1,6 +1,7 @@
 /** Hesap: Google ile giriş, hesap kartı, çıkış. Eşitlemenin durumu da hesap düğmesinin noktasında görünür. */
 import { useEffect, useState } from 'preact/hooks';
 import { girisOlur, googleClient } from '../sync/google';
+import { yukle, yukleOlur } from '../yukle';
 import { Ikon } from './ikon';
 import { durumYazi } from './pencereler';
 import { Menu, MI, Pencere, useApp, useUi } from './parca';
@@ -31,6 +32,7 @@ export function HesapDugme({ yazili }: { yazili?: boolean }) {
     {!kapali && s.hal !== 'izin' && <MI ikon="esit" ad="Şimdi eşitle" on={simdi(k)} />}
     {!kapali && !h && s.hal === 'izin' && <MI ikon="esit" ad="Yeniden bağlan" on={simdi(k)} />}
     {h && <><MI ikon="kisi" ad="Hesap değiştir" on={() => { k(); void bag.gir().catch((e) => a.hata(e)); }} /><MI ikon="cikis" ad="Çıkış yap" on={() => { k(); setCik(true); }} /></>}
+    {yukleOlur() && <MI ikon="yukle" ad="Bu cihaza yükle" on={() => { k(); void yukle().catch((e) => a.hata(e)); }} />}
     <MI ikon="ayar" ad="Ayarlar" on={() => { k(); ui.pen('ayar'); }} /></>}</Menu>{cik && <Cikis kapat={() => setCik(false)} />}</>;
 }
 function Cikis({ kapat }: { kapat: () => void }) {

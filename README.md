@@ -41,7 +41,7 @@ Tuval bütün pencereyi kaplar; araçlar kenarda ince şeritlerde durur.
 
 ## Kurulum
 
-Program bir web uygulamasıdır; mağaza gerekmez. Yayın adresini tablette, telefonda ve bilgisayarda Chrome ya da Edge ile aç, menüden **Uygulamayı yükle** de.
+Program bir web uygulamasıdır; mağaza gerekmez. Yayın adresini tablette, telefonda ve bilgisayarda bir kez Chrome ya da Edge ile aç, **Cihaza yükle**’ye bas. Bundan sonra simgesinden, kendi penceresinde ve internetsiz de açılır.
 
 Yayın için bir `https://` adresi gerekir. Bu depoda GitHub Pages iş akışı hazırdır, kendiliğinden çalışmaz. GitHub, elle çalışan iş akışını ancak kod ana dalda (`main`) olunca gösterir:
 

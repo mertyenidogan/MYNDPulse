@@ -4,6 +4,7 @@ import type { Folder, Project, Sheet } from '../core/types';
 import { bimKl } from '../kopru';
 import { GoogleGir, HesapDugme } from './Hesap';
 import { girisOlur } from '../sync/google';
+import { yukle, yukleOlur } from '../yukle';
 import { Ikon } from './ikon';
 import { IB, Menu, MI, OneriKucuk, Pencere, Sor, tarih, useApp, useUi } from './parca';
 import logo from '../assets/mynd.svg?raw';
@@ -16,7 +17,7 @@ export function Projeler({ kapat, git }: { kapat: (() => void) | null; /** proje
   const n = (s: string) => s.toLocaleLowerCase('tr'), hepsi = a.allProjects(), pr = ara ? hepsi.filter((p) => n(p.name + ' ' + p.code).includes(n(ara))) : a.projects(kl), fo = ara ? [] : a.folders(kl);
   const ornek = async (k: 'konut' | 'yapi') => { const { ORNEK } = await import('../ornek'); try { await a.importBim(ORNEK[k]); git(); } catch (e) { a.hata(e); } };
   const ac = async (p: Project) => { await a.go(p.id); git(); };
-  return <div class="projeler"><header class="pr-bas"><Logo h={24} /><h1>Eskiz</h1><span class="bosluk" /><HesapDugme yazili /><IB ikon="ayar" ad="Ayarlar" on={() => ui.pen('ayar')} />{kapat && <IB ikon="x" ad="Çizime dön" on={kapat} />}</header>
+  return <div class="projeler"><header class="pr-bas"><Logo h={24} /><h1>Eskiz</h1><span class="bosluk" />{yukleOlur() && <button class="d hs-gir pr-yukle" onClick={() => void yukle().catch((e) => a.hata(e))}><Ikon ad="yukle" b={20} />Cihaza yükle</button>}<HesapDugme yazili /><IB ikon="ayar" ad="Ayarlar" on={() => ui.pen('ayar')} />{kapat && <IB ikon="x" ad="Çizime dön" on={kapat} />}</header>
     <div class="pr-ic"><div class="pr-cubuk"><div class="ara"><Ikon ad="ara" b={18} /><input type="search" aria-label="Proje ara" placeholder="Proje adı ya da kodu" value={ara} onInput={(e) => setAra(e.currentTarget.value)} /></div><div class="dugmeler"><button class="d ana" onClick={() => setW({ t: 'proje' })}><Ikon ad="arti" b={18} />Yeni proje</button><button class="d" onClick={() => ui.dosyaSec()}><Ikon ad="ice" b={18} />Dosya aç</button><button class="d" onClick={() => setW({ t: 'klasor' })}><Ikon ad="klasor" b={18} />Yeni klasör</button></div></div>
       {!ara && bimKl.yeni().length > 0 && <ul class="istekler gelenler" aria-label="MYND BIM’den gelenler">{bimKl.yeni().map((d) => <li key={d.ad}><div><b>{d.ad.replace(/\.mynd-bim\.json$/i, '')}</b><small>MYND BIM’den geldi, {tarih(d.t)}</small></div><button class="d ana" onClick={() => void bimKl.al(d).then(git).catch((e) => a.hata(e))}>Aç</button><IB ikon="x" b={18} ad="Bu dosyayı gösterme" on={() => bimKl.gorduk(d)} /></li>)}</ul>}
       {(yol.length > 0 || kl) && !ara && <nav class="yol" aria-label="Klasör yolu"><button onClick={() => setKl(null)}>Bütün projeler</button>{yol.map((f) => <span key={f.id}><Ikon ad="sag" b={16} /><button aria-current={f.id === kl ? 'page' : undefined} onClick={() => setKl(f.id)}>{f.name}</button></span>)}</nav>}
