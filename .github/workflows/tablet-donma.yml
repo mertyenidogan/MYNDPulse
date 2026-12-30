@@ -39,7 +39,7 @@ jobs:
           "$ANDROID_HOME/platform-tools/adb" shell 'echo "chrome --disable-fre --no-first-run --no-default-browser-check" > /data/local/tmp/chrome-command-line'; "$ANDROID_HOME/platform-tools/adb" shell am set-debug-app --persistent com.android.chrome; "$ANDROID_HOME/platform-tools/adb" shell input keyevent 82; sleep 10
       - name: Ölç
         run: |
-          adb root; sleep 3; adb wait-for-device; P=com.mynd.eskiz
+          set +e; adb root; sleep 3; adb wait-for-device; P=com.mynd.eskiz
           for f in cesit/*.apk; do
             echo "=== $f"; adb uninstall $P > /dev/null 2>&1; adb logcat -c; adb install -r "$f" > /dev/null; adb shell am start -W -n $P/.Ana > /dev/null; sleep 7
             I=$(adb shell pidof $P | tr -d '\r'); echo "süreç $I"; echo "bağ: $(adb shell dumpsys activity providers com.google.android.gms/.fonts.provider.FontsProvider | grep -i mynd | head -3)"
