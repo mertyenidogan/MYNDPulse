@@ -1,4 +1,4 @@
-# Geçici: sanal tabletteki donma yeni sürüme mi ait, sanal tabletin kendisine mi? Aynı deneme eski ve yeni uygulamayla üçer kez.
+# Geçici: sanal tabletteki donma yeni sürüme mi ait, sanal tabletin kendisine mi? Aynı deneme eski ve yeni uygulamayla üçer kez.  (ikinci tur: kapanma nedeni)
 name: Tablet donması
 on: { push: { paths: ['.github/workflows/tablet-donma.yml'] } }
 permissions: { contents: read }
@@ -21,7 +21,7 @@ jobs:
     needs: derle
     runs-on: ubuntu-24.04
     timeout-minutes: 15
-    strategy: { fail-fast: false, matrix: { surum: [yeni, eski], kez: [1, 2, 3] } }
+    strategy: { fail-fast: false, matrix: { surum: [yeni, eski], kez: [1, 2, 3, 4] } }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
