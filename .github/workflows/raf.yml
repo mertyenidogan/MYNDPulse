@@ -18,6 +18,8 @@ jobs:
       - run: sudo apt-get update -q && sudo apt-get install -yq --no-install-recommends nsis python3-pil
       - run: npm ci && npm test
       - run: node yap.mjs
+      - run: npm install --prefix /tmp/pw --no-save playwright@1 && /tmp/pw/node_modules/.bin/playwright install --with-deps chromium && node tests/e2e/run.mjs
+        env: { PLAYWRIGHT: /tmp/pw/node_modules/playwright }
       - uses: actions/upload-artifact@v4
         with: { name: raf, path: raf/dist-raf/*.exe, retention-days: 3 }
   windows:
