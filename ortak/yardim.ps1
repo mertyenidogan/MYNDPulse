@@ -85,7 +85,7 @@ function Oge($ad, $tur, $pencere) {
 # Açık menülerdeki madde: adı verilen, yoksa bütün adlar
 function MenuOge($ad) {
   $l = @([U]::MenuMaddeleri()); if (-not $ad) { return ,@($l | ForEach-Object { $_.ad }) }
-  $o = $l | Where-Object { $_.ad.StartsWith($ad) } | Select-Object -First 1; if ($o) { @{ x = $o.x; y = $o.y; ad = $o.ad } }
+  $o = $l | Where-Object { $_.ad.StartsWith($ad) } | Select-Object -First 1; if ($o) { @{ x = $o.x; y = $o.y; ad = $o.ad } } else { $null } # boş dönerse JSON'da {} olur, bulunmuş sanılır
 }
 while ($null -ne ($s = [Console]::In.ReadLine())) {
   $k = $s | ConvertFrom-Json; $y = $null
