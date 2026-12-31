@@ -5,7 +5,17 @@ Sunucudaki proje klasörlerini masaüstünden açan, masadaki dosyaları yerine 
 - **Liste:** son çalışılan projeler, her birine gelen yeni dosya sayısı, dosya arama, masadaki dosyalar ve programlar.
 - **Proje:** şablon klasörleri temiz adlarıyla. Sunucudaki adlar değişmez. Aynı işin sürümleri tek satırda, yedek dosyalar arkada durur. Dosya sürüklenince nereye gideceği bırakmadan önce yazar; Alınan Dosyalar gün klasörü (`yyyyMMdd`) açar.
 - **Toparla:** masadaki dosyalara proje ve klasör önerir, nedenini yazar, emin değilse sorar. Tıklanmadan hiçbir şey taşınmaz.
-- **Simgeler:** menüden Windows'un masaüstü simgeleri gizlenir; Raf kapanınca ya da kaldırılınca geri gelir.
+- **Masa düzeni:** Windows simgelerinin yerine, gruplar doğrudan duvar kâğıdının üstünde durur (`src/masa`, `windows/MasaPencere.cs`). Aşağıda.
+- **Simgeler:** masa düzeni kapalıyken menüden Windows'un masaüstü simgeleri gizlenir; Raf kapanınca ya da kaldırılınca geri gelir.
+
+## Masa düzeni
+
+- Gruplar türe, projeye ya da zamana göre kurulur; dosya gruptan gruba sürüklenir, boş yere bırakılınca yeni grup açılır, "Önceki düzene dön" vardır. Gelen dosya bir gün "yeni" görünür.
+- Gizleme: boş masaüstüne çift tık hepsini gizler ve geri getirir. Başlığa tık grubu toplar. "Yalnız başlıklar" açıkken içerik üstüne gelince açılır. Tek dosya ya da grup da gizlenebilir.
+- Görünüm: simge, liste, yalnız yazı; "Sakin simgeler" (gri, üstüne gelince renkli), "Cam zemin". Yazı rengi her grubun arkasındaki duvar kâğıdına göre seçilir.
+- Yalnız görünümdür. **Gruplama hiçbir dosyayı yerinden oynatmaz**; kapanınca Windows'un simgeleri geri gelir. Dosyaya dokunan işler (sil, kes, gönder…) Windows'un kendi sağ tık menüsünden geçer.
+- Düzen `%LOCALAPPDATA%\MYND Raf\masa.json` içinde, takılı ekrana göre ayrı ayrı saklanır.
+- Boş yerler tıklamayı Windows masaüstüne geçirir (`ortak/Saydam.cs`, widget ile ortak).
 
 ## Dosya güvenliği
 
@@ -29,4 +39,4 @@ npm run build && npm run e2e  # arayüz, uydurma veriyle (Playwright gerekir)
 node yap.mjs                  # dist-raf/MYND-Raf-Kur.exe (dotnet-sdk-8.0, nsis, python3-pil)
 ```
 
-`tests/windows/raf.mjs` kurulu programı gerçek Windows'ta, geçici klasörlerde dener (`.github/workflows/raf.yml`). Depo herkese açıktır: gerçek proje, müşteri ve kişi adı yazılmaz.
+`tests/windows/raf.mjs` ve `masa.mjs` kurulu programı gerçek Windows'ta, geçici klasörlerde dener (`.github/workflows/raf.yml`). Depo herkese açıktır: gerçek proje, müşteri ve kişi adı yazılmaz.

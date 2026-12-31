@@ -21,7 +21,7 @@ namespace Mynd.Raf {
         bool ilk; try { ilk = tek.WaitOne(a.Contains(Yeniden) ? 8000 : 0); } catch (AbandonedMutexException) { ilk = true; }
         if (!ilk) { gel.Set(); return; } // zaten açık: onu öne getirir
         Directory.CreateDirectory(Yer); Application.EnableVisualStyles(); Application.SetCompatibleTextRenderingDefault(false);
-        Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException); Application.ThreadException += (s, e) => Gunluk(e.Exception);
+        Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException); Application.ThreadException += (s, e) => Gunluk(e.Exception); AppDomain.CurrentDomain.UnhandledException += (s, e) => { Gunluk(e.ExceptionObject as Exception); Masa.Simgeler(true); }; // çökerse masaüstü boş kalmasın
         using (var p = new Pencere()) {
           var k = ThreadPool.RegisterWaitForSingleObject(gel, (s, o) => { try { p.BeginInvoke((Action)p.OneGetir); } catch (InvalidOperationException) { } }, null, -1, false);
           cik.Reset(); var c = ThreadPool.RegisterWaitForSingleObject(cik, (s, o) => { try { p.BeginInvoke((Action)p.Kapat); } catch (InvalidOperationException) { } }, null, -1, false);

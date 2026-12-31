@@ -2,6 +2,7 @@
 
 Pulse'taki işleri Windows masaüstünde gösterir. Üç görünümü var: **Özet**, **Normal**, **Detaylı**.
 
+- İki biçimi var, sağ tıkla değişir: **Masaüstüne yazılmış** (zemin yok, yalnız yazı; rengi duvar kâğıdına göre seçilir, boş yerleri tıklamayı masaüstüne geçirir) ve **Kart**.
 - Projelerin ilerlemesi ve teslimleri, işler, bugünkü toplantılar, sunucudaki yeni dosyalar.
 - Görev ekler, tamamlar, yarına ya da seçilen güne alır, siler. Her değişiklik geri alınabilir.
 - Tek satırdan ekler: `Elektrik projesini sor #SHL yarın 15:00`. `#` yazılmazsa iş kişisel listeye gider.

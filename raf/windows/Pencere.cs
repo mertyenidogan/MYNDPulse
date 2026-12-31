@@ -68,7 +68,10 @@ namespace Mynd.Raf {
     }
     async void MasaKur() {
       try {
-        if (!MasaDuzeni) { var d = duzenli; duzenli = null; d?.Close(); d?.Dispose(); Simgeler(); return; } if (duzenli != null || ortam == null) return;
+        if (!MasaDuzeni) { var d = duzenli; duzenli = null; d?.Dispose(); Simgeler(); return; } if (duzenli != null || ortam == null) return;
+        if (Ayar.Oku("fences") == null && Process.GetProcessesByName("Fences").Length > 0) { // iki program aynı işi üst üste yapmasın; Fences'a dokunulmaz
+          Ayar.Yaz("fences", "1"); if (MessageBox.Show("Fences açık. Masa düzeniyle ikisi üst üste görünür.\n\nMasa düzeni açılsın mı? Evet dersen Fences'ı kapat. Hayır dersen masa düzenini sonra Raf menüsünden açabilirsin.", Ad, MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) { MasaDuzeni = false; return; }
+        }
         var p = duzenli = new MasaPencere(this, masa, dizin, tasima); await p.Basla(ortam); if (p == duzenli) { Simgeler(); if (!onde) Tutun(); }
       } catch (Exception e) when (!IsDisposed) { Program.Gunluk(e); var d = duzenli; duzenli = null; d?.Dispose(); Masa.Simgeler(!SimgeGizli); } // masa düzeni açılamadıysa Windows'un simgeleri yerinde kalır
     }

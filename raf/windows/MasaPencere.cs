@@ -29,6 +29,8 @@ namespace Mynd.Raf {
       raf = r; masa = m; dizin = d; tasima = t; Text = Baslik; Yapiskan = false; Bounds = Alan(); AllowDrop = true; DoluYerler(new Rectangle[0]); menu.Font = new Font("Segoe UI", 10f); menu.ShowImageMargin = false; menu.ShowCheckMargin = true;
       duvarBak.Tick += (s, e) => DuvarBak(); duzen.Tick += (s, e) => { duzen.Stop(); Yerles(); EkranBildir(); };
     }
+    /// <summary>Alt+F4 masayı boşaltmasın: yalnız menüden kapanır</summary>
+    protected override void OnFormClosing(FormClosingEventArgs e) { if (e.CloseReason == CloseReason.UserClosing) e.Cancel = true; base.OnFormClosing(e); }
     protected override void Dispose(bool d) { if (d) { kapandi = true; duvarBak.Dispose(); duzen.Dispose(); menu.Dispose(); } base.Dispose(d); }
 
     /// <summary>Pencere tutamağı; kapandıysa boş</summary>
@@ -73,6 +75,7 @@ namespace Mynd.Raf {
     public async Task Basla(CoreWebView2Environment ort) {
       Show(); Alta(); CoreWebView2 c = await SayfaKur(ort); if (kapandi) return; Pencere.SayfaHazirla(c, m => Cagri(m)); c.AddWebResourceRequestedFilter(Ikon + "/*", CoreWebView2WebResourceContext.All);
       c.WebResourceRequested += async (s, e) => { using (e.GetDeferral()) try { byte[] b = await Resim(new Uri(e.Request.Uri)); e.Response = b == null ? ort.CreateWebResourceResponse(null, 404, "Yok", "") : ort.CreateWebResourceResponse(new MemoryStream(b), 200, "OK", "Content-Type: image/" + (b[0] == 0xFF ? "jpeg" : "png") + "\nCache-Control: max-age=86400\nAccess-Control-Allow-Origin: *"); } catch (Exception x) when (!(x is OutOfMemoryException)) { Program.Gunluk(x); } };
+      c.ProcessFailed += (s, e) => { if (e.ProcessFailedKind == CoreWebView2ProcessFailedKind.RenderProcessExited) c.Reload(); };
       c.Navigate(Pencere.Adres + "?masa"); duvarBak.Start();
     }
     async Task<byte[]> Resim(Uri u) {
