@@ -151,7 +151,7 @@ h2 span { color: var(--soft); font-weight: 400; }
 .yazi .sag { padding-left: 14px; font-size: 14px; }
 .yazi .tik { position: absolute; left: -33px; top: -2px; margin: 0; opacity: 0; transition: opacity .12s; } .yazi li:hover .tik, .yazi .sirada:hover .tik, .yazi .tik:focus-visible, .yazi .tik.bitti { opacity: 1; }
 .yazi .tik svg { stroke: var(--ters); }
-.yazi > .kay, .yazi .kolon .kay { margin-left: -40px; padding-left: 40px; padding-bottom: 24px; mask-image: linear-gradient(#000 calc(100% - 26px), transparent); } .yazi .ekle { margin-top: 4px; }
+.yazi > .kay, .yazi .kolon .kay { margin-left: -40px; padding-left: 40px; padding-bottom: 24px; mask-image: linear-gradient(#000 calc(100% - 26px), transparent); } .yazi .ekle { margin-top: 4px; } .yazi:not(:hover) .kay::-webkit-scrollbar-thumb { background: transparent; }
 .yazi .islemler { padding: 3px 0 10px 78px; } .yazi .islemler button, .yazi .gunsec { text-shadow: none; backdrop-filter: none; }
 .yazi .ekle form { border: 0; } .yazi .ekle input { height: 34px; font-size: 19px; letter-spacing: -.012em; caret-color: var(--ink); text-shadow: inherit; } .yazi .ekle form button { opacity: 0; } .yazi .ekle form:focus-within button { opacity: 1; } .yazi .ekle p { margin-top: 2px; font-size: 15px; }
 .yazi .dipnot { font-size: 14px; }
