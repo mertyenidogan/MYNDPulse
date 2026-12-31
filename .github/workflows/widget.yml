@@ -1,0 +1,36 @@
+# MYND Pulse widget'ını uydurma veriyle derler ve gerçek Windows'ta dener. Pulse bağlantı bilgisi içermez.
+name: Widget
+on:
+  workflow_dispatch:
+  push:
+    paths: ['widget/**', '.github/workflows/widget.yml']
+permissions: { contents: read }
+concurrency: { group: 'widget-${{ github.ref }}', cancel-in-progress: true }
+jobs:
+  derle:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    defaults: { run: { working-directory: widget } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: widget/package-lock.json }
+      - run: sudo apt-get update -q && sudo apt-get install -yq --no-install-recommends nsis python3-pil
+      - run: npm ci && npm test
+      - run: node yap.mjs --deneme
+      - uses: actions/upload-artifact@v4
+        with: { name: widget, path: widget/dist-widget/*.exe, retention-days: 3 }
+  windows:
+    needs: derle
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: widget, path: paket }
+      - run: npm install --prefix widget/tests/windows --no-save --no-package-lock playwright-core@1
+      - run: node widget/tests/windows/widget.mjs paket/MYND-Pulse-Widget-Kur-deneme.exe
+        env: { SS: ss }
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: widget-goruntu, path: ss, retention-days: 3 }

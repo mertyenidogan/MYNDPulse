@@ -1,0 +1,164 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Drawing;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Runtime.InteropServices;
+using System.Threading.Tasks;
+using System.Windows.Forms;
+using Microsoft.Web.WebView2.Core;
+using Microsoft.Web.WebView2.WinForms;
+using Microsoft.Win32;
+using Veri = System.Collections.Generic.Dictionary<string, object>;
+
+namespace Mynd.Pulse {
+  /// <summary>
+  /// Widget'ın penceresi: çerçevesiz, görev çubuğunda durmaz. Masaüstüne tutunur (öbür pencerelerin arkasında kalır, Win+D'de kaybolmaz)
+  /// ya da istenirse hep üstte durur. Yeri, takılı ekranların düzenine göre ayrı ayrı hatırlanır: geniş ekran takılınca oradaki,
+  /// dizüstü tek başınayken kendi yerine geçer. Boyunu sayfa bildirir; pencere en yakın köşeden büyür.
+  /// </summary>
+  sealed class Pencere : Form {
+    public static readonly CultureInfo Tr = new CultureInfo("tr-TR");
+    const string Host = "mynd-pulse.example", Adres = "https://" + Host + "/index.html", Baslat = @"Software\Microsoft\Windows\CurrentVersion\Run", Ad = "MYND Pulse", PulseSite = "https://www.mynd.com.tr/pulse"; const int Pay = 12, Yapis = 28, Kisayol = 1;
+    readonly WebView2 w; readonly NotifyIcon tepsi = new NotifyIcon(); readonly ContextMenuStrip menu = new ContextMenuStrip(); readonly Sunucu sunucu; readonly Timer duzen = new Timer { Interval = 900 };
+    readonly int gorevCubugu = RegisterWindowMessage("TaskbarCreated"); Size boy = new Size(380, 170); bool goruldu, kapaniyor, onde, tasiniyor; string mod, kapsam; Giris giris;
+    /// <summary>Pencereyi Windows kapattıysa (Gezgin yeniden başlayınca olur) program kendini yeniden açar</summary>
+    public bool BastanAc => !kapaniyor;
+    bool Ustte { get => Ayar.Oku("ustte") == "1"; set => Ayar.Yaz("ustte", value ? "1" : null); }
+
+    public Pencere() {
+      mod = Ayar.Oku("mod", "normal"); kapsam = Ayar.Oku("kapsam", "ben"); Text = Ad; Color zemin = Koyu ? Color.FromArgb(22, 24, 26) : Color.White; BackColor = zemin; AutoScaleMode = AutoScaleMode.None; FormBorderStyle = FormBorderStyle.None; MaximizeBox = MinimizeBox = false; ShowInTaskbar = false; StartPosition = FormStartPosition.Manual; Opacity = 0; Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
+      w = new WebView2 { Dock = DockStyle.Fill, DefaultBackgroundColor = zemin }; Controls.Add(w); Bounds = Hesapla();
+      sunucu = new Sunucu(Ayar.Oku("sunucu", Sunucu.Varsayilan), () => { try { BeginInvoke((Action)(() => Yolla(new { olay = "sunucu", sunucu = sunucu.Ozet() }))); } catch (InvalidOperationException) { } });
+      menu.Font = new Font("Segoe UI", 10f); menu.ShowImageMargin = false; menu.ShowCheckMargin = true; menu.Opening += (s, e) => { MenuKur(); e.Cancel = false; };
+      tepsi.Icon = Icon; tepsi.Text = Ad; tepsi.ContextMenuStrip = menu; tepsi.MouseClick += (s, e) => { if (e.Button == MouseButtons.Left) OneGetir(); }; tepsi.Visible = true;
+      duzen.Tick += (s, e) => { duzen.Stop(); Yerles(); EkranBildir(); }; SystemEvents.DisplaySettingsChanged += EkranDegisti; Load += async (s, e) => { Tutun(); RegisterHotKey(Handle, Kisayol, 0x4000 | 0x8 | 0x1, (int)Keys.P); await Basla(); };
+    }
+    static bool Koyu { get { using (var k = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize")) return k?.GetValue("AppsUseLightTheme") is int i && i == 0; } }
+    protected override CreateParams CreateParams { get { var p = base.CreateParams; p.ExStyle |= 0x80; /* WS_EX_TOOLWINDOW: Alt+Tab'da görünmez */ p.ClassStyle |= 0x20000; /* gölge (Windows 10) */ return p; } }
+    protected override bool ShowWithoutActivation => true;
+    protected override void OnHandleCreated(EventArgs e) { base.OnHandleCreated(e); int yuvarla = 2; try { DwmSetWindowAttribute(Handle, 33, ref yuvarla, 4); } catch (DllNotFoundException) { } }
+
+    async Task Basla() {
+      try {
+        var ort = await CoreWebView2Environment.CreateAsync(null, Path.Combine(Program.Yer, "veri"), new CoreWebView2EnvironmentOptions(Program.Deneme ? Environment.GetEnvironmentVariable("MYND_PULSE_BAYRAK") : null, "tr")); await w.EnsureCoreWebView2Async(ort); CoreWebView2 c = w.CoreWebView2; CoreWebView2Settings a = c.Settings;
+        a.AreDevToolsEnabled = Program.Deneme; a.AreDefaultContextMenusEnabled = false; a.IsStatusBarEnabled = false; a.IsZoomControlEnabled = false; a.IsPinchZoomEnabled = false; a.IsSwipeNavigationEnabled = false; a.AreBrowserAcceleratorKeysEnabled = false; a.IsPasswordAutosaveEnabled = false; a.IsGeneralAutofillEnabled = false; a.IsNonClientRegionSupportEnabled = true; // başlıktan tutup taşıma
+        string surum = File.GetLastWriteTimeUtc(Path.Combine(Www, "index.html")).Ticks.ToString(); if (Ayar.Oku("surum") != surum) { await c.Profile.ClearBrowsingDataAsync(CoreWebView2BrowsingDataKinds.DiskCache); Ayar.Yaz("surum", surum); } // yeni sürümde eski sayfa önbellekten gelmesin
+        c.SetVirtualHostNameToFolderMapping(Host, Www, CoreWebView2HostResourceAccessKind.DenyCors);
+        c.PermissionRequested += (s, e) => e.State = CoreWebView2PermissionState.Deny; c.NewWindowRequested += (s, e) => e.Handled = true; c.NavigationStarting += (s, e) => { if (!Bizim(e.Uri)) e.Cancel = true; };
+        c.WebMessageReceived += (s, e) => { if (!Bizim(e.Source)) return; string m = e.TryGetWebMessageAsString(); BeginInvoke((Action)(async () => await Cagri(m))); };
+        c.ProcessFailed += (s, e) => { if (e.ProcessFailedKind == CoreWebView2ProcessFailedKind.RenderProcessExited) c.Reload(); else if (e.ProcessFailedKind == CoreWebView2ProcessFailedKind.BrowserProcessExited) BeginInvoke((Action)Close); };
+        c.Navigate(Adres); await Task.Delay(8000); Goster();
+      } catch (WebView2RuntimeNotFoundException) {
+        if (MessageBox.Show("MYND Pulse, Microsoft’un ücretsiz WebView2 bileşenini kullanır ve bu bilgisayarda yok.\n\nTamam deyince indirme sayfası açılır. Kurduktan sonra MYND Pulse’ı yeniden aç.", Ad, MessageBoxButtons.OKCancel, MessageBoxIcon.Information) == DialogResult.OK) Ac("https://go.microsoft.com/fwlink/p/?LinkId=2124703"); Kapat();
+      } catch (Exception e) when (!IsDisposed) { Program.Gunluk(e); MessageBox.Show("MYND Pulse açılamadı.\n\n" + e.Message, Ad, MessageBoxButtons.OK, MessageBoxIcon.Error); Kapat(); }
+    }
+    static string Www => Path.Combine(Application.StartupPath, "www");
+    static bool Bizim(string u) => Uri.TryCreate(u, UriKind.Absolute, out var x) && x.Scheme == "https" && x.Host == Host;
+    static void Ac(string hedef, string arg = null) { try { Process.Start(arg == null ? new ProcessStartInfo(hedef) { UseShellExecute = true } : new ProcessStartInfo(hedef, arg) { UseShellExecute = true })?.Dispose(); } catch (System.ComponentModel.Win32Exception e) { Program.Gunluk(e); } }
+    void Goster() { if (goruldu || IsDisposed) return; goruldu = true; Opacity = 1; }
+    void Kapat() { kapaniyor = true; Close(); }
+    protected override void OnFormClosing(FormClosingEventArgs e) { base.OnFormClosing(e); if (e.CloseReason == CloseReason.WindowsShutDown || e.CloseReason == CloseReason.TaskManagerClosing || e.CloseReason == CloseReason.UserClosing) kapaniyor = true; }
+    protected override void Dispose(bool d) { if (d) { SystemEvents.DisplaySettingsChanged -= EkranDegisti; giris?.Dispose(); sunucu.Dispose(); duzen.Dispose(); tepsi.Visible = false; tepsi.Dispose(); menu.Dispose(); } base.Dispose(d); }
+
+    /* ---- yer: ekran düzeni başına "ekran | yatay kenar | dikey kenar | uzaklıklar" ---- */
+    float Olcek { get { int d = IsHandleCreated ? GetDpiForWindow(Handle) : 0; return d > 0 ? d / 96f : 1; } }
+    static string Kare(Rectangle r) => $"{r.X},{r.Y},{r.Width},{r.Height}";
+    static string Duzen => "yer " + string.Join(" ", Screen.AllScreens.Select(s => Kare(s.Bounds)).OrderBy(s => s, StringComparer.Ordinal));
+    /// <summary>Kayıtlı yer; bu düzen ilk kez görülüyorsa en geniş ekranın sağ üstü</summary>
+    static (Screen ekran, bool sag, bool alt, int dx, int dy) Kayitli() {
+      string[] p = (Ayar.Oku(Duzen) ?? "").Split('|'); if (p.Length == 5 && int.TryParse(p[3], out int dx) && int.TryParse(p[4], out int dy)) { Screen e = Screen.AllScreens.FirstOrDefault(s => Kare(s.Bounds) == p[0]); if (e != null) return (e, p[1] == "sag", p[2] == "alt", dx, dy); }
+      Screen g = Screen.AllScreens.OrderByDescending(s => (long)s.WorkingArea.Width * s.WorkingArea.Height).First(); return (g, true, false, Pay * 2, Pay * 2);
+    }
+    static float EkranOlcegi(Screen s) { try { if (GetDpiForMonitor(MonitorFromPoint(new Point(s.Bounds.X + s.Bounds.Width / 2, s.Bounds.Y + s.Bounds.Height / 2), 2), 0, out uint x, out _) == 0) return x / 96f; } catch (DllNotFoundException) { } return 1; }
+    Rectangle Hesapla() {
+      var (s, sag, alt, dx, dy) = Kayitli(); Rectangle a = s.WorkingArea; float o = EkranOlcegi(s); int en = Math.Min((int)Math.Round(boy.Width * o), a.Width), yuk = Math.Min((int)Math.Round(boy.Height * o), a.Height);
+      int x = sag ? a.Right - dx - en : a.X + dx, y = alt ? a.Bottom - dy - yuk : a.Y + dy, p = (int)(Pay * o); return new Rectangle(Sinirla(x, a.X + p, a.Right - p - en), Sinirla(y, a.Y + p, a.Bottom - p - yuk), en, yuk);
+    }
+    static int Sinirla(int v, int a, int b) => b < a ? Math.Max(a - Pay, b) : Math.Max(a, Math.Min(b, v));
+    void Yerles() { if (IsDisposed || tasiniyor) return; Rectangle r = Hesapla(); if (Bounds != r) Bounds = r; Rectangle s = Hesapla(); if (Bounds != s) Bounds = s; }
+    /// <summary>Taşıma bitince: kenara yakınsa yapışır, yeri en yakın köşeye göre saklanır</summary>
+    void YerSakla() {
+      Screen s = Screen.FromRectangle(Bounds); Rectangle a = s.WorkingArea; float o = EkranOlcegi(s); int sol = Left - a.X, sagda = a.Right - Right, ust = Top - a.Y, altta = a.Bottom - Bottom, y = (int)(Yapis * o), p = (int)(Pay * o); bool sag = sagda < sol, alt = altta < ust; int dx = sag ? sagda : sol, dy = alt ? altta : ust;
+      Ayar.Yaz(Duzen, string.Join("|", Kare(s.Bounds), sag ? "sag" : "sol", alt ? "alt" : "ust", (dx < y ? p : dx).ToString(CultureInfo.InvariantCulture), (dy < y ? p : dy).ToString(CultureInfo.InvariantCulture))); Yerles(); EkranBildir();
+    }
+    void EkranDegisti(object s, EventArgs e) { try { BeginInvoke((Action)(() => { duzen.Stop(); duzen.Start(); })); } catch (InvalidOperationException) { } }
+    /// <summary>Sayfanın kullanabileceği en büyük alan (ölçeksiz piksel)</summary>
+    static Size EkranAl() { Screen s = Kayitli().ekran; float o = EkranOlcegi(s); return new Size((int)(s.WorkingArea.Width / o) - 2 * Pay, (int)(s.WorkingArea.Height / o) - 2 * Pay); }
+    void EkranBildir() { Size e = EkranAl(); Yolla(new { olay = "ekran", en = e.Width, boy = e.Height }); }
+
+    /* ---- katman ---- */
+    void Tutun() {
+      IntPtr sahip = Ustte ? IntPtr.Zero : FindWindow("Progman", null); SetWindowLongPtr(Handle, -8, sahip); // sahibi masaüstü olan pencere "Masaüstünü göster"de gizlenmez
+      SetWindowPos(Handle, (IntPtr)(Ustte ? -1 : -2), 0, 0, 0, 0, 0x13); if (!Ustte && !onde) SetWindowPos(Handle, (IntPtr)1, 0, 0, 0, 0, 0x13);
+    }
+    public void OneGetir() { Goster(); onde = true; SetWindowPos(Handle, (IntPtr)(-1), 0, 0, 0, 0, 0x43); SetForegroundWindow(Handle); Activate(); w.Focus(); }
+    protected override void OnDeactivate(EventArgs e) { base.OnDeactivate(e); if (!onde || menu.Visible) return; onde = false; if (!Ustte) BeginInvoke((Action)Tutun); }
+    [StructLayout(LayoutKind.Sequential)] struct WindowPos { public IntPtr hwnd, sonra; public int x, y, cx, cy; public uint bayrak; }
+    protected override void WndProc(ref Message m) {
+      if (m.Msg == 0x46 && !onde && IsHandleCreated && !Ustte) { var p = Marshal.PtrToStructure<WindowPos>(m.LParam); if ((p.bayrak & 0x4) == 0 && p.sonra != (IntPtr)(-2)) { p.sonra = (IntPtr)1; Marshal.StructureToPtr(p, m.LParam, false); } } // WM_WINDOWPOSCHANGING: tıklanınca da arkada kalır
+      else if (m.Msg == 0x231) tasiniyor = true; else if (m.Msg == 0x232) { tasiniyor = false; BeginInvoke((Action)YerSakla); }
+      else if (m.Msg == 0x2E0) { float o = (m.WParam.ToInt32() & 0xFFFF) / 96f; Size = new Size((int)Math.Round(boy.Width * o), (int)Math.Round(boy.Height * o)); m.Result = IntPtr.Zero; if (!tasiniyor) EkranDegisti(null, null); return; } // WM_DPICHANGED
+      else if (m.Msg == 0x312 && (int)m.WParam == Kisayol) { OneGetir(); Yolla(new { olay = "odak" }); }
+      else if (m.Msg == 0x1A && (int)m.WParam == 0x2F) EkranDegisti(null, null); // görev çubuğu yer değiştirdi
+      else if (m.Msg == gorevCubugu) BeginInvoke((Action)Tutun);
+      base.WndProc(ref m);
+    }
+
+    /* ---- menü ---- */
+    void MenuKur() {
+      menu.Items.Clear(); Action<string, bool, Action> ekle = (ad, isaret, f) => menu.Items.Add(new ToolStripMenuItem(ad, null, (s, e) => f()) { Checked = isaret }); Action cizgi = () => menu.Items.Add(new ToolStripSeparator());
+      ekle("Görev ekle    Win+Alt+P", false, () => { OneGetir(); Yolla(new { olay = "odak" }); }); cizgi();
+      foreach (var x in new[] { new[] { "ozet", "Özet" }, new[] { "normal", "Normal" }, new[] { "detay", "Detaylı" } }) ekle(x[1], mod == x[0], () => { mod = x[0]; Ayar.Yaz("mod", mod); Yolla(new { olay = "mod", mod }); }); cizgi();
+      foreach (var x in new[] { new[] { "ben", "Benim işlerim" }, new[] { "ekip", "Bütün ekip" } }) ekle(x[1], kapsam == x[0], () => { kapsam = x[0]; Ayar.Yaz("kapsam", kapsam); Yolla(new { olay = "kapsam", kapsam }); }); cizgi();
+      ekle("Hep üstte dur", Ustte, () => { Ustte = !Ustte; onde = false; Tutun(); }); ekle("Windows ile başlat", AcilistaVar, () => AcilistaVar = !AcilistaVar); cizgi();
+      ekle("Pulse sitesini aç", false, () => Ac(PulseSite)); ekle("Sunucu klasörünü seç…", false, KlasorSec); ekle("Google hesabından çık", false, () => Yolla(new { olay = "cikis" })); cizgi(); ekle("MYND Pulse’ı kapat", false, Kapat);
+    }
+    static bool AcilistaVar {
+      get { using (var k = Registry.CurrentUser.OpenSubKey(Baslat)) return k?.GetValue(Ad) is string; }
+      set { using (var k = Registry.CurrentUser.CreateSubKey(Baslat)) if (value) k.SetValue(Ad, "\"" + Application.ExecutablePath + "\""); else k.DeleteValue(Ad, false); }
+    }
+    void KlasorSec() { using (var d = new FolderBrowserDialog { Description = "Yeni dosyaları izlenecek sunucu klasörünü seç. Widget bu klasöre yalnız bakar, hiçbir şeyi değiştirmez.", SelectedPath = Directory.Exists(sunucu.Kok) ? sunucu.Kok : "", ShowNewFolderButton = false }) if (d.ShowDialog(this) == DialogResult.OK) { Ayar.Yaz("sunucu", d.SelectedPath); sunucu.Kok = d.SelectedPath; } }
+
+    /* ---- sayfanın istekleri (bkz. src/kabuk.ts) ---- */
+    void Yolla(object o) { try { if (!IsDisposed && w.CoreWebView2 != null) w.CoreWebView2.PostWebMessageAsJson(Ayar.Json.Serialize(o)); } catch (Exception e) when (e is COMException || e is InvalidOperationException) { Program.Gunluk(e); } }
+    async Task Cagri(string s) {
+      Veri v; try { v = Ayar.Json.Deserialize<Veri>(s); } catch (ArgumentException) { return; } if (v == null || !v.TryGetValue("n", out object n)) return;
+      try { object o = Yap(v); Yolla(new { n, ok = o }); } catch (Exception e) { Program.Gunluk(e); Yolla(new { n, hata = e.Message }); } await Task.CompletedTask;
+    }
+    object Yap(Veri v) {
+      switch (Giris.Al(v, "is")) {
+        case "basla": { Size e = EkranAl(); return new { mod, kapsam, en = e.Width, boy = e.Height, sunucu = sunucu.Ozet() }; }
+        case "boy": boy = new Size(Sinirla(Convert.ToInt32(v["en"]), 200, 4000), Sinirla(Convert.ToInt32(v["boy"]), 60, 4000)); Yerles(); Goster(); return null;
+        case "mod": mod = Secenek(v, "mod", "ozet", "normal", "detay"); Ayar.Yaz("mod", mod); return null;
+        case "kapsam": kapsam = Secenek(v, "kapsam", "ben", "ekip"); Ayar.Yaz("kapsam", kapsam); return null;
+        case "menu": SetForegroundWindow(Handle); menu.Show(Cursor.Position); return null;
+        case "giris": GirisBaslat(); return null;
+        case "girisVazgec": giris?.Dispose(); giris = null; return null;
+        case "ac": {
+          string y = Giris.Al(v, "yol"); if (y == null || !sunucu.Icinde(y)) throw new InvalidOperationException("Bu yer açılamadı."); bool d = Directory.Exists(y); if (!d && !File.Exists(y)) throw new InvalidOperationException("Dosya artık yerinde değil."); Ac("explorer.exe", d ? "\"" + y + "\"" : "/select,\"" + y + "\""); return null;
+        }
+        default: throw new InvalidOperationException("Bilinmeyen istek.");
+      }
+    }
+    static string Secenek(Veri v, string k, params string[] l) { string x = Giris.Al(v, k); if (!l.Contains(x)) throw new InvalidOperationException("Bilinmeyen değer."); return x; }
+    async void GirisBaslat() {
+      giris?.Dispose(); Giris g; try { g = giris = new Giris(Www); } catch (Exception e) when (e is System.Net.HttpListenerException || e is System.Net.Sockets.SocketException) { Program.Gunluk(e); Yolla(new { olay = "girisBitti", hata = "Giriş sayfası açılamadı. Bilgisayarı yeniden başlatıp dene." }); return; }
+      if (Program.Deneme) File.WriteAllText(Path.Combine(Program.Yer, "giris-adresi.txt"), g.Adres); else Ac(g.Adres); Veri k = null; try { k = await g.Bekle(TimeSpan.FromMinutes(10)); } catch (Exception e) { Program.Gunluk(e); } if (giris != g) return; giris = null; g.Dispose();
+      if (k == null) Yolla(new { olay = "girisBitti" }); else { Yolla(new { olay = "kimlik", idToken = Giris.Al(k, "idToken"), accessToken = Giris.Al(k, "accessToken") }); OneGetir(); }
+    }
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int RegisterWindowMessage(string s);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr FindWindow(string sinif, string ad);
+    [DllImport("user32.dll", EntryPoint = "SetWindowLongPtrW")] static extern IntPtr SetWindowLongPtr(IntPtr h, int i, IntPtr v);
+    [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr h, IntPtr sonra, int x, int y, int cx, int cy, uint b);
+    [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr h);
+    [DllImport("user32.dll")] static extern bool RegisterHotKey(IntPtr h, int id, uint d, int tus);
+    [DllImport("user32.dll")] static extern int GetDpiForWindow(IntPtr h);
+    [DllImport("user32.dll")] static extern IntPtr MonitorFromPoint(Point p, uint b);
+    [DllImport("shcore.dll")] static extern int GetDpiForMonitor(IntPtr m, int tur, out uint x, out uint y);
+    [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr h, int a, ref int v, int n);
+  }
+}

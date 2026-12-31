@@ -1,0 +1,5 @@
+# Pulse'ın Firebase bilgileri ve yönetici listesi depoya konmaz (bkz. README, "Pulse bağlantısı")
+pulse-ayar.json
+dist-widget/
+tests/e2e/cikti/
+*.log

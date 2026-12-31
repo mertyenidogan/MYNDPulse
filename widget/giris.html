@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>MYND Pulse girişi</title>
+<style>
+:root { color-scheme: light dark; --z: #fff; --i: #121416; --s: #595f63; } @media (prefers-color-scheme: dark) { :root { --z: #16181a; --i: #f1f3f4; --s: #a3a9ad; } }
+body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: var(--z); color: var(--i); font: 16px/1.5 'Segoe UI', system-ui, sans-serif; }
+main { width: min(420px, 88vw); } h1 { margin: 0; font-size: 34px; line-height: 1.1; letter-spacing: -.03em; font-weight: 600; } p { margin: 14px 0 0; color: var(--s); }
+button { margin-top: 26px; height: 48px; padding: 0 24px; border: 0; border-radius: 24px; background: var(--i); color: var(--z); font: 600 16px 'Segoe UI', system-ui, sans-serif; cursor: pointer; } button:disabled { opacity: .5; cursor: default; } button:focus-visible { outline: 3px solid #2563eb; outline-offset: 3px; }
+</style>
+</head>
+<body>
+<main><h1 id="b">Pulse’a bağlan</h1><p id="y" role="status">Masaüstündeki widget, seçtiğin Google hesabıyla Pulse’a girer.</p><button id="d" type="button">Google hesabını seç</button></main>
+<script type="module" src="/src/giris.ts"></script>
+</body>
+</html>
