@@ -1,7 +1,9 @@
 using System;
+using System.Collections.Generic;
 using System.Drawing;
 using System.Linq;
 using System.Runtime.InteropServices;
+using System.Text;
 using System.Threading.Tasks;
 using System.Windows.Forms;
 using Microsoft.Web.WebView2.Core;
@@ -41,8 +43,14 @@ namespace Mynd {
     /* ---- tıklama geçirme ---- */
     /// <summary>Sayfanın dolu yerleri (pencere içi piksel); null ise bütün pencere</summary>
     protected void DoluYerler(Rectangle[] l) { dolu = l; Bak(); }
+    readonly List<IntPtr> arka = new List<IntPtr>();
+    /// <summary>WebView2, saydam kullanımda sayfanın arkasına kendi görünmez penceresini koyar; o da tıklamayı geçirmeli, yoksa boş yer masaüstüne ulaşmaz</summary>
+    void Arkadaki() {
+      if (k == null || arka.Count > 0 && arka.All(IsWindow) && arka.All(h => (GetWindowLongPtr(h, -20).ToInt64() & 0x20) != 0)) return; arka.Clear(); uint tarayici; try { tarayici = Sayfa.BrowserProcessId; } catch (Exception e) when (e is COMException || e is InvalidOperationException) { return; }
+      EnumWindows((h, l) => { GetWindowThreadProcessId(h, out uint p); if (p != tarayici) return true; var s = new StringBuilder(40); GetClassName(h, s, 40); long ek = GetWindowLongPtr(h, -20).ToInt64(); if (s.ToString() == "Chrome_WidgetWin_1" && (ek & 0x80000) != 0) { SetWindowLongPtr(h, -20, (IntPtr)(ek | 0x20)); arka.Add(h); } return true; }, IntPtr.Zero);
+    }
     void Bak() {
-      if (IsDisposed || !IsHandleCreated || Capture) return; bool ic = true; if (dolu != null) { Point p = Cursor.Position; ic = Bounds.Contains(p) && (Yapiskan && !gecirgen && izliyor || dolu.Any(r => r.Contains(p.X - Left, p.Y - Top))); } if (ic != gecirgen) return;
+      if (IsDisposed || !IsHandleCreated || Capture) return; bool ic = true; if (dolu != null) { Point p = Cursor.Position; ic = Bounds.Contains(p) && (Yapiskan && !gecirgen && izliyor || dolu.Any(r => r.Contains(p.X - Left, p.Y - Top))); } Arkadaki(); if (ic != gecirgen) return;
       gecirgen = !ic; long s = GetWindowLongPtr(Handle, -20).ToInt64(); SetWindowLongPtr(Handle, -20, (IntPtr)(gecirgen ? s | 0x20 : s & ~0x20L)); if (gecirgen) Cikti();
     }
     void Cikti() { izliyor = false; try { k?.SendMouseInput(CoreWebView2MouseEventKind.Leave, CoreWebView2MouseEventVirtualKeys.None, 0, Point.Empty); } catch (Exception e) when (e is COMException || e is ArgumentException || e is InvalidOperationException) { } }
@@ -55,6 +63,7 @@ namespace Mynd {
       if (t == 0xFF) { int n = 0; int b = IntPtr.Size == 8 ? 24 : 16; GetRawInputData(m.LParam, 0x10000003, null, ref n, b); if (n > 0) { var d = new byte[n]; if (GetRawInputData(m.LParam, 0x10000003, d, ref n, b) > 0 && BitConverter.ToInt32(d, 0) == 0 && (BitConverter.ToUInt16(d, b + 4) & 1) != 0) SolBasildi(); } Bak(); bak.Stop(); bak.Start(); }
       else if (k != null) {
         if (t == 0x84) { Point p = PointToClient(Nokta(m.LParam)); m.Result = (IntPtr)(k.GetNonClientRegionAtPoint(p) == CoreWebView2NonClientRegionKind.Caption ? 2 : 1); return; } // başlıktan tutup taşıma
+        if (t == 7) { base.WndProc(ref m); odakta = false; Odakla(); return; }
         if (t == 0x20 && ((long)m.LParam & 0xFFFF) == 1) { SetCursor(k.Cursor); m.Result = (IntPtr)1; return; }
         if (t == 0xA5) { BaslikSagTik(); return; }
         if (t == 0xA0) { if (!izliyor) Izle_(0x12); try { k.SendMouseInput(CoreWebView2MouseEventKind.Move, CoreWebView2MouseEventVirtualKeys.None, 0, PointToClient(Nokta(m.LParam))); } catch (Exception e) when (e is COMException || e is ArgumentException) { } } // sayfa, taşıma yerinin üstünde de farenin geldiğini bilsin
@@ -78,6 +87,11 @@ namespace Mynd {
     [ComImport, Guid("EACDD04C-117E-4E17-88F4-D1B12B0E3D89"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)] interface IDCompositionTarget { [PreserveSig] int SetRoot([MarshalAs(UnmanagedType.IUnknown)] object v); }
     [StructLayout(LayoutKind.Sequential)] struct HamAygit { public ushort sayfa, tur; public uint bayrak; public IntPtr pencere; }
     [StructLayout(LayoutKind.Sequential)] struct Izle { public int boy, bayrak; public IntPtr pencere; public int sure; }
+    delegate bool Say(IntPtr h, IntPtr l);
+    [DllImport("user32.dll")] static extern bool EnumWindows(Say f, IntPtr l);
+    [DllImport("user32.dll")] static extern bool IsWindow(IntPtr h);
+    [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint p);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr h, StringBuilder s, int n);
     [DllImport("dcomp.dll")] static extern int DCompositionCreateDevice2(IntPtr cizici, ref Guid g, out IDCompositionDevice d);
     [DllImport("user32.dll")] static extern bool RegisterRawInputDevices([In] HamAygit[] a, int n, int boy);
     [DllImport("user32.dll")] static extern int GetRawInputData(IntPtr h, uint ne, [Out] byte[] d, ref int n, int baslik);
