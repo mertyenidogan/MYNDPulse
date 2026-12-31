@@ -1,0 +1,36 @@
+# MYND Raf'ı derler ve gerçek Windows'ta, geçici klasörlerdeki uydurma dosyalarla dener.
+name: Raf
+on:
+  workflow_dispatch:
+  push:
+    paths: ['raf/**', '.github/workflows/raf.yml']
+permissions: { contents: read }
+concurrency: { group: 'raf-${{ github.ref }}', cancel-in-progress: true }
+jobs:
+  derle:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    defaults: { run: { working-directory: raf } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: raf/package-lock.json }
+      - run: sudo apt-get update -q && sudo apt-get install -yq --no-install-recommends nsis python3-pil
+      - run: npm ci && npm test
+      - run: node yap.mjs
+      - uses: actions/upload-artifact@v4
+        with: { name: raf, path: raf/dist-raf/*.exe, retention-days: 3 }
+  windows:
+    needs: derle
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: raf, path: paket }
+      - run: npm install --prefix raf/tests/windows --no-save --no-package-lock playwright-core@1
+      - run: node raf/tests/windows/raf.mjs paket/MYND-Raf-Kur.exe
+        env: { SS: ss }
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: raf-goruntu, path: ss, retention-days: 3 }

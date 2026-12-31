@@ -1,0 +1,4 @@
+dist-raf/
+tests/e2e/cikti/
+tests/windows/node_modules/
+*.log
