@@ -59,7 +59,7 @@ namespace Mynd.Pulse {
     static bool Bizim(string u) => Uri.TryCreate(u, UriKind.Absolute, out var x) && x.Scheme == "https" && x.Host == Host;
     static void Ac(string hedef, string arg = null) { try { Process.Start(arg == null ? new ProcessStartInfo(hedef) { UseShellExecute = true } : new ProcessStartInfo(hedef, arg) { UseShellExecute = true })?.Dispose(); } catch (System.ComponentModel.Win32Exception e) { Program.Gunluk(e); } }
     void Goster() { if (goruldu || IsDisposed) return; goruldu = true; Opacity = 1; }
-    void Kapat() { kapaniyor = true; Close(); }
+    public void Kapat() { kapaniyor = true; Close(); }
     protected override void OnFormClosing(FormClosingEventArgs e) { base.OnFormClosing(e); if (e.CloseReason == CloseReason.WindowsShutDown || e.CloseReason == CloseReason.TaskManagerClosing || e.CloseReason == CloseReason.UserClosing) kapaniyor = true; }
     protected override void Dispose(bool d) { if (d) { SystemEvents.DisplaySettingsChanged -= EkranDegisti; giris?.Dispose(); sunucu.Dispose(); duzen.Dispose(); tepsi.Visible = false; tepsi.Dispose(); menu.Dispose(); } base.Dispose(d); }
 
@@ -95,10 +95,11 @@ namespace Mynd.Pulse {
       SetWindowPos(Handle, (IntPtr)(Ustte ? -1 : -2), 0, 0, 0, 0, 0x13); if (!Ustte && !onde) SetWindowPos(Handle, (IntPtr)1, 0, 0, 0, 0, 0x13);
     }
     public void OneGetir() { Goster(); onde = true; SetWindowPos(Handle, (IntPtr)(-1), 0, 0, 0, 0, 0x43); SetForegroundWindow(Handle); Activate(); w.Focus(); }
+    protected override void OnActivated(EventArgs e) { base.OnActivated(e); if (!onde && !Ustte && goruldu) BeginInvoke((Action)(() => { if (!onde && !Ustte) SetWindowPos(Handle, (IntPtr)1, 0, 0, 0, 0, 0x13); })); }
     protected override void OnDeactivate(EventArgs e) { base.OnDeactivate(e); if (!onde || menu.Visible) return; onde = false; if (!Ustte) BeginInvoke((Action)Tutun); }
     [StructLayout(LayoutKind.Sequential)] struct WindowPos { public IntPtr hwnd, sonra; public int x, y, cx, cy; public uint bayrak; }
     protected override void WndProc(ref Message m) {
-      if (m.Msg == 0x46 && !onde && IsHandleCreated && !Ustte) { var p = Marshal.PtrToStructure<WindowPos>(m.LParam); if ((p.bayrak & 0x4) == 0 && p.sonra != (IntPtr)(-2)) { p.sonra = (IntPtr)1; Marshal.StructureToPtr(p, m.LParam, false); } } // WM_WINDOWPOSCHANGING: tıklanınca da arkada kalır
+      if (m.Msg == 0x46 && !onde && IsHandleCreated && !Ustte) { var p = Marshal.PtrToStructure<WindowPos>(m.LParam); if ((p.bayrak & 0x4) == 0 && p.sonra != (IntPtr)(-2) && p.sonra != (IntPtr)1) { p.bayrak |= 0x4; Marshal.StructureToPtr(p, m.LParam, false); } } // WM_WINDOWPOSCHANGING: tıklanınca da sırası değişmez
       else if (m.Msg == 0x231) tasiniyor = true; else if (m.Msg == 0x232) { tasiniyor = false; BeginInvoke((Action)YerSakla); }
       else if (m.Msg == 0x2E0) { float o = (m.WParam.ToInt32() & 0xFFFF) / 96f; Size = new Size((int)Math.Round(boy.Width * o), (int)Math.Round(boy.Height * o)); m.Result = IntPtr.Zero; if (!tasiniyor) EkranDegisti(null, null); return; } // WM_DPICHANGED
       else if (m.Msg == 0x312 && (int)m.WParam == Kisayol) { OneGetir(); Yolla(new { olay = "odak" }); }

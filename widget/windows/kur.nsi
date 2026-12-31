@@ -45,11 +45,20 @@ Function ${un}Kapat
     System::Call 'kernel32::OpenMutex(i 0x100000, i 0, t "Local\MyndPulseWidget") p .r0'
     StrCmp $0 0 kapali
     System::Call 'kernel32::CloseHandle(p r0)'
-    nsExec::Exec 'taskkill /IM "${EXE}"'
-    Pop $0
+    System::Call 'kernel32::OpenEvent(i 2, i 0, t "Local\MyndPulseWidget.Kapat") p .r0'
+    StrCmp $0 0 +3
+    System::Call 'kernel32::SetEvent(p r0)'
+    System::Call 'kernel32::CloseHandle(p r0)'
     Sleep 700
     IntOp $1 $1 + 1
     IntCmp $1 8 0 bak 0
+    IntCmp $1 9 0 0 sor
+    nsExec::Exec 'taskkill /F /IM "${EXE}"' ; yanıt vermiyorsa: görevler anında Pulse'a yazıldığı için bir şey kaybolmaz
+    Pop $0
+    Sleep 700
+    IntOp $1 $1 + 1
+    Goto bak
+  sor:
     MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "MYND Pulse açık. Saatin yanındaki simgesinden kapatıp yeniden dene." /SD IDCANCEL IDRETRY yine
     Abort
   yine:

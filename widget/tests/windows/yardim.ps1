@@ -26,6 +26,10 @@ public static class U {
   [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern bool EnumDisplaySettingsW(string a, int i, ref DM d);
   public static IntPtr Bul(string baslik) { IntPtr s = IntPtr.Zero; EnumWindows((h, l) => { var b = new StringBuilder(200); GetWindowText(h, b, 200); if (IsWindowVisible(h) && b.ToString() == baslik) { s = h; return false; } return true; }, IntPtr.Zero); return s; }
   public static int Ekran(int en, int yuk) { var d = new DM(); d.boy = (short)Marshal.SizeOf(typeof(DM)); EnumDisplaySettingsW(null, -1, ref d); d.en = en; d.yuk = yuk; d.alan = 0x180000; return ChangeDisplaySettingsW(ref d, 0); }
+  [DllImport("user32.dll")] static extern bool SystemParametersInfo(uint a, uint b, out R r, uint c);
+  [DllImport("user32.dll")] static extern int GetSystemMetrics(int i);
+  public static int[] Alan() { R r; SystemParametersInfo(0x30, 0, out r, 0); return new[] { r.L, r.T, r.Sa - r.L, r.A - r.T, GetSystemMetrics(0), GetSystemMetrics(1) }; }
+  public static string Sira() { var l = new List<string>(); EnumWindows((h, x) => { if (IsWindowVisible(h)) { var b = new StringBuilder(200); GetWindowText(h, b, 200); var c = new StringBuilder(200); GetClassName(h, c, 200); R r; GetWindowRect(h, out r); l.Add(b + "|" + c + "|" + r.L + "," + r.T + "," + (r.Sa - r.L) + "x" + (r.A - r.T)); } return true; }, IntPtr.Zero); return string.Join(" > ", l); }
   public static string Ust(int x, int y) { var h = GetAncestor(WindowFromPoint(new P { X = x, Y = y }), 2); var b = new StringBuilder(200); GetWindowText(h, b, 200); var c = new StringBuilder(200); GetClassName(h, c, 200); return b + "|" + c; }
 }
 '@
@@ -36,8 +40,9 @@ while ($null -ne ($s = [Console]::In.ReadLine())) {
   try {
     switch ($k.is) {
       'yer' { $h = [U]::Bul($k.ad); if ($h -ne [IntPtr]::Zero) { $y = Yer $h; $y.on = ([U]::GetForegroundWindow() -eq $h) } }
-      'ekran' { $a = [Windows.Forms.Screen]::PrimaryScreen; $y = @{ x = $a.WorkingArea.X; y = $a.WorkingArea.Y; en = $a.WorkingArea.Width; boy = $a.WorkingArea.Height; tamEn = $a.Bounds.Width; tamBoy = $a.Bounds.Height } }
+      'ekran' { $a = [U]::Alan(); $y = @{ x = $a[0]; y = $a[1]; en = $a[2]; boy = $a[3]; tamEn = $a[4]; tamBoy = $a[5] } }
       'ekranYap' { $y = [U]::Ekran($k.en, $k.boy) }
+      'sira' { $y = [U]::Sira() }
       'ust' { $y = [U]::Ust($k.x, $k.y) }
       'tikla' { [void][U]::SetCursorPos($k.x, $k.y); Start-Sleep -Milliseconds 120; [U]::mouse_event(2, 0, 0, 0, [IntPtr]::Zero); Start-Sleep -Milliseconds 60; [U]::mouse_event(4, 0, 0, 0, [IntPtr]::Zero) }
       'surukle' { [void][U]::SetCursorPos($k.x, $k.y); Start-Sleep -Milliseconds 300; [U]::mouse_event(2, 0, 0, 0, [IntPtr]::Zero); Start-Sleep -Milliseconds 250; for ($i = 1; $i -le 20; $i++) { [void][U]::SetCursorPos([int]($k.x + $k.dx * $i / 20), [int]($k.y + $k.dy * $i / 20)); Start-Sleep -Milliseconds 25 }; Start-Sleep -Milliseconds 200; [U]::mouse_event(4, 0, 0, 0, [IntPtr]::Zero) }

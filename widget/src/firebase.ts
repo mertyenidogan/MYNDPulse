@@ -1,13 +1,13 @@
 /**
  * Pulse'ın Firestore'una bağlanır. Sitedeki kayıt düzeninin aynısını okur ve yazar:
- *   projects/{id}.objectives[] görevler, personal_data/{uid}.todos[] kişisel liste, settings/team ekip, settings/config ayar.
+ *   projects/{id}.objectives[] görevler, personal_data/{uid}.todos[] kişisel liste ve .plan ajanda, settings/team ekip, settings/config ayar.
  * Site bir görev değişince bütün objectives dizisini yazar. Widget bunu yapmaz: kaydı Firestore işlemi (transaction)
  * içinde yeniden okur, yalnız ilgili satırı değiştirir; o sırada başkası yazdıysa Firestore işlemi baştan dener.
  */
 import { initializeApp } from 'firebase/app';
 import { connectAuthEmulator, GoogleAuthProvider, indexedDBLocalPersistence, initializeAuth, onAuthStateChanged, signInWithCredential, signOut } from 'firebase/auth';
 import { collection, connectFirestoreEmulator, doc, initializeFirestore, onSnapshot, persistentLocalCache, persistentSingleTabManager, runTransaction } from 'firebase/firestore';
-import { uygula, type Islem } from './islem';
+import { ajandali, hamPlan, projesi, uygula, type Islem } from './islem';
 import { dizi, ilerleme, yazi, type Ham, type Kisi } from './model';
 import { BOS, type Hal, type Kaynak } from './kaynak';
 
@@ -47,14 +47,15 @@ export function pulseKaynagi(ayar: PulseAyar): Kaynak {
   async function yaz(i: Islem): Promise<Islem> {
     const ben = hal.ben; if (!ben || ben.rol === 'guest') throw new YazmaHatasi('Bu hesap Pulse’ta yalnız görüntüleyebiliyor.');
     if (!navigator.onLine) throw new YazmaHatasi('İnternet yok, değişiklik kaydedilmedi.');
-    const proje = i.tur === 'ekle' ? i.proje : i.yer.proje;
+    const proje = projesi(i);
     try {
       return await runTransaction(db, async (t) => {
-        const r = proje === null ? doc(db, 'personal_data', ben.uid) : doc(db, 'projects', proje), k = await t.get(r), alan = proje === null ? 'todos' : 'objectives';
-        if (!k.exists() && proje !== null) throw new YazmaHatasi('Bu proje Pulse’tan silinmiş.');
-        const s = uygula(dizi(k.data()?.[alan]), i); if (!s) throw new YazmaHatasi(i.tur === 'ekle' ? 'Görev eklenemedi: üst görev Pulse’ta artık yok.' : 'Bu görev Pulse’ta artık yok.');
-        if (proje === null) t.set(r, { todos: s.liste }, { merge: true });
-        else t.update(r, { objectives: s.liste, ...(i.tur === 'tarih' ? {} : { progress: ilerleme(s.liste) }), lastEditedBy: ben.ad, updatedAt: new Date().toISOString() });
+        const kr = doc(db, 'personal_data', ben.uid), pr = proje === null ? null : doc(db, 'projects', proje), k = pr ? await t.get(pr) : null, kk = !pr || ajandali(i) ? await t.get(kr) : null;
+        if (k && !k.exists()) throw new YazmaHatasi('Bu proje Pulse’tan silinmiş.');
+        const s = uygula(dizi(k ? k.data()?.objectives : kk?.data()?.todos), hamPlan(kk?.data()), i); if (!s) throw new YazmaHatasi(i.tur === 'ekle' ? 'Görev eklenemedi: üst görev Pulse’ta artık yok.' : 'Bu görev Pulse’ta artık yok.');
+        if (pr && s.liste) t.update(pr, { objectives: s.liste, ...(i.tur === 'tarih' ? {} : { progress: ilerleme(s.liste) }), lastEditedBy: ben.ad, updatedAt: new Date().toISOString() });
+        const kis: Ham = { ...(!pr && s.liste ? { todos: s.liste } : {}), ...(s.plan ? { plan: s.plan } : {}) };
+        if (Object.keys(kis).length) { if (kk?.exists()) t.set(kr, kis, { mergeFields: Object.keys(kis) }); else t.set(kr, { todos: [], notes: '', ...kis }); } // alanlar bütün yazılır: plandan silinen geri gelmez
         return s.ters;
       });
     } catch (e) {

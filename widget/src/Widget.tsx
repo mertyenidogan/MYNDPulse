@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { ComponentChildren } from 'preact';
-import { uygula, type Islem } from './islem';
-import { benimIsim, dizi, gorunum, type HamVeri, type Is, type Proje, type Toplanti } from './model';
+import { veriyeUygula, type Islem } from './islem';
+import { benimIsim, bitirebilir, degistirebilir, gorunum, type HamVeri, type Is, type Proje, type Toplanti } from './model';
 import { ekle, fark, gunKisa, gunYap, haftaGunu, kisaTarih, uzunTarih, type Gun } from './tarih';
 import { nabiz, YUKSEK } from './nabiz';
 import { satirCoz } from './satir';
@@ -57,15 +57,9 @@ export function Widget({ kaynak, acilis, bugunVer = () => gunYap(new Date()) }: 
   const ben = hal?.ben ?? null;
   /** Yazılmakta olan değişiklikler, Pulse'tan yanıt gelmeden ekrana konur */
   const veri = useMemo<HamVeri | null>(() => {
-    if (!hal) return null; let v = hal.veri;
-    for (const { i } of ust) {
-      const p = i.tur === 'ekle' ? i.proje : i.yer.proje;
-      if (p === null) { const s = uygula(dizi(v.kisisel?.todos), i); if (s) v = { ...v, kisisel: { ...v.kisisel, todos: s.liste } }; }
-      else v = { ...v, projeler: v.projeler.map((x) => { if (x.id !== p) return x; const s = uygula(dizi(x.objectives), i); return s ? { ...x, objectives: s.liste } : x; }) };
-    }
-    return v;
+    if (!hal) return null; let v = hal.veri; for (const { i } of ust) v = veriyeUygula(v, i)?.veri ?? v; return v;
   }, [hal, ust]);
-  const g = useMemo(() => (veri && ben ? gorunum(veri, ben) : null), [veri, ben]);
+  const g = useMemo(() => (veri && ben ? gorunum(veri, ben, bugun) : null), [veri, ben, bugun]);
 
   const yaz = (i: Islem, soz: string, geriAlinir = true) => {
     const no = ++sayac.current; setUst((u) => [...u, { no, i }]); setHata(''); setGeri(geriAlinir ? { no, soz, ters: null } : null);
@@ -101,24 +95,24 @@ export function Widget({ kaynak, acilis, bugunVer = () => gunYap(new Date()) }: 
   const sirada = sirala(acikIs.filter((i) => i.gun >= bugun))[0] ?? sirala(acikIs.slice())[0];
 
   const tikla = (i: Is) => { const b = !i.bitti; setBiten((s) => { const n = new Set(s); if (b) n.add(i.anahtar); else n.delete(i.anahtar); return n; }); if (b) setTimeout(() => setBiten((s) => { const n = new Set(s); n.delete(i.anahtar); return n; }), BITEN_SURE); yaz({ tur: 'bitir', yer: i.yer, deger: b }, `Tamamlandı: ${i.ad}`, b); };
-  const tarihVer = (i: Is, gun: Gun) => { setAcik(''); yaz({ tur: 'tarih', yer: i.yer, deger: gun }, `${gun === ekle(bugun, 1) ? 'Yarına' : kisaTarih(gun, bugun) + ' gününe'} alındı: ${i.ad}`); };
-  const izin = (i: Is) => yazar && (ben.rol !== 'freelancer' || benimIsim(i, ben)); // Pulse'ta serbest çalışan yalnız kendi görevini değiştirir
+  const tarihVer = (i: Is, gun: Gun) => { setAcik(''); yaz(i.planli && i.yer.proje !== null ? { tur: 'plan', yer: i.yer, deger: { d: gun, h: null } } : { tur: 'tarih', yer: i.yer, deger: gun }, `${gun === ekle(bugun, 1) ? 'Yarına' : kisaTarih(gun, bugun) + ' gününe'} alındı: ${i.ad}`); };
   const satir = (i: Is) => {
-    const ac = acik === i.anahtar, gec = !!i.gun && i.gun < bugun && !i.bitti, n = i.gun ? fark(i.gun, bugun) : 0;
-    const sag = [i.kod, kendi ? '' : adi(i.kisi) || (i.yer.proje ? 'atanmamış' : ''), i.gun === bugun ? i.saat : gec ? `${-n} gün` : i.gun ? (n < 7 ? gunKisa(i.gun) : kisaTarih(i.gun, bugun)) + (i.saat ? ' ' + i.saat : '') : ''].filter(Boolean).join(', ');
-    return <li key={i.anahtar} class={`${i.bitti ? 'bitti ' : ''}${gec ? 'gecti' : ''}`}><div class="satir"><Tik i={i} kapali={!izin(i)} tik={() => tikla(i)} /><button type="button" class="is" aria-expanded={ac} onClick={() => setAcik(ac ? '' : i.anahtar)}>{i.ustAd && <small>{i.ustAd}</small>}{i.ad}</button><span class="sag">{sag}</span></div>
-      {ac && <div class="islemler">{izin(i) ? <>
+    const ac = acik === i.anahtar, son = i.gun === bugun && i.teslim && i.teslim < bugun ? i.teslim : i.gun, gec = !!son && son < bugun && !i.bitti, n = i.gun ? fark(i.gun, bugun) : 0;
+    const sag = [i.kod, kendi ? '' : adi(i.kisi) || (i.yer.proje ? 'atanmamış' : ''), i.gun === bugun && !gec ? i.saat : gec ? `${-fark(son, bugun)} gün` : i.gun ? (n < 7 ? gunKisa(i.gun) : kisaTarih(i.gun, bugun)) + (i.saat ? ' ' + i.saat : '') : ''].filter(Boolean).join(', ');
+    return <li key={i.anahtar} class={`${i.bitti ? 'bitti ' : ''}${gec ? 'gecti' : ''}`}><div class="satir"><Tik i={i} kapali={!bitirebilir(i, ben)} tik={() => tikla(i)} /><button type="button" class="is" aria-expanded={ac} onClick={() => setAcik(ac ? '' : i.anahtar)}>{i.ustAd && <small>{i.ustAd}</small>}{i.ad}</button><span class="sag">{sag}</span></div>
+      {ac && <div class="islemler">{degistirebilir(i, ben) || i.planli ? <>
         <button type="button" onClick={() => tarihVer(i, ekle(bugun, 1))}>Yarına al</button>
-        <label class="gunsec">Gün seç<input type="date" value={i.gun} aria-label={`Son tarih: ${i.ad}`} onClick={(e) => { try { (e.currentTarget as HTMLInputElement).showPicker(); } catch { /* takvim açılamazsa yazılır */ } }} onChange={(e) => { const v = (e.currentTarget as HTMLInputElement).value; if (/^20\d\d-/.test(v) && v !== i.gun) tarihVer(i, v); }} /></label>
-        <button type="button" class="sil" aria-label={`Sil: ${i.ad}`} onClick={() => { setAcik(''); yaz({ tur: 'sil', yer: i.yer }, `Silindi: ${i.ad}`); }}>Sil</button></> : <span class="not">Bu görevi yalnız görüntüleyebilirsin.</span>}</div>}</li>;
+        <label class="gunsec">Gün seç<input type="date" value={i.gun} aria-label={`${i.planli ? 'Ajandadaki gün' : 'Son tarih'}: ${i.ad}`} onClick={(e) => { try { (e.currentTarget as HTMLInputElement).showPicker(); } catch { /* takvim açılamazsa yazılır */ } }} onChange={(e) => { const v = (e.currentTarget as HTMLInputElement).value; if (/^20\d\d-/.test(v) && v !== i.gun) tarihVer(i, v); }} /></label>
+        {degistirebilir(i, ben) && <button type="button" class="sil" aria-label={`Sil: ${i.ad}`} onClick={() => { setAcik(''); yaz({ tur: 'sil', yer: i.yer }, `Silindi: ${i.ad}`); }}>Sil</button>}</> : <span class="not">Bu görevi yalnız görüntüleyebilirsin.</span>}</div>}</li>;
   };
 
   /* ---- görev ekleme ---- */
   const c = metin.trim() ? satirCoz(metin, g.projeler, bugun, secili) : null;
   const gonder = (e: Event) => {
     e.preventDefault(); if (!c || !c.ad || c.bilinmeyen) return;
-    const id = Date.now().toString(), kisi = ben.adlar[ben.adlar.length - 1]!;
-    yaz({ tur: 'ekle', proje: c.proje?.id ?? null, kayit: c.proje ? { id, text: c.ad, isCompleted: false, subTasks: [], assignee: kisi, startDate: bugun < c.gun ? bugun : c.gun, deadline: c.gun, endDate: c.gun, ...(c.saat ? { time: c.saat } : {}) } : { id, text: c.ad, isCompleted: false, date: c.gun, remindAt: c.saat } }, `Eklendi: ${c.ad}`);
+    const id = c.proje ? Date.now().toString() : crypto.randomUUID(), kisi = ben.adlar[ben.adlar.length - 1]!, h = c.saat ? +c.saat.slice(0, 2) + (c.proje ? +c.saat.slice(3) / 60 : 0) : null, plan = h === null ? {} : { plan: { d: c.gun, h } };
+    // Pulse'ın kendi kayıt biçimleri: görev listenin sonuna, kişisel iş başına eklenir. Saat ajandada durur; görev kaydında saat alanı yoktur
+    yaz(c.proje ? { tur: 'ekle', proje: c.proje.id, kayit: { id, text: c.ad, isCompleted: false, subTasks: [], passiveAssignees: [], assignee: kisi, startDate: bugun < c.gun ? bugun : c.gun, deadline: c.gun, endDate: c.gun }, ...plan } : { tur: 'ekle', proje: null, sira: 0, kayit: { id, text: c.ad, remindAt: c.saat, plannedDate: c.gun, isCompleted: false, createdAt: Date.now() }, ...plan }, `Eklendi: ${c.ad}`);
     setMetin(''); if (c.gun > sinir) setSonraAcik(true);
   };
   const form = yazar && <div class="ekle"><form onSubmit={gonder}><label for="yeni" class="gizli">Yeni görev</label><input id="yeni" ref={kutu} autocomplete="off" value={metin} placeholder={secili ? `${secili.ad} için görev` : `Görev ekle: #${g.projeler[0]?.kod ?? 'KOD'} yarın 15:00`} onInput={(e) => setMetin((e.currentTarget as HTMLInputElement).value)} onKeyDown={(e) => { if (e.key === 'Escape') { setMetin(''); setOzetEkle(false); (e.currentTarget as HTMLInputElement).blur(); } }} /><button type="submit" aria-label="Görevi ekle"><svg aria-hidden="true" viewBox="0 0 18 18" width="18" height="18"><path d="M9 2v14M2 9h14" /></svg></button></form>
@@ -141,7 +135,7 @@ export function Widget({ kaynak, acilis, bugunVer = () => gunYap(new Date()) }: 
   const toplantiYap = (l: Toplanti[], gunlu: boolean) => <ul class="toplanti">{l.map((t) => <li key={t.id} class={!gunlu && t.bitis < Date.now() ? 'oldu' : ''}><b>{gunlu ? gunKisa(t.gun) : t.saat || '–'}</b><span>{t.ad}{t.kod && <small>{t.kod}{gunlu && t.saat ? `, ${t.saat}` : ''}</small>}</span></li>)}</ul>;
   const dipnot = (kaynak.deneme || hal.cevrimdisi || !yazar || hal.hata) && <p class="dipnot">{hal.hata || (kaynak.deneme ? 'Deneme verisi. Pulse’a bağlı değil.' : hal.cevrimdisi ? 'İnternet yok, son bilinen durum gösteriliyor.' : 'Bu hesap Pulse’ta yalnız görüntüleyebiliyor.')}</p>;
 
-  if (mod === 'ozet') return kabuk('ozet', 'MYND Pulse özet', <><div class="tek"><span class="sayi" role="img" aria-label={`Bugün ${bugunku} iş`}>{bugunku}</span><div>{gecikmis ? <div class="uyari gec">{gecikmis} iş gecikti</div> : <div class="uyari">{bugunku ? 'bugünkü iş' : uzunTarih(bugun)}</div>}{sirada ? <div class="satir"><Tik i={sirada} kapali={!izin(sirada)} tik={() => tikla(sirada)} /><span class="is">{sirada.ad}</span></div> : <div class="satir bosluk">Açık işin yok</div>}</div></div>{ozetEkle && form}{dipnot}</>);
+  if (mod === 'ozet') return kabuk('ozet', 'MYND Pulse özet', <><div class="tek"><span class="sayi" role="img" aria-label={`Bugün ${bugunku} iş`}>{bugunku}</span><div>{gecikmis ? <div class="uyari gec">{gecikmis} iş gecikti</div> : <div class="uyari">{bugunku ? 'bugünkü iş' : uzunTarih(bugun)}</div>}{sirada ? <div class="satir"><Tik i={sirada} kapali={!bitirebilir(sirada, ben)} tik={() => tikla(sirada)} /><span class="is">{sirada.ad}</span></div> : <div class="satir bosluk">Açık işin yok</div>}</div></div>{ozetEkle && form}{dipnot}</>);
   if (mod === 'normal') return kabuk('normal', 'MYND Pulse', <>{baslik}{nabizSvg}{form}<div class="kay">{liste}{bugunT.length > 0 && <div class="bolum"><h3>Bugünkü toplantılar</h3>{toplantiYap(bugunT, false)}</div>}<div class="bolum"><h3>{secili ? 'Seçili proje' : 'Teslimler'}</h3>{(secili ? [secili] : g.projeler.filter((p) => p.teslim).slice(0, 3)).map((p) => projeSatir(p, false))}</div></div>{dipnot}</>);
   const dosyalar = (sunucu?.dosyalar ?? []).filter((d) => !secili || d.kod === secili.kod).slice(0, 7);
   return kabuk('detay', 'MYND Pulse', <><div class="tepe">{baslik}{nabizSvg}</div><div class="kolon">

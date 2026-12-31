@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { coz, ekle, fark, haftaGunu, kisaTarih } from '../../src/tarih';
-import { benimIsim, dizi, gorunum, ilerleme, kodBul, type Ham, type HamVeri, type Kisi } from '../../src/model';
-import { uygula, type Islem } from '../../src/islem';
+import { benimIsim, bitirebilir, degistirebilir, dizi, gorunum, ilerleme, kodBul, type Ham, type HamVeri, type Kisi } from '../../src/model';
+import { uygula, veriyeUygula, type Islem } from '../../src/islem';
 import { projeBul, satirCoz } from '../../src/satir';
 import { nabiz } from '../../src/nabiz';
 import { BEN, denemeKaynagi, denemeVerisi } from '../../src/deneme';
@@ -32,7 +32,7 @@ describe('Pulse kayıtları', () => {
   });
   it('görev, alt görev, toplantı, kişisel iş ve arşiv', () => {
     const v = denemeVerisi(B); v.projeler.push({ id: 'z', name: 'Biten', isFinished: true, objectives: [{ id: 1, text: 'eski' }] }); dizi(v.projeler[0]!.objectives).push({ id: 'mt', text: 'Toplantı: x', isMeetingTask: true, assignee: ben.ad });
-    const g = gorunum(v, ben); expect(g.projeler.map((p) => p.kod)).toEqual(['SHL', 'BGE', 'ATL', 'KTP', 'KRM']); expect(g.projeler[0]!.asama).toBe('Uygulama Projesi');
+    const g = gorunum(v, ben, B); expect(g.projeler.map((p) => p.kod)).toEqual(['SHL', 'BGE', 'ATL', 'KTP', 'KRM']); expect(g.projeler[0]!.asama).toBe('Uygulama Projesi');
     expect(g.isler.some((i) => /eski|Toplantı/.test(i.ad))).toBe(false);
     const alt = g.isler.find((i) => i.ad === 'Cephe malzeme paftası')!; expect([alt.ustAd, alt.yer.ust !== undefined, benimIsim(alt, ben)]).toEqual(['Cephe', true, true]);
     expect(benimIsim(g.isler.find((i) => i.ad === 'Cephe')!, ben)).toBe(false);
@@ -41,11 +41,11 @@ describe('Pulse kayıtları', () => {
   });
   it('ekip listesindeki ad Google adından farklı olsa da görev benimdir', () => {
     const v: HamVeri = { projeler: [{ id: 'a', name: 'A', objectives: [{ id: '1', text: 'x', assignee: 'Deniz Ö.' }] }], kisisel: null, ayar: null, ekip: [] };
-    expect(benimIsim(gorunum(v, { ...ben, adlar: [ben.ad, 'Deniz Ö.'] }).isler[0]!, { ...ben, adlar: [ben.ad, 'Deniz Ö.'] })).toBe(true);
+    expect(benimIsim(gorunum(v, { ...ben, adlar: [ben.ad, 'Deniz Ö.'] }, B).isler[0]!, { ...ben, adlar: [ben.ad, 'Deniz Ö.'] })).toBe(true);
   });
   it('bozuk kayıtlarda çökmez', () => {
     const v = { projeler: [{ id: 'a' }, { id: 'b', name: null, objectives: [null, {}, 'x', { subTasks: 'yok' }], meetings: {}, deadline: {} }], kisisel: { todos: null }, ayar: { phases: 'x' }, ekip: [null, 'a@b.example', {}] } as unknown as HamVeri;
-    expect(gorunum(v, ben).isler).toHaveLength(2);
+    expect(gorunum(v, ben, B).isler).toHaveLength(2);
   });
   it('ilerleme Pulse ile aynı hesaplanır', () => {
     expect(ilerleme([])).toBe(0); expect(ilerleme([{ isCompleted: true }, { isCompleted: false }, { subTasks: [{ isCompleted: true }, {}] }])).toBe(50); expect(ilerleme([{ isCompleted: true, subTasks: [{}] }])).toBe(0);
@@ -60,21 +60,53 @@ describe('işlemler', () => {
     ['sil', { tur: 'sil', yer: yer('1') }], ['alt görevi sil', { tur: 'sil', yer: yer('21', '2') }], ['kimliksizi sil', { tur: 'sil', yer: yer('~2~kimliksiz') }], ['ekle', { tur: 'ekle', proje: 'p', kayit: { id: '9', text: 'yeni' } }], ['alt görev ekle', { tur: 'ekle', proje: 'p', ust: '2', kayit: { id: '9', text: 'yeni' } }],
   ];
   it.each(hepsi)('%s: yalnız ilgili satır değişir, geri alınır, kaynak dizi bozulmaz', (_, i) => {
-    const a = l(), s = uygula(a, i)!; expect(a).toEqual(l()); expect(s.liste).not.toEqual(a);
-    expect(s.liste.filter((x) => a.includes(x)).length).toBeGreaterThanOrEqual(2); // öbür satırlar aynı nesne
-    const g = uygula(s.liste, s.ters)!.liste; if (i.tur === 'tarih') expect(g[0]!.deadline).toBe('2027-01-01'); else if (i.tur === 'bitir') expect(dizi(g[1]!.subTasks).concat(g).some((x) => x.isCompleted)).toBe(false); else expect(g).toEqual(a);
+    const a = l(), s = uygula(a, {}, i)!, y = s.liste!; expect(a).toEqual(l()); expect(y).not.toEqual(a); expect(s.plan).toBeNull();
+    expect(y.filter((x) => a.includes(x)).length).toBeGreaterThanOrEqual(2); // öbür satırlar aynı nesne
+    const g = uygula(y, {}, s.ters)!.liste!; if (i.tur === 'tarih') expect(g[0]!.deadline).toBe('2027-01-01'); else if (i.tur === 'bitir') expect(dizi(g[1]!.subTasks).concat(g).some((x) => x.isCompleted)).toBe(false); else expect(g).toEqual(a);
   });
   it('olmayan görevde null, ikinci kez eklemede null', () => {
-    expect(uygula(l(), { tur: 'sil', yer: yer('77') })).toBeNull(); expect(uygula(l(), { tur: 'bitir', yer: yer('77', '2'), deger: true })).toBeNull(); expect(uygula(l(), { tur: 'ekle', proje: 'p', kayit: { id: '1' } })).toBeNull(); expect(uygula(l(), { tur: 'ekle', proje: 'p', ust: '5', kayit: { id: '9' } })).toBeNull();
+    expect(uygula(l(), {}, { tur: 'sil', yer: yer('77') })).toBeNull(); expect(uygula(l(), {}, { tur: 'bitir', yer: yer('77', '2'), deger: true })).toBeNull(); expect(uygula(l(), {}, { tur: 'ekle', proje: 'p', kayit: { id: '1' } })).toBeNull(); expect(uygula(l(), {}, { tur: 'ekle', proje: 'p', ust: '5', kayit: { id: '9' } })).toBeNull();
   });
   it('araya başkasının değişikliği girerse o da kalır', () => {
-    const s = uygula(l(), { tur: 'sil', yer: yer('1') })!, baskasi = [...s.liste, { id: '5', text: 'başkasının işi' }];
-    expect(uygula(baskasi, s.ters)!.liste.map((x) => x.text)).toEqual(['a', 'b', 'kimliksiz', 'başkasının işi']);
+    const s = uygula(l(), {}, { tur: 'sil', yer: yer('1') })!, baskasi = [...s.liste!, { id: '5', text: 'başkasının işi' }];
+    expect(uygula(baskasi, {}, s.ters)!.liste!.map((x) => x.text)).toEqual(['a', 'b', 'kimliksiz', 'başkasının işi']);
+  });
+});
+
+describe('Kişisel Alan (Pulse v7): ajanda', () => {
+  const g = (id: string, deadline: string, assignee = ben.ad): Ham => ({ id, text: id, assignee, deadline, subTasks: [{ id: id + 'a', text: id + 'a', assignee: ben.ad }] });
+  const v = (plan: unknown, todos: Ham[] = [], gorevler = [g('1', '2027-01-20')]): HamVeri => ({ projeler: [{ id: 'p', name: 'P', projectCode: '101_SHL', objectives: gorevler }], kisisel: { todos, plan, notes: 'not', focus: { d: B, k: [] } }, ayar: null, ekip: [] });
+  const is = (x: HamVeri, ad: string) => { const i = gorunum(x, ben, B).isler.find((y) => y.ad === ad)!; return [i.gun, i.saat, i.planli]; };
+  it('bugüne planlanan görev bugün görünür; planlanmayan teslim gününde durur', () => {
+    expect(is(v({ 't|p|1': { d: B, h: 15.5 }, 't|p|1|1a': { d: '2027-01-13', h: null } }), '1')).toEqual([B, '15:30', true]); expect(is(v({ 't|p|1|1a': { d: '2027-01-13', h: null } }), '1a')).toEqual(['2027-01-13', '', true]);
+    expect(is(v(undefined), '1')).toEqual(['2027-01-20', '', false]); expect(is(v({ 't|p|1': { d: '2027-01-05', h: 9 } }), '1')).toEqual(['2027-01-20', '', false]); // geçmiş plan teslimi öne çekmez
+    expect(is(v({ 't|p|1': { d: '2027-01-25', h: null } }), '1')).toEqual(['2027-01-20', '', false]); // teslimden sonraya planlanmış: teslim günü unutturulmaz
+    expect(is(v({ 't|p|1': { d: B, h: null } }, [], [g('1', '2027-01-08')]), '1')).toEqual([B, '', true]);
+  });
+  it('kişisel iş: günü plannedDate, eski kayıt bugün, boşsa tarihsiz', () => {
+    const x = v({ 'd|a': { d: '2027-01-12', h: 14 } }, [{ id: 'a', text: 'a', plannedDate: '2027-01-12', remindAt: '14:45' }, { id: 'b', text: 'b' }, { id: 'c', text: 'c', plannedDate: '' }]);
+    expect([is(x, 'a'), is(x, 'b'), is(x, 'c')]).toEqual([['2027-01-12', '14:45', true], [B, '', true], ['', '', true]]);
+  });
+  it('kişisel işlemler günü hem işte hem ajandada değiştirir, notlara ve odağa dokunmaz', () => {
+    const x = v({ 'd|a': { d: B, h: 14 }, baska: { eski: 1 } }, [{ id: 'a', text: 'a', plannedDate: B, remindAt: '14:00' }]), yer = { proje: null, id: 'a' };
+    const e = veriyeUygula(x, { tur: 'tarih', yer, deger: '2027-01-12' })!; expect(e.veri.kisisel).toEqual({ ...x.kisisel, todos: [{ id: 'a', text: 'a', plannedDate: '2027-01-12', remindAt: '14:00' }], plan: { 'd|a': { d: '2027-01-12', h: 14 }, baska: { eski: 1 } } }); expect(veriyeUygula(e.veri, e.ters)!.veri).toEqual(x);
+    const s = veriyeUygula(x, { tur: 'sil', yer })!; expect(s.veri.kisisel).toMatchObject({ todos: [], plan: { baska: { eski: 1 } }, notes: 'not' }); expect(veriyeUygula(s.veri, s.ters)!.veri).toEqual(x);
+    const b = veriyeUygula(x, { tur: 'bitir', yer, deger: true })!.veri.kisisel!; expect(dizi(b.todos)[0]).toMatchObject({ isCompleted: true, completedAt: expect.any(Number) }); expect(b.plan).toEqual(x.kisisel!.plan);
+    const y = veriyeUygula(x, { tur: 'ekle', proje: null, sira: 0, kayit: { id: 'n', text: 'n', plannedDate: B }, plan: { d: B, h: 9 } })!; expect(dizi(y.veri.kisisel!.todos).map((t) => t.id)).toEqual(['n', 'a']); expect(veriyeUygula(y.veri, y.ters)!.veri).toEqual(x);
+  });
+  it('görevi ajandada kaydırmak projedeki son tarihe dokunmaz', () => {
+    const x = v({ 't|p|1': { d: B, h: 10 } }), s = veriyeUygula(x, { tur: 'plan', yer: { proje: 'p', id: '1' }, deger: { d: '2027-01-12', h: null } })!; expect(s.veri.projeler).toBe(x.projeler); expect(s.veri.kisisel!.plan).toEqual({ 't|p|1': { d: '2027-01-12', h: null } }); expect(veriyeUygula(s.veri, s.ters)!.veri).toEqual(x);
+    const sil = veriyeUygula(x, { tur: 'sil', yer: { proje: 'p', id: '1' } })!; expect(sil.veri.kisisel!.plan).toEqual({}); expect(veriyeUygula(sil.veri, sil.ters)!.veri).toEqual(x);
+  });
+  it('yetki: başkasının görevini yalnız yönetici tamamlar', () => {
+    const l = gorunum(v({}, [], [g('1', B, 'Ece Örnek')]), ben, B).isler, bas = l.find((i) => i.ad === '1')!, kendi = l.find((i) => i.ad === '1a')!, r = (rol: string) => ({ ...ben, rol });
+    expect(['admin', 'editor', 'freelancer', 'guest'].map((k) => [bitirebilir(bas, r(k)), bitirebilir(kendi, r(k)), degistirebilir(bas, r(k)), degistirebilir(kendi, r(k))])).toEqual([[true, true, true, true], [false, true, true, true], [false, true, false, true], [false, false, false, false]]);
+    const e = gorunum(v({}, [], [g('1', B, 'DENIZ')]), ben, B).isler[0]!; expect(benimIsim(e, ben)).toBe(true); // e-postanın başıyla atanmış
   });
 });
 
 describe('tek satırdan görev', () => {
-  const p = gorunum(denemeVerisi(B), ben).projeler, c = (s: string) => { const r = satirCoz(s, p, B, null); return [r.ad, r.proje?.kod ?? '', r.gun, r.saat]; };
+  const p = gorunum(denemeVerisi(B), ben, B).projeler, c = (s: string) => { const r = satirCoz(s, p, B, null); return [r.ad, r.proje?.kod ?? '', r.gun, r.saat]; };
   it.each([
     ['Elektrik projesini sor #SHL yarın 15:00', 'Elektrik projesini sor', 'SHL', '2027-01-12', '15:00'],
     ['#101 kat planı cuma', 'kat planı', 'SHL', '2027-01-15', ''],
@@ -100,7 +132,7 @@ it('nabız: vuruşlar çizimin içinde, geçmiş ilk günde toplanır', () => {
 });
 
 it('deneme kaynağı: yaz, geri al', async () => {
-  const k = denemeKaynagi(B); let v!: HamVeri; k.dinle((h) => { v = h.veri; }); const once = structuredClone(v), i = gorunum(v, ben).isler[0]!;
-  const t = await k.yaz({ tur: 'sil', yer: i.yer }); expect(gorunum(v, ben).isler.some((x) => x.ad === i.ad)).toBe(false); await k.yaz(t); expect(v).toEqual(once);
+  const k = denemeKaynagi(B); let v!: HamVeri; k.dinle((h) => { v = h.veri; }); const once = structuredClone(v), i = gorunum(v, ben, B).isler[0]!;
+  const t = await k.yaz({ tur: 'sil', yer: i.yer }); expect(gorunum(v, ben, B).isler.some((x) => x.ad === i.ad)).toBe(false); await k.yaz(t); expect(v).toEqual(once);
   await expect(k.yaz({ tur: 'sil', yer: { proje: 'p1', id: 'yok' } })).rejects.toThrow('artık yok');
 });

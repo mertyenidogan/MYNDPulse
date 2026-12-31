@@ -1,5 +1,5 @@
 /** Uydurma veriyle çalışan kaynak: Pulse bağlantısı kurulmadan deneme, ekran görüntüsü ve denemeler için. Hiçbir şey dışarı gitmez. */
-import { uygula, type Islem } from './islem';
+import { veriyeUygula, type Islem } from './islem';
 import { dizi, ilerleme, type Ham } from './model';
 import { ekle, type Gun } from './tarih';
 import { type Hal, type Kaynak } from './kaynak';
@@ -17,7 +17,7 @@ export function denemeVerisi(bugun: Gun): Hal['veri'] {
       p('p4', '104_KTP', 'Kütüphane', 'pre-design', 25, [g('Islak hacim detayları', 4), g('Örnek yapı araştırması', 14, 'Can Örnek'), ...bitti(1)]),
       p('p5', '105_KRM', 'Kreş', 'closeout', 32, [g('Görsel seçimi', 9), ...bitti(8)]),
     ],
-    kisisel: { todos: [{ id: '900', text: 'Belediyeye evrak listesi', isCompleted: false, remindAt: '14:30', date: bugun }], notes: '' },
+    kisisel: { todos: [{ id: '900', text: 'Belediyeye evrak listesi', isCompleted: false, remindAt: '14:30', plannedDate: bugun, createdAt: 0 }], notes: '', plan: { 'd|900': { d: bugun, h: 14 } } },
     ayar: null, ekip: [{ name: BEN.ad, email: BEN.eposta, role: 'admin' }, { name: 'Ece Örnek', email: 'ece@ornek.example', role: 'editor' }, { name: 'Can Örnek', email: 'can@ornek.example', role: 'editor' }],
   };
 }
@@ -31,10 +31,8 @@ export function denemeKaynagi(bugun: Gun, ek: Partial<Hal> = {}): Kaynak {
     async yaz(i: Islem) {
       await new Promise((ok) => setTimeout(ok, 60));
       if ((globalThis as { __yazmaHatasi?: string }).__yazmaHatasi) throw new Error((globalThis as { __yazmaHatasi?: string }).__yazmaHatasi);
-      const proje = i.tur === 'ekle' ? i.proje : i.yer.proje, v = hal.veri;
-      if (proje === null) { const s = uygula(dizi(v.kisisel?.todos), i); if (!s) throw new Error('Bu görev Pulse’ta artık yok.'); degis({ veri: { ...v, kisisel: { ...v.kisisel, todos: s.liste } } }); return s.ters; }
-      const p = v.projeler.find((x) => x.id === proje), s = p && uygula(dizi(p.objectives), i); if (!p || !s) throw new Error('Bu görev Pulse’ta artık yok.');
-      degis({ veri: { ...v, projeler: v.projeler.map((x) => (x === p ? { ...x, objectives: s.liste, progress: ilerleme(s.liste) } : x)) } }); return s.ters;
+      const s = veriyeUygula(hal.veri, i); if (!s) throw new Error('Bu görev Pulse’ta artık yok.');
+      degis({ veri: { ...s.veri, projeler: s.veri.projeler.map((p, n) => (p === hal.veri.projeler[n] ? p : { ...p, progress: ilerleme(dizi(p.objectives)) })) } }); return s.ters;
     },
     async giris() { degis({ durum: 'hazir', ben: BEN }); },
     async cikis() { degis({ durum: 'giris', ben: null }); },
