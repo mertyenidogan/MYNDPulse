@@ -16,7 +16,7 @@ namespace Mynd.Raf {
     public readonly string Yer = Program.Deneme && Environment.GetEnvironmentVariable("MYND_RAF_MASA") is string d ? d : Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), Ortak = Program.Deneme && Environment.GetEnvironmentVariable("MYND_RAF_MASA") != null ? null : Environment.GetFolderPath(Environment.SpecialFolder.CommonDesktopDirectory);
     readonly List<FileSystemWatcher> izci = new List<FileSystemWatcher>(); readonly Timer bildir;
     public Masa(Action degisti) {
-      bildir = new Timer(_ => degisti()); FileSystemEventHandler f = (s, e) => { if (!Path.GetFileName(e.FullPath).StartsWith(Kopya.On)) Haber(); };
+      bildir = new Timer(_ => degisti()); FileSystemEventHandler f = (s, e) => { if (!Path.GetFileName(e.FullPath).StartsWith(Kopya.On, StringComparison.Ordinal)) Haber(); };
       foreach (string y in new[] { Yer, Ortak }) if (!string.IsNullOrEmpty(y) && Directory.Exists(y)) try { var w = new FileSystemWatcher(y) { NotifyFilter = NotifyFilters.FileName | NotifyFilters.DirectoryName | NotifyFilters.LastWrite }; w.Created += f; w.Deleted += f; w.Changed += f; w.Renamed += (s, e) => Haber(); w.EnableRaisingEvents = true; izci.Add(w); } catch (Exception e) when (e is IOException || e is ArgumentException || e is UnauthorizedAccessException) { Program.Gunluk(e); }
     }
     void Haber() { try { bildir.Change(500, Timeout.Infinite); } catch (ObjectDisposedException) { } }
@@ -28,7 +28,7 @@ namespace Mynd.Raf {
       var l = new List<object>(); var var_ = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
       foreach (string k in new[] { Yer, Ortak }) if (!string.IsNullOrEmpty(k)) try {
             foreach (FileSystemInfo f in new DirectoryInfo(k).EnumerateFileSystemInfos()) {
-              if ((f.Attributes & (FileAttributes.Hidden | FileAttributes.System)) != 0 || f.Name.StartsWith(Kopya.On)) continue; bool dizin = f is DirectoryInfo, kisa = !dizin && Kisa.Contains(f.Extension); if (k == Ortak && !kisa || !var_.Add(f.Name)) continue;
+              if ((f.Attributes & (FileAttributes.Hidden | FileAttributes.System)) != 0 || f.Name.StartsWith(Kopya.On, StringComparison.Ordinal)) continue; bool dizin = f is DirectoryInfo, kisa = !dizin && Kisa.Contains(f.Extension); if (k == Ortak && !kisa || !var_.Add(f.Name)) continue;
               l.Add(new { ad = f.Name, yol = f.FullName, tur = dizin ? "klasor" : kisa ? "kisayol" : "dosya", boy = dizin ? 0 : ((FileInfo)f).Length, zaman = Dizin.Ms(f.LastWriteTimeUtc.Ticks) });
             }
           } catch (Exception e) when (e is IOException || e is UnauthorizedAccessException) { Program.Gunluk(e); }

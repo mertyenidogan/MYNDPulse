@@ -38,6 +38,18 @@ public static class U {
   public static int Simge() { IntPtr v = FindWindowEx(FindWindow("Progman", null), IntPtr.Zero, "SHELLDLL_DefView", null); if (v == IntPtr.Zero) EnumWindows((h, l) => { v = FindWindowEx(h, IntPtr.Zero, "SHELLDLL_DefView", null); return v == IntPtr.Zero; }, IntPtr.Zero); IntPtr s = FindWindowEx(v, IntPtr.Zero, "SysListView32", null); return v == IntPtr.Zero || s == IntPtr.Zero ? -1 : (GetWindowLong(s, -16) & 0x10000000) != 0 ? 1 : 0; }
   [DllImport("user32.dll")] static extern int GetWindowLong(IntPtr h, int i);
   public static IntPtr Sinif(string on) { IntPtr s = IntPtr.Zero; EnumWindows((h, l) => { var c = new StringBuilder(200); GetClassName(h, c, 200); if (IsWindowVisible(h) && c.ToString().StartsWith(on)) { s = h; return false; } return true; }, IntPtr.Zero); return s; }
+  // OneDrive'ın kullandığı Windows düzeneği (Cloud Files): klasörü eşitleme kökü yapar, içindekileri bulut dosyasına çevirir
+  [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)] struct Kayit { public uint boy; [MarshalAs(UnmanagedType.LPWStr)] public string ad, surum; public IntPtr kok; public uint kokBoy; public IntPtr dosya; public uint dosyaBoy; public Guid kim; }
+  [StructLayout(LayoutKind.Sequential)] struct Kural { public uint boy; public ushort indir, indir2, doldur, doldur2; public uint es, bag, yonet; }
+  [DllImport("cldapi.dll", CharSet = CharSet.Unicode)] static extern int CfRegisterSyncRoot(string y, ref Kayit k, ref Kural r, uint b);
+  [DllImport("cldapi.dll", CharSet = CharSet.Unicode)] static extern int CfUnregisterSyncRoot(string y);
+  [DllImport("cldapi.dll")] static extern int CfConvertToPlaceholder(IntPtr h, byte[] kim, uint n, uint b, IntPtr usn, IntPtr o);
+  [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)] static extern IntPtr CreateFileW(string y, uint e, uint p, IntPtr g, uint n, uint b, IntPtr s);
+  [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr h);
+  static void Bak(int k, string ne) { if (k < 0) throw new Exception(ne + ": 0x" + k.ToString("x8")); }
+  public static void BulutKok(string kok) { var k = new Kayit { ad = "RafDeneme", surum = "1", kim = new Guid("5f0b7c1e-6a0e-4b52-9a55-0f6b1c2d3e4f") }; k.boy = (uint)Marshal.SizeOf(typeof(Kayit)); var r = new Kural { indir = 2, doldur = 3 }; r.boy = (uint)Marshal.SizeOf(typeof(Kural)); Bak(CfRegisterSyncRoot(kok, ref k, ref r, 0), "kök"); }
+  public static void Bulut(string y) { IntPtr h = CreateFileW(y, 0xC0000000, 7, IntPtr.Zero, 3, 0x02000000, IntPtr.Zero); if (h == (IntPtr)(-1)) throw new Exception("açılmadı " + Marshal.GetLastWin32Error()); try { Bak(CfConvertToPlaceholder(h, new byte[] { 1, 2, 3 }, 3, 1, IntPtr.Zero, IntPtr.Zero), y); } finally { CloseHandle(h); } }
+  public static void BulutBirak(string kok) { Bak(CfUnregisterSyncRoot(kok), "bırakma"); }
   public static string Ust(int x, int y) { var h = GetAncestor(WindowFromPoint(new P { X = x, Y = y }), 2); var b = new StringBuilder(200); GetWindowText(h, b, 200); var c = new StringBuilder(200); GetClassName(h, c, 200); return b + "|" + c; }
 }
 '@
@@ -58,6 +70,8 @@ while ($null -ne ($s = [Console]::In.ReadLine())) {
       'yer' { $h = [U]::Bul($k.ad); if ($h -ne [IntPtr]::Zero) { $y = Yer $h; $y.on = ([U]::GetForegroundWindow() -eq $h) } }
       'ekran' { $a = [U]::Alan(); $y = @{ x = $a[0]; y = $a[1]; en = $a[2]; boy = $a[3]; tamEn = $a[4]; tamBoy = $a[5] } }
       'ekranYap' { $y = [U]::Ekran($k.en, $k.boy) }
+      'bulut' { if ($k.kok) { [U]::BulutKok($k.kok) }; $y = @(@(Get-Item -LiteralPath $k.yol) + @(Get-ChildItem -LiteralPath $k.yol -Recurse -ErrorAction SilentlyContinue) | ForEach-Object { $_.FullName } | ForEach-Object { [U]::Bulut($_); $_.Substring($k.yol.Length) + '=' + [IO.File]::GetAttributes($_) }) }
+      'bulutBirak' { [U]::BulutBirak($k.kok) }
       'sira' { $y = [U]::Sira() }
       'ust' { $y = [U]::Ust($k.x, $k.y) }
       'tikla' { [void][U]::SetCursorPos($k.x, $k.y); Start-Sleep -Milliseconds 120; [U]::mouse_event(2, 0, 0, 0, [IntPtr]::Zero); Start-Sleep -Milliseconds 60; [U]::mouse_event(4, 0, 0, 0, [IntPtr]::Zero) }

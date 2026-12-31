@@ -15,8 +15,9 @@ Bütün taşımalar `windows/Tasima.cs` ve `windows/Kopya.cs` içinden geçer:
 2. Asıl adını ancak o zaman alır. Var olan adın üstüne yazılmaz: `Plan (1).pdf`, tarihle bitiyorsa `…_20270110-1.dwg`. Birebir aynısı varsa ikinci kez konmaz.
 3. Günlüğe yazılır, ancak ondan sonra masadaki aslı Geri Dönüşüm Kutusu'na gider. Masanın dışından bırakılan dosyanın aslı yerinde kalır.
 4. Açık dosya atlanır. Yarıda kesilen iş aslı etkilemez, geçici dosya sonraki açılışta temizlenir.
-5. Hedef yalnız seçili sunucu ya da arşiv klasörünün içi olabilir. D diski, bağlantıyla da olsa, geri çevrilir.
-6. Taşımalar 30 gün geri alınır. Sunucudaki dosya sonradan değiştiyse dokunulmaz. Ağ diskinde Geri Dönüşüm Kutusu olmadığı için, geri alırken sunucudaki kopya ancak aynısı masada doğrulandıktan sonra silinir.
+5. Masadaki bağlantı (junction, symlink) taşınmaz; OneDrive içindeki klasörler bağlantı sayılmaz.
+6. Hedef yalnız seçili sunucu ya da arşiv klasörünün içi olabilir. D diski, bağlantıyla da olsa, geri çevrilir.
+7. Taşımalar 30 gün geri alınır. Sunucudaki dosya sonradan değiştiyse dokunulmaz. Ağ diskinde Geri Dönüşüm Kutusu olmadığı için, geri alırken sunucudaki kopya ancak aynısı masada doğrulandıktan sonra silinir.
 
 Varsayılanlar: sunucu `F:\01_MYND`, masa arşivi `F:\_Masaüstü EX\yyyyMMdd`. İkisi de menüden değişir. Ayarlar ve taşıma günlüğü `%LOCALAPPDATA%\MYND Raf` içindedir; program kaldırılınca günlük kalır.
 

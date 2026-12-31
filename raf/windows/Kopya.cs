@@ -63,6 +63,8 @@ namespace Mynd.Raf {
       if (t.Success) for (int i = t.Groups[2].Success ? int.Parse(t.Groups[2].Value) + 1 : 1; i < 1000; i++) yield return t.Groups[1].Value + "-" + i + u;
       else { string k = p.Success ? p.Groups[1].Value : g; for (int i = p.Success ? int.Parse(p.Groups[2].Value) + 1 : 1; i < 1000; i++) yield return k + " (" + i + ")" + u; }
     }
+    /// <summary>Başka yeri gösteren bağlantı mı (junction, symlink)? OneDrive klasörleri de aynı özniteliği taşır ama bağlantı değildir; farkı etiketteki "ad vekili" biti söyler</summary>
+    public static bool Baglanti(string y, FileAttributes a) { if ((a & FileAttributes.ReparsePoint) == 0) return false; IntPtr h = FindFirstFile(y.TrimEnd('\\'), out Bulunan b); if (h == (IntPtr)(-1)) return true; FindClose(h); return (b.etiket & 0x20000000) != 0; }
     public static bool Var(string y) => File.Exists(y) || Directory.Exists(y);
     /// <summary>Geçici adı asıl ada çevirir. Taşıma var olan adın üstüne yazmaz; araya giren olursa sıradaki ada geçer.</summary>
     public static string Adlandir(string gecici, string klasor, string ad, bool dizin) {
@@ -71,7 +73,7 @@ namespace Mynd.Raf {
 
     /* ---- klasörler: bütünüyle geçici adda kurulur, her dosyası ayrı ayrı doğrulanır ---- */
     public static List<string> Agac(string kok) {
-      var l = new List<string>(); var k = new Stack<string>(); k.Push(kok); while (k.Count > 0) { string d = k.Pop(); foreach (string x in Directory.GetFileSystemEntries(d)) { var a = File.GetAttributes(x); if ((a & FileAttributes.Directory) != 0) { if ((a & FileAttributes.ReparsePoint) != 0) throw new RafHatasi("İçinde başka yere bağlı klasör var; bunu elle taşı."); k.Push(x); l.Add(x.Substring(kok.Length + 1) + "\\"); } else l.Add(x.Substring(kok.Length + 1)); if (l.Count > 20000) throw new RafHatasi("Klasör çok büyük; bunu elle taşı."); } } l.Sort(StringComparer.Ordinal); return l;
+      var l = new List<string>(); var k = new Stack<string>(); k.Push(kok); while (k.Count > 0) { string d = k.Pop(); foreach (string x in Directory.GetFileSystemEntries(d)) { var a = File.GetAttributes(x); if (Baglanti(x, a)) throw new RafHatasi("İçinde başka yere bağlı klasör var; bunu elle taşı."); if ((a & FileAttributes.Directory) != 0) { k.Push(x); l.Add(x.Substring(kok.Length + 1) + "\\"); } else l.Add(x.Substring(kok.Length + 1)); if (l.Count > 20000) throw new RafHatasi("Klasör çok büyük; bunu elle taşı."); } } l.Sort(StringComparer.Ordinal); return l;
     }
     /// <summary>Klasörün tek satırlık özeti: içindeki her yolun, boyun ve SHA'nın özeti</summary>
     public static string AgacOzeti(IEnumerable<string> satirlar) { using (var s = SHA256.Create()) return string.Concat(s.ComputeHash(Encoding.UTF8.GetBytes(string.Join("\n", satirlar))).Select(x => x.ToString("x2"))); }
@@ -87,12 +89,15 @@ namespace Mynd.Raf {
     }
     public static Iz AgacIzi(string kok, Func<bool> dur = null) { long t = 0; var s = new List<string>(); foreach (string x in Agac(kok)) if (x.EndsWith("\\")) s.Add(x); else { string y = Path.Combine(kok, x); long b = new FileInfo(y).Length; t += b; s.Add(x + "|" + b + "|" + Ozet(y, dur)); } return new Iz { Boy = t, Sha = AgacOzeti(s) }; }
     /// <summary>Yalnız Raf'ın kendi geçici adını taşıyan dosya ya da klasörü kaldırır</summary>
-    public static void GeciciSil(string y) { try { if (!Path.GetFileName(y).StartsWith(On)) return; if (Directory.Exists(y)) Directory.Delete(y, true); else if (File.Exists(y)) File.Delete(y); } catch (Exception e) when (e is IOException || e is UnauthorizedAccessException) { Program.Gunluk(e); } }
+    public static void GeciciSil(string y) { try { if (!Path.GetFileName(y).StartsWith(On, StringComparison.Ordinal)) return; if (Directory.Exists(y)) Directory.Delete(y, true); else if (File.Exists(y)) File.Delete(y); } catch (Exception e) when (e is IOException || e is UnauthorizedAccessException) { Program.Gunluk(e); } }
 
     /// <summary>Geri Dönüşüm Kutusu'na gönderir. Kutuya sığmayacaksa Windows kendisi sorar; olmadıysa false.</summary>
     public static bool Kutuya(string yol) { var s = new ShFile { is_ = 3, from = yol + "\0", bayrak = 0x40 | 0x10 | 0x4 | 0x400 | 0x4000 | 0x2000 }; int k = SHFileOperation(ref s); if (k != 0) Program.Gunluk(new IOException($"Geri Dönüşüm Kutusu {k}: {yol}")); return k == 0 && !s.iptal && !Var(yol); }
     [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)] struct ShFile { public IntPtr h; public uint is_; [MarshalAs(UnmanagedType.LPWStr)] public string from; [MarshalAs(UnmanagedType.LPWStr)] public string to; public ushort bayrak; [MarshalAs(UnmanagedType.Bool)] public bool iptal; public IntPtr harita; [MarshalAs(UnmanagedType.LPWStr)] public string baslik; }
     [DllImport("shell32.dll", EntryPoint = "SHFileOperationW", CharSet = CharSet.Unicode)] static extern int SHFileOperation(ref ShFile s);
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode, Pack = 4)] struct Bulunan { public uint oznitelik; public long z1, z2, z3; public uint boyUst, boyAlt, etiket, r1; [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 260)] public string ad; [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 14)] public string kisa; }
+    [DllImport("kernel32.dll", EntryPoint = "FindFirstFileW", CharSet = CharSet.Unicode, SetLastError = true)] static extern IntPtr FindFirstFile(string y, out Bulunan b);
+    [DllImport("kernel32.dll")] static extern bool FindClose(IntPtr h);
     [DllImport("kernel32.dll", EntryPoint = "CreateFileW", CharSet = CharSet.Unicode, SetLastError = true)] static extern SafeFileHandle CreateFile(string ad, uint erisim, uint paylas, IntPtr g, uint nasil, uint bayrak, IntPtr s);
   }
 }

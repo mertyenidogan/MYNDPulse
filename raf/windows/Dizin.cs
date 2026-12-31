@@ -52,14 +52,14 @@ namespace Mynd.Raf {
       }
       lock (kilit) { if (s != surum) return true; projeler = p; k = yeni; } return true;
     }
-    static bool Gorunur(FileSystemInfo f) => (f.Attributes & (FileAttributes.Hidden | FileAttributes.System)) == 0 && !f.Name.StartsWith(Kopya.On) && (!(f is DirectoryInfo) || (f.Attributes & FileAttributes.ReparsePoint) == 0 && !Gecilen.Contains(f.Name) && !f.Name.StartsWith("."));
+    static bool Gorunur(FileSystemInfo f) => (f.Attributes & (FileAttributes.Hidden | FileAttributes.System)) == 0 && !f.Name.StartsWith(Kopya.On, StringComparison.Ordinal) && (!(f is DirectoryInfo) || !Kopya.Baglanti(f.FullName, f.Attributes) && !Gecilen.Contains(f.Name) && !f.Name.StartsWith("."));
 
     void Izle(string kk) {
       if (izci != null && kk != null && string.Equals(izci.Path, kk, StringComparison.OrdinalIgnoreCase) && izci.EnableRaisingEvents) return; izci?.Dispose(); izci = null; if (kk == null) return;
       try { var w = new FileSystemWatcher(kk) { IncludeSubdirectories = true, InternalBufferSize = 65536, NotifyFilter = NotifyFilters.FileName | NotifyFilters.DirectoryName | NotifyFilters.LastWrite }; w.Created += (s, e) => Geldi(e.FullPath); w.Changed += (s, e) => Geldi(e.FullPath, true); w.Renamed += (s, e) => { Gitti(e.OldFullPath); Geldi(e.FullPath); }; w.Deleted += (s, e) => Gitti(e.FullPath); w.Error += (s, e) => { try { w.EnableRaisingEvents = false; } catch (Exception x) when (x is IOException || x is ObjectDisposedException) { } uyan.Set(); }; w.EnableRaisingEvents = true; izci = w; } catch (Exception e) when (Beklenen(e)) { Program.Gunluk(e); }
     }
     void Geldi(string y, bool degisen = false) {
-      string ad = Path.GetFileName(y), d = Path.GetDirectoryName(y); if (ad.StartsWith(Kopya.On) || y.Split('\\').Any(p => Gecilen.Contains(p) || p.StartsWith("."))) return; long z;
+      string ad = Path.GetFileName(y), d = Path.GetDirectoryName(y); if (ad.StartsWith(Kopya.On, StringComparison.Ordinal) || y.Split('\\').Any(p => Gecilen.Contains(p) || p.StartsWith("."))) return; long z;
       try { var a = File.GetAttributes(y); if ((a & FileAttributes.Directory) != 0) { if (degisen) return; bool alt = Directory.EnumerateFileSystemEntries(y).Any(); lock (kilit) { if (alt || string.Equals(d, kok, StringComparison.OrdinalIgnoreCase) || projeler.Count == 0 || projeler.Any(p => string.Equals(Path.GetDirectoryName(p), d, StringComparison.OrdinalIgnoreCase))) tekrar.Change(4000, Timeout.Infinite); else if (!k.ContainsKey(y) && Yap(y, projeler) is Klasor q) k[y] = q; } Haber(); return; } if ((a & (FileAttributes.Hidden | FileAttributes.System)) != 0) return; z = Math.Max(File.GetLastWriteTimeUtc(y).Ticks, File.GetCreationTimeUtc(y).Ticks); } catch (Exception e) when (Beklenen(e)) { return; }
       lock (kilit) { if (!k.TryGetValue(d, out Klasor q)) { q = Yap(d, projeler); if (q == null) return; k[d] = q; } q.D[ad] = new Dosya { Zaman = z, Duz = Duz(ad) }; } Haber();
     }
