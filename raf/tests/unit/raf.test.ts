@@ -15,11 +15,11 @@ describe('adlar', () => {
   });
   it('sürümü ve başlığı ayırır', () => {
     const c = (s: string) => { const a = adCoz(s); return [a.baslik, a.surumYazi, a.gun]; };
-    expect(c('201_SHL_A_M_20270111_Pencere125_v21.dwg')).toEqual(['Pencere125', 'v21', '20270111']); expect(c('Sahil_107Ada_Rev08_Leke_Plani.dxf')).toEqual(['Sahil 107Ada Leke Plani', 'Rev08', '']);
+    expect(c('201_SHL_A_M_20270111_Doğrama12_v21.dwg')).toEqual(['Doğrama12', 'v21', '20270111']); expect(c('Sahil_107Ada_Rev08_Leke_Plani.dxf')).toEqual(['Sahil 107Ada Leke Plani', 'Rev08', '']);
     expect(c('2027.01.07-4821 ADA ALAN TESLİMİ_R06.pdf')).toEqual(['4821 ADA ALAN TESLİMİ', 'R06', '20270107']); expect(c('201_SHL_A_M_20270117-2.dwg')).toEqual(['201_SHL_A_M', '', '20270117']);
-    expect(c('Kapı.dxf')).toEqual(['Kapı', '', '']); expect(c('Kitap (1).xlsx')[0]).toBe('Kitap'); expect(c('644-85_V07_1_cetvel.xlsx')).toEqual(['644-85 cetvel', 'v7.1', '']);
+    expect(c('Kapı.dxf')).toEqual(['Kapı', '', '']); expect(c('Kitap (1).xlsx')[0]).toBe('Kitap'); expect(c('12-34_V07_1_cetvel.xlsx')).toEqual(['12-34 cetvel', 'v7.1', '']);
   });
-  it('ölçü, ada numarası ve sözcük içindeki v sürüm sanılmaz', () => { expect(adCoz('Pencere125.dwg').surum).toBe(-1); expect(adCoz('Raf3 detayı.dwg').surum).toBe(-1); expect(adCoz('Duvar 20.dwg').surum).toBe(-1); });
+  it('ölçü, ada numarası ve sözcük içindeki v sürüm sanılmaz', () => { expect(adCoz('Doğrama12.dwg').surum).toBe(-1); expect(adCoz('Raf3 detayı.dwg').surum).toBe(-1); expect(adCoz('Duvar 20.dwg').surum).toBe(-1); });
   it('aynı işin sürümleri tek satırda, en yenisi önde; yedekler ayrı', () => {
     const g = grupla([d('A_M_20270110-1.dwg', 5), d('A_M_20270110.dwg', 9), d('A_M_20270112.dwg', 1), d('A_M_20270112.bak', 1), d('Plan_v9.dwg', 50), d('Plan_v10.dwg', 40), d('Plan_v10.pdf', 40), d('~$Notlar.docx'), d('Plan.dwl2'), d('Model.0003.rvt')]);
     expect(g.gruplar.map((x) => [x.baslik, x.uzanti, x.son.ad, x.eskiler.length])).toEqual([['Plan', 'dwg', 'Plan_v10.dwg', 1], ['Plan', 'pdf', 'Plan_v10.pdf', 0], ['A M', 'dwg', 'A_M_20270112.dwg', 2]]); expect(g.yan).toHaveLength(4);
@@ -35,7 +35,7 @@ describe('klasör şablonu', () => {
     const l = ['Teslim', '011_SHL_A_012_AI_Codex', '011_SHL_A_011_AI_Claude', 'Model', '000_AAA_A_01_Alinan_Dosyalar', 'ALINAN eski'].map((ad) => ({ ad, yol: ad }));
     expect(klasorleriEsle(l).map((k) => [k.k, k.ad])).toEqual([['alinan', 'Alınan Dosyalar'], ['teslim', 'Teslim'], ['ai', 'AI WorkArea'], ['', 'AI Claude'], ['', 'ALINAN eski'], ['', 'Model']]);
   });
-  it('proje adı', () => { const o = (ad: string) => { const p = projeOku({ ad, yol: ad, son: 0, klasorler: [], izler: [] }); return [p.no, p.kod, p.ad]; }; expect(o('101_SHL_Sahil_Konutları')).toEqual(['101', 'SHL', 'Sahil Konutları']); expect(o('109_İSK_ESKİ_823_1_İSKELE')).toEqual(['109', 'İSK', 'Eski 823 1 İskele']); expect(o('110_KÖV')).toEqual(['110', 'KÖV', 'KÖV']); });
+  it('proje adı', () => { const o = (ad: string) => { const p = projeOku({ ad, yol: ad, son: 0, klasorler: [], izler: [] }); return [p.no, p.kod, p.ad]; }; expect(o('101_SHL_Sahil_Konutları')).toEqual(['101', 'SHL', 'Sahil Konutları']); expect(o('109_İSK_ESKİ_55_2_İSKELE')).toEqual(['109', 'İSK', 'Eski 55 2 İskele']); expect(o('110_KÖV')).toEqual(['110', 'KÖV', 'KÖV']); });
 });
 
 describe('Toparla önerisi', () => {
@@ -43,7 +43,7 @@ describe('Toparla önerisi', () => {
     ['302_KTP_M_ALT_2_20270108 Model.pdf', 'KTP | Avan Proje'], ['SHL_Cephe_Son_V8.skp', 'SHL | Avan Proje, SketchUp'], ['ShlAplikasyon.dxf', 'SHL | Avan Proje, AutoCAD'], ['Atolye_4821_ZeminKat.pdf', 'ATL | Avan Proje'],
     ['KÜTÜPHANE KTP-MEKANİK TESİSAT-2027-01-09.rar', 'KTP | Alınan Dosyalar, 20270109'], ['Sahil gelenler.zip', 'SHL | Alınan Dosyalar, 20270111'], ['Ornek_Proje_7315 Ada Çalışma Alanı.dxf', 'BGE | Örnek Dosyalar'], ['Kreş_Zemin_Raporu.pdf', 'KRM | Raporlar'],
     ['103_ATL_Toplantı_20270108.docx', 'ATL | Toplantı Notları'], ['BGE_UP_Kesit.dwg', 'BGE | Uygulama Projesi'], ['Kütüphane idari_sartname (7).doc', 'KTP | Alınan Dosyalar, 20270111'], ['SHL Notlar.docx', 'SHL | Bilgiler'], ['KYM_Vaziyet.dwg', 'KYM | Alınan Dosyalar, 20270111'],
-    ['plot.log', 'arşiv'], ['F22D16B1C.bak', 'arşiv'], ['Ekran görüntüsü 2027-01-10 205239.png', 'arşiv'], ['24650a24d180d8c00c04e30c8afa134f.jpg', 'arşiv'], ['Program_setup.exe', 'arşiv'],
+    ['plot.log', 'arşiv'], ['A1B2C3D4E.bak', 'arşiv'], ['Ekran görüntüsü 2027-01-10 205239.png', 'arşiv'], ['0123456789abcdef0123456789abcdef.jpg', 'arşiv'], ['Program_setup.exe', 'arşiv'],
     ['Kapı.dxf', '? SHL,ATL'], ['Kitap (1).xlsx', '? SHL,ATL'], ['WhatsApp Image 2027-01-08 at 15.37.59.jpeg', '? SHL,ATL'], ['Proje Plan Kat.dwg', '? SHL,ATL'], ['SHL_BGE_Karsilastirma.xlsx', '? SHL,BGE'],
   ])('%s → %s', (ad, b) => expect(kisa(oner(oge(ad), P))).toBe(b));
   it('numara başka olsa da harf koduna bakar ve bunu söyler', () => expect(projeBul('302_KTP_Model.pdf', P).neden).toBe('302_KTP, sunucuda 104_KTP olarak duruyor'));

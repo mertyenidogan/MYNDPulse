@@ -46,7 +46,8 @@ $tutulan = @{}
 # Adı verilen öğenin ekrandaki yeri (Windows'un erişilebilirlik ağacından): menü maddesi, Gezgin'deki dosya
 function Oge($ad, $tur, $pencere) {
   $A = [Windows.Automation.AutomationElement]; $kok = $A::RootElement; if ($pencere) { $h = [U]::Bul($pencere); if ($h -eq [IntPtr]::Zero) { return $null }; $kok = $A::FromHandle($h) }
-  $k = New-Object Windows.Automation.AndCondition (New-Object Windows.Automation.PropertyCondition $A::NameProperty, $ad), (New-Object Windows.Automation.PropertyCondition $A::ControlTypeProperty, ([Windows.Automation.ControlType]::$tur))
+  $k = New-Object Windows.Automation.PropertyCondition $A::NameProperty, $ad
+  if ($tur) { $k = New-Object Windows.Automation.AndCondition $k, (New-Object Windows.Automation.PropertyCondition $A::ControlTypeProperty, ([Windows.Automation.ControlType]::$tur)) }
   $o = $kok.FindFirst([Windows.Automation.TreeScope]::Descendants, $k); if ($null -eq $o) { return $null }; $r = $o.Current.BoundingRectangle; @{ x = [int]$r.X; y = [int]$r.Y; en = [int]$r.Width; boy = [int]$r.Height }
 }
 while ($null -ne ($s = [Console]::In.ReadLine())) {
@@ -69,6 +70,7 @@ while ($null -ne ($s = [Console]::In.ReadLine())) {
       'kutu' { $y = @((New-Object -ComObject Shell.Application).Namespace(10).Items() | ForEach-Object { $_.Name }) }
       'tut' { $tutulan[$k.yol] = [IO.File]::Open($k.yol, 'Open', 'ReadWrite', 'Read') }
       'birak' { $tutulan[$k.yol].Dispose(); $tutulan.Remove($k.yol) }
+      'kucuk' { $b = [Windows.Forms.Screen]::PrimaryScreen.Bounds; $r = New-Object Drawing.Bitmap 1920, 1080; $g = [Drawing.Graphics]::FromImage($r); $g.CopyFromScreen($b.Location, [Drawing.Point]::Empty, $r.Size); $q = New-Object Drawing.Bitmap $r, 960, 540; $m = New-Object IO.MemoryStream; $q.Save($m, [Drawing.Imaging.ImageFormat]::Jpeg); $y = [Convert]::ToBase64String($m.ToArray()); $g.Dispose(); $r.Dispose(); $q.Dispose() }
       'cek' { $b = [Windows.Forms.Screen]::PrimaryScreen.Bounds; $r = New-Object Drawing.Bitmap $b.Width, $b.Height; $g = [Drawing.Graphics]::FromImage($r); $g.CopyFromScreen($b.Location, [Drawing.Point]::Empty, $b.Size); $r.Save($k.dosya); $g.Dispose(); $r.Dispose() }
     }
     [Console]::Out.WriteLine((@{ n = $k.n; ok = $y } | ConvertTo-Json -Compress -Depth 5))
