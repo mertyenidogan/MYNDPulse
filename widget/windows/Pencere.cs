@@ -162,7 +162,7 @@ namespace Mynd.Pulse {
         case "dolu": DoluYerler(v.TryGetValue("yerler", out object l) && l is System.Collections.IEnumerable d2 ? d2.OfType<System.Collections.IEnumerable>().Select(x => x.Cast<object>().Select(Convert.ToInt32).ToArray()).Where(x => x.Length == 4).Select(x => new Rectangle(x[0], x[1], x[2], x[3])).ToArray() : null); return null;
         case "mod": mod = Secenek(v, "mod", "ozet", "normal", "detay"); Ayar.Yaz("mod", mod); return null;
         case "kapsam": kapsam = Secenek(v, "kapsam", "ben", "ekip"); Ayar.Yaz("kapsam", kapsam); return null;
-        case "bildir": tepsi.ShowBalloonTip(10000, Kisalt(Giris.Al(v, "baslik"), 60), Kisalt(Giris.Al(v, "metin"), 240), ToolTipIcon.None); return null; // Windows 10 ve 11 bunu kendi bildirimi olarak gösterir ve bildirim merkezinde saklar
+        case "bildir": tepsi.ShowBalloonTip(10000, Kisalt(Giris.Al(v, "baslik"), 60), Kisalt(Giris.Al(v, "metin"), 240), ToolTipIcon.None); return null; // Windows 10 ve 11 bunu kendi bildirimi olarak gösterir; "Rahatsız etme" açıkken göstermez
         case "menu": SetForegroundWindow(Handle); menu.Show(Cursor.Position); return null;
         case "giris": GirisBaslat(); return null;
         case "girisVazgec": giris?.Dispose(); giris = null; return null;
