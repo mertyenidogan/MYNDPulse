@@ -23,9 +23,9 @@ namespace Mynd.Raf {
     public sealed class Iz { public long Boy; public string Sha; public DateTime Zaman; }
     public delegate void Ilerle(long okunan);
 
-    /// <summary>Kaynağı, kopya bitene dek kimsenin değiştiremeyeceği ve silinebilirliği baştan belli biçimde açar</summary>
-    public static FileStream Ac(string yol) {
-      if (Kilitli(yol)) throw new RafHatasi("Dosya açık. Kapatıp yeniden dene."); SafeFileHandle h = CreateFile(yol, 0x80000000 | 0x00010000, 1, IntPtr.Zero, 3, 0x08000000, IntPtr.Zero);
+    /// <summary>Kaynağı, kopya bitene dek kimsenin değiştiremeyeceği biçimde açar. Sonra yerinden kaldırılacaksa silinebilir olduğu da baştan anlaşılır.</summary>
+    public static FileStream Ac(string yol, bool kalkacak) {
+      if (Kilitli(yol)) throw new RafHatasi("Dosya açık. Kapatıp yeniden dene."); SafeFileHandle h = CreateFile(yol, 0x80000000 | (kalkacak ? 0x00010000u : 0), 1, IntPtr.Zero, 3, 0x08000000, IntPtr.Zero);
       if (h.IsInvalid) { int e = Marshal.GetLastWin32Error(); h.Dispose(); throw Cevir(new Win32Exception(e), e); } return new FileStream(h, FileAccess.Read, Parca);
     }
     /// <summary>AutoCAD açık çizimin yanına .dwl bırakır; çizim salt okunur açılmış olsa da bekleriz</summary>
@@ -75,12 +75,12 @@ namespace Mynd.Raf {
     }
     /// <summary>Klasörün tek satırlık özeti: içindeki her yolun, boyun ve SHA'nın özeti</summary>
     public static string AgacOzeti(IEnumerable<string> satirlar) { using (var s = SHA256.Create()) return string.Concat(s.ComputeHash(Encoding.UTF8.GetBytes(string.Join("\n", satirlar))).Select(x => x.ToString("x2"))); }
-    public static Iz AgacYaz(string kaynak, string gecici, Ilerle ilerle, Func<bool> dur) {
+    public static Iz AgacYaz(string kaynak, string gecici, bool kalkacak, Ilerle ilerle, Func<bool> dur) {
       List<string> l = Agac(kaynak); var satir = new List<string>(); long toplam = 0; Directory.CreateDirectory(gecici); bool tamam = false; var acik = new List<FileStream>();
       try {
         // Önce hepsi tutulur: biri bile açıksa hiçbir şey kopyalanmaz (çok dosyalı klasörde tutamaç yetsin diye 2.000'e kadar)
-        if (l.Count <= 2000) foreach (string x in l) acik.Add(x.EndsWith("\\") ? null : Ac(Path.Combine(kaynak, x)));
-        for (int i = 0; i < l.Count; i++) { string x = l[i], h = Path.Combine(gecici, x); if (h.Length > 250) throw new RafHatasi("Yolu çok uzun oluyor. Adını kısaltıp yeniden dene."); if (x.EndsWith("\\")) { Directory.CreateDirectory(h); satir.Add(x); continue; } FileStream f = acik.Count > i ? acik[i] : Ac(Path.Combine(kaynak, x)); try { Iz z = Yaz(f, Path.Combine(kaynak, x), h, n => ilerle?.Invoke(toplam + n), dur); toplam += z.Boy; satir.Add(x + "|" + z.Boy + "|" + z.Sha); } finally { f.Dispose(); } }
+        if (l.Count <= 2000) foreach (string x in l) acik.Add(x.EndsWith("\\") ? null : Ac(Path.Combine(kaynak, x), kalkacak));
+        for (int i = 0; i < l.Count; i++) { string x = l[i], h = Path.Combine(gecici, x); if (h.Length > 250) throw new RafHatasi("Yolu çok uzun oluyor. Adını kısaltıp yeniden dene."); if (x.EndsWith("\\")) { Directory.CreateDirectory(h); satir.Add(x); continue; } FileStream f = acik.Count > i ? acik[i] : Ac(Path.Combine(kaynak, x), kalkacak); try { Iz z = Yaz(f, Path.Combine(kaynak, x), h, n => ilerle?.Invoke(toplam + n), dur); toplam += z.Boy; satir.Add(x + "|" + z.Boy + "|" + z.Sha); } finally { f.Dispose(); } }
         foreach (string x in l.Where(x => !x.EndsWith("\\"))) if ((File.GetAttributes(Path.Combine(kaynak, x)) & FileAttributes.Hidden) != 0) File.SetAttributes(Path.Combine(gecici, x), FileAttributes.Hidden);
         if (!Agac(kaynak).SequenceEqual(l)) throw new RafHatasi("Klasör kopyalanırken değişti; masadakine dokunulmadı."); tamam = true; return new Iz { Boy = toplam, Sha = AgacOzeti(satir), Zaman = DateTime.UtcNow };
       } finally { foreach (var f in acik) f?.Dispose(); if (!tamam) GeciciSil(gecici); }

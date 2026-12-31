@@ -50,12 +50,12 @@ namespace Mynd.Raf {
         string h = HedefBul(i, out acilan); if (string.Equals(Path.GetDirectoryName(yol), h, StringComparison.OrdinalIgnoreCase)) return son("atlandi", null, "Zaten bu klasörde."); if (klasor && (h + "\\").StartsWith(yol + "\\", StringComparison.OrdinalIgnoreCase)) return son("atlandi", null, "Klasör kendi içine konamaz."); if (h.Length + ad.Length > 245) throw new RafHatasi("Yolu çok uzun oluyor. Adını kısaltıp yeniden dene.");
         bool masadan = masa.Tasinabilir(yol) && !Ddiski(yol); long boy = klasor ? 0 : new FileInfo(yol).Length; Kopya.Ilerle ilerle = n => Bildir(grup, no, toplam, ad, boy > 0 ? (double)n / boy : 0); Bildir(grup, no, toplam, ad, 0, true);
         string kim = Guid.NewGuid().ToString("N"); Kopya.Iz iz; DateTime once;
-        if (!klasor) using (FileStream f = Kopya.Ac(yol)) {
+        if (!klasor) using (FileStream f = Kopya.Ac(yol, masadan)) {
             once = File.GetLastWriteTimeUtc(yol); string ayni = Aynisi(f, h, ad); // bu klasörde birebir aynısı varsa ikinci kez konmaz
             if (ayni != null) { iz = null; f.Dispose(); if (!masadan) return son("ayni", ayni, "Bu klasörde birebir aynısı var."); var a = new Kayit { id = kim, grup = grup, ne = "ayni", kaynak = yol, hedef = ayni, boy = boy, sha = Kopya.Ozet(ayni), t = Simdi() }; Yaz(a); bool g = Kutula(a, once, boy); return son("ayni", ayni, g ? "Birebir aynısı zaten oradaydı." : "Birebir aynısı zaten orada; masadaki kaldırılamadı, duruyor."); }
             gecici = Path.Combine(h, Kopya.On + kim + ".tmp"); isaret = Isaretle(kim, gecici); iz = Kopya.Yaz(f, yol, gecici, ilerle, () => dur);
           }
-        else { once = DateTime.MinValue; gecici = Path.Combine(h, Kopya.On + kim + ".tmp"); isaret = Isaretle(kim, gecici); iz = Kopya.AgacYaz(yol, gecici, n => Bildir(grup, no, toplam, ad, 0), () => dur); }
+        else { once = DateTime.MinValue; gecici = Path.Combine(h, Kopya.On + kim + ".tmp"); isaret = Isaretle(kim, gecici); iz = Kopya.AgacYaz(yol, gecici, masadan, n => Bildir(grup, no, toplam, ad, 0), () => dur); }
         string hedef = Kopya.Adlandir(gecici, h, ad, klasor); gecici = null; dizin.Bizim(hedef);
         var k = new Kayit { id = kim, grup = grup, ne = masadan ? "tasindi" : "kopyalandi", dizin = klasor, kaynak = yol, hedef = hedef, boy = iz.Boy, sha = iz.Sha, acilan = acilan, t = Simdi() }; acilan = null; Yaz(k);
         if (!masadan) { Bitir(k, true); return son("kopyalandi", hedef, null); }
@@ -79,7 +79,7 @@ namespace Mynd.Raf {
         if (hedefte && !Ayni(k.hedef, k)) return son(false, "Sunucudaki sonradan değişmiş, dokunulmadı. İlk hali Geri Dönüşüm Kutusu’nda."); if (!hedefte && !aslinda) return son(false, "Sunucudaki yerinden kaldırılmış. İlk hali Geri Dönüşüm Kutusu’nda.");
         if (k.ne != "kopyalandi" && !aslinda) {
           string d = Path.GetDirectoryName(k.kaynak); if (!Directory.Exists(d)) d = masa.Yer; string kim = Guid.NewGuid().ToString("N"), g = Path.Combine(d, Kopya.On + kim + ".tmp"), isaret = Isaretle(kim, g);
-          try { Kopya.Iz iz; if (k.dizin) iz = Kopya.AgacYaz(k.hedef, g, null, null); else using (FileStream f = Kopya.Ac(k.hedef)) iz = Kopya.Yaz(f, k.hedef, g, null, null); if (iz.Sha != k.sha) throw new RafHatasi("Sunucudaki sonradan değişmiş, dokunulmadı."); yeni = Path.GetFileName(Kopya.Adlandir(g, d, ad, k.dizin)); aslinda = true; } finally { Kopya.GeciciSil(g); Sil(isaret); }
+          try { Kopya.Iz iz; if (k.dizin) iz = Kopya.AgacYaz(k.hedef, g, k.ne != "ayni", null, null); else using (FileStream f = Kopya.Ac(k.hedef, k.ne != "ayni")) iz = Kopya.Yaz(f, k.hedef, g, null, null); if (iz.Sha != k.sha) throw new RafHatasi("Sunucudaki sonradan değişmiş, dokunulmadı."); yeni = Path.GetFileName(Kopya.Adlandir(g, d, ad, k.dizin)); aslinda = true; } finally { Kopya.GeciciSil(g); Sil(isaret); }
         }
         string not = yeni != null && !string.Equals(yeni, ad, StringComparison.OrdinalIgnoreCase) ? $"Masada aynı ad vardı, “{yeni}” olarak kondu." : null; if (k.ne != "ayni" && hedefte && !Kaldir(k, aslinda)) not = "Masaya geri kondu; sunucudaki kaldırılamadı, o da duruyor.";
         Ekle(new { k.id, asama = "geri" }); if (k.acilan != null) BosKlasorSil(k.acilan); dizin.Degisti(); return son(true, not);
