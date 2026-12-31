@@ -23,6 +23,7 @@ let kotu = 0; const dene = async (ad, f) => { try { await f(); console.log(`✓ 
 
 try {
   await dene('kurulum yönetici izni istemeden biter', async () => { execFileSync(kur, ['/S'], { timeout: 60000 }); assert.ok(existsSync(EXE)); });
+  await el('kucult', { sinif: 'CASCADIA_HOSTING_WINDOW_CLASS' }); // deneme makinesinin kendi terminali ölçüm noktasının üstüne gelmesin
   await el('ekranYap', { en: 1920, boy: 1080 }); await bek(1500); let a = await el('ekran'); console.log('ekran', JSON.stringify(a)); ac(); await baglan();
   await dene('ilk açılış: Normal, sağ üstte, sayfanın boyunda', async () => { const y = await bekle('pencere', async () => { const y = await yer(); return y?.boy > 500 && y; }), s = await p.evaluate(() => [document.querySelector('.w').offsetWidth, document.querySelector('.w').offsetHeight, devicePixelRatio, innerWidth, innerHeight]); console.log('   ', JSON.stringify(y), s.join(' ')); assert.ok(yakin(y.en, s[0] * s[2]) && yakin(y.boy, s[1] * s[2])); assert.ok(yakin(s[3], s[0]) && yakin(s[4], s[1])); assert.ok(yakin(y.x + y.en, a.x + a.en - 24)); assert.ok(yakin(y.y, a.y + 24)); await cek('1-normal'); });
   await dene('sunucu taraması: projeler ve yeni dosyalar gelir, yedek dosya sayılmaz', async () => { await git('Detaylı'); await bekle('dosyalar', async () => (await p.locator('.dosya').count()) === 3); const t = await p.locator('.k3').innerText(); assert.match(t, /Kat Planları\.dwg/); assert.doesNotMatch(t, /bak/); await cek('2-detay'); });
