@@ -132,6 +132,7 @@ h2 span { color: var(--soft); font-weight: 400; }
 :root[data-ton=koyu] { --ink: #101214; --soft: rgb(16 18 20 / .74); --halka: rgb(16 18 20 / .7); --yol: rgb(16 18 20 / .3); --dugme: rgb(255 255 255 / .6); --mavi: #123f9e; --kirmizi: #98190d; --ters: #fff; --zemin: #fff; --g: 255 255 255; color-scheme: light; }
 .yazi { padding: 14px 34px 20px 40px; }
 .yazi:not(.onde) { background: none; text-shadow: 0 0 1px rgb(var(--g) / calc(var(--golge) * .55)), 0 1px 3px rgb(var(--g) / calc(var(--golge) * .5)), 0 0 22px rgb(var(--g) / calc(var(--golge) * .55)); }
+.yazi.karisik:not(.onde)::before { content: ''; position: absolute; z-index: -1; inset: 12px; border-radius: 30px; background: rgb(var(--g) / .48); filter: blur(14px); } .yazi.karisik { isolation: isolate; }
 .yazi .ust { margin: 0 -34px 0 -40px; padding: 0 34px 0 40px; opacity: 0; transition: opacity .18s; }
 .yazi:hover .ust, .yazi:focus-within .ust, .yazi.onde .ust, .yazi.sade .ust { opacity: 1; }
 .soz { app-region: drag; }

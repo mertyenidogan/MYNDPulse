@@ -118,16 +118,18 @@ namespace Mynd.Raf {
     void Surukle(string[] y) { suruyor = true; tutulan = y; HepsiDolu = true; try { FareBirak(); Kabuk.Surukle(Handle, y); } finally { suruyor = false; tutulan = null; HepsiDolu = false; Yolla(new { olay = "ustBitti" }); } }
     static System.Runtime.InteropServices.ComTypes.IDataObject Com(DragEventArgs e) => e.Data as System.Runtime.InteropServices.ComTypes.IDataObject;
     (double x, double y) Ic(DragEventArgs e) { Point p = PointToClient(new Point(e.X, e.Y)); float o = Olcek; return (p.X / o, p.Y / o); }
+    bool sagla; /// <summary>Bırakıldığı an tuş artık basılı değildir; Windows menü açmasın diye hangi tuşla sürüklendiği saklanır</summary>
+    uint Tus(DragEventArgs e) { if ((e.KeyState & 3) != 0) sagla = (e.KeyState & 2) != 0; return (uint)(e.KeyState & ~3) | (sagla ? 2u : 1u); }
     static long Pt(DragEventArgs e) => (uint)e.X | (long)e.Y << 32;
     void Resimle(Action<Kabuk.IDropTargetHelper> f) { try { if (resimci == null) resimci = Kabuk.Resimci(); if (resimci != null) f(resimci); } catch (Exception e) when (e is COMException || e is InvalidCastException) { } }
-    protected override void OnDragEnter(DragEventArgs e) { base.OnDragEnter(e); alici = null; if (!suruyor && Com(e) != null && e.Data.GetDataPresent(DataFormats.FileDrop)) { alici = Kabuk.Alici(masa.Yer); if (alici != null) { uint k = (uint)e.AllowedEffect; alici.DragEnter(Com(e), (uint)e.KeyState, Pt(e), ref k); } } Uzerinde(e); Resimle(r => { var p = new Point(e.X, e.Y); r.DragEnter(Handle, Com(e), ref p, (uint)e.Effect); }); }
+    protected override void OnDragEnter(DragEventArgs e) { base.OnDragEnter(e); alici = null; if (!suruyor && Com(e) != null && e.Data.GetDataPresent(DataFormats.FileDrop)) { alici = Kabuk.Alici(masa.Yer); if (alici != null) { uint k = (uint)e.AllowedEffect; sagla = false; alici.DragEnter(Com(e), Tus(e), Pt(e), ref k); } } Uzerinde(e); Resimle(r => { var p = new Point(e.X, e.Y); r.DragEnter(Handle, Com(e), ref p, (uint)e.Effect); }); }
     protected override void OnDragOver(DragEventArgs e) { base.OnDragOver(e); Uzerinde(e); Resimle(r => { var p = new Point(e.X, e.Y); r.DragOver(ref p, (uint)e.Effect); }); }
-    void Uzerinde(DragEventArgs e) { if (suruyor) e.Effect = (e.AllowedEffect & DragDropEffects.Move) != 0 ? DragDropEffects.Move : DragDropEffects.Copy; else if (alici != null) { uint k = (uint)e.AllowedEffect; alici.DragOver((uint)e.KeyState, Pt(e), ref k); e.Effect = (DragDropEffects)k; } else { e.Effect = DragDropEffects.None; return; } var (x, y) = Ic(e); Yolla(new { olay = "ust", x, y }); }
+    void Uzerinde(DragEventArgs e) { if (suruyor) e.Effect = (e.AllowedEffect & DragDropEffects.Move) != 0 ? DragDropEffects.Move : DragDropEffects.Copy; else if (alici != null) { uint k = (uint)e.AllowedEffect; alici.DragOver(Tus(e), Pt(e), ref k); e.Effect = (DragDropEffects)k; } else { e.Effect = DragDropEffects.None; return; } var (x, y) = Ic(e); Yolla(new { olay = "ust", x, y }); }
     protected override void OnDragLeave(EventArgs e) { base.OnDragLeave(e); alici?.DragLeave(); alici = null; Yolla(new { olay = "ustBitti" }); Resimle(r => r.DragLeave()); }
     protected override void OnDragDrop(DragEventArgs e) {
       base.OnDragDrop(e); Resimle(r => { var p = new Point(e.X, e.Y); r.Drop(Com(e), ref p, (uint)e.Effect); }); var (x, y) = Ic(e); string[] l = suruyor ? tutulan : e.Data.GetData(DataFormats.FileDrop) as string[] ?? new string[0];
       if (suruyor) e.Effect = DragDropEffects.None; // yalnız grup değişti; kaynağa "taşındı" denirse dosya silinebilir
-      else if (alici != null) { uint k = (uint)e.AllowedEffect; alici.Drop(Com(e), (uint)e.KeyState, Pt(e), ref k); e.Effect = (DragDropEffects)k; alici = null; }
+      else if (alici != null) { uint k = (uint)e.AllowedEffect; alici.DragOver(Tus(e), Pt(e), ref k); alici.Drop(Com(e), Tus(e), Pt(e), ref k); e.Effect = (DragDropEffects)k; alici = null; }
       Yolla(new { olay = "birakti", x, y, kendi = suruyor, yollar = l });
     }
 

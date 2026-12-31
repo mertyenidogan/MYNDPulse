@@ -31,9 +31,11 @@ namespace Mynd {
       }
       return b;
     }
-    /// <summary>Bölgenin ortalama parlaklığı (0 siyah, 1 beyaz; gözün gördüğü gibi) ve ne kadar karışık olduğu</summary>
-    public static (double isik, double doku) Olc(Bitmap b, Rectangle r) {
-      r.Intersect(new Rectangle(0, 0, b.Width, b.Height)); if (r.Width < 1 || r.Height < 1) return (0, 0); double t = 0, t2 = 0; int n = 0, a = Math.Max(1, Math.Max(r.Width, r.Height) / 60); for (int y = r.Top; y < r.Bottom; y += a) for (int x = r.Left; x < r.Right; x += a) { Color c = b.GetPixel(x, y); double l = .2126 * D(c.R) + .7152 * D(c.G) + .0722 * D(c.B); t += l; t2 += l * l; n++; } double o = t / n; return (o, Math.Sqrt(Math.Max(0, t2 / n - o * o)));
+    /// <summary>Bölgenin üstüne yazılacak renk ("acik" ya da "koyu"), arkasının dokusu ve hangi renk seçilirse seçilsin bir kısmı okunmayacak kadar karışık olup olmadığı. istenen: kullanıcının seçtiği renk</summary>
+    public static (string ton, double doku, bool karisik) Olc(Bitmap b, Rectangle r, string istenen = null) {
+      r.Intersect(new Rectangle(0, 0, b.Width, b.Height)); if (r.Width < 1 || r.Height < 1) return (istenen ?? "acik", 0, false); double t = 0, t2 = 0, n = 0, beyaz = 0, siyah = 0; int a = Math.Max(1, Math.Max(r.Width, r.Height) / 60);
+      for (int y = r.Top; y < r.Bottom; y += a) for (int x = r.Left; x < r.Right; x += a) { Color c = b.GetPixel(x, y); double l = .2126 * D(c.R) + .7152 * D(c.G) + .0722 * D(c.B); t += l; t2 += l * l; n++; if (l > .3) beyaz++; else if (l < .136) siyah++; } // 3:1'in altında kalan yerler
+      double o = t / n; string ton = istenen ?? (beyaz / n <= .1 && siyah / n > .1 ? "acik" : siyah / n <= .1 && beyaz / n > .1 ? "koyu" : o < .25 ? "acik" : "koyu"); return (ton, Math.Sqrt(Math.Max(0, t2 / n - o * o)), (ton == "acik" ? beyaz : siyah) / n > .1);
     }
     static double D(byte v) { double x = v / 255.0; return x <= .04045 ? x / 12.92 : Math.Pow((x + .055) / 1.055, 2.4); }
 

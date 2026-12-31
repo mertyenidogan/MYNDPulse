@@ -3,8 +3,8 @@ export interface Dosya { ad: string; yer: string; kod: string; zaman: number; sa
 export interface Sunucu { kok: string; durum: 'yok' | 'taraniyor' | 'hazir'; dosyalar: Dosya[]; klasorler: { kod: string; no: string; yol: string }[] }
 /** yazi: zeminsiz, duvar kâğıdının üstüne yazılmış gibi. kart: eski, zeminli görünüm */
 export type Stil = 'yazi' | 'kart';
-/** Duvar kâğıdına göre yazı rengi; doku: arkası ne kadar karışık (0-1), gölge ona göre güçlenir */
-export interface Ton { yazi: 'acik' | 'koyu'; doku: number }
+/** Duvar kâğıdına göre yazı rengi; doku: arkası ne kadar karışık (0-1), gölge ona göre güçlenir. karisik: yarısı açık yarısı koyu, altına yumuşak gölge gerekir */
+export interface Ton { yazi: 'acik' | 'koyu'; doku: number; karisik?: boolean }
 export interface Acilis { mod: Mod; kapsam: Kapsam; en: number; boy: number; sunucu: Sunucu | null; stil?: Stil; ton?: Ton; onde?: boolean }
 export type Mod = 'ozet' | 'normal' | 'detay';
 export type Kapsam = 'ben' | 'ekip';

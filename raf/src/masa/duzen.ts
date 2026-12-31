@@ -34,8 +34,10 @@ const turGrubu = (t: Tur) => grup(TUR_AD[t], { t: 'tur', v: t }, t === 'program'
 export function tureGore(l: Oge[]): Grup[] {
   const n = new Map<Tur, number>(); for (const o of l) { const t = turBul(o); n.set(t, (n.get(t) ?? 0) + 1); }
   const turler = (Object.keys(TUR_AD) as Tur[]).filter((t) => t !== 'diger' && (n.get(t) ?? 0) >= (t === 'program' || n.size < 4 ? 1 : 2)), kalan = l.filter((o) => !turler.includes(turBul(o))).length;
-  return [...turler.map(turGrubu), ...(kalan || !turler.length ? [turGrubu('diger')] : [])];
+  return [...turler.map(turGrubu), ...(kalan ? [turGrubu('diger')] : [])];
 }
+/** Hiçbir gruba uymayanın yeri: "Diğer" hep vardır, boşken görünmez */
+export const digerli = (l: Grup[]): Grup[] => (l.some((g) => g.kural?.t === 'tur' && g.kural.v === 'diger') ? l : [...l, turGrubu('diger')]);
 /** Projeye göre: adından hangi projeye ait olduğu anlaşılan dosyalar proje adı altında, kalanlar türüne göre */
 export function projeyeGore(l: Oge[], projeler: Proje[]): Grup[] {
   const n = new Map<string, number>(); for (const o of l) { const p = projesi(o, projeler); if (p) n.set(p.yol, (n.get(p.yol) ?? 0) + 1); }
@@ -48,7 +50,7 @@ const projesi = (o: Oge, projeler: Proje[]) => { if (o.tur !== 'dosya' && o.tur 
 export const anahtar = (o: Oge) => (o.tur === 'ozel' ? o.yol : kucuk(o.ad));
 /** Her öğeyi grubuna koyar: önce elle seçilen, sonra kural, en son Diğer (o da yoksa sonuncu grup) */
 export function dagit(d: Duzen, l: Oge[], projeler: Proje[], simdi: number): Map<string, Oge[]> {
-  const y = new Map<string, Oge[]>(d.gruplar.map((g) => [g.id, []])), normal = d.gruplar.filter((g) => g.kural?.t !== 'klasor'), gizli = new Set(d.gizli), diger = normal.find((g) => g.kural?.t === 'tur' && g.kural.v === 'diger') ?? normal.findLast((g) => g.kural) ?? normal.at(-1), kural = (t: Kural['t']) => normal.filter((g) => g.kural?.t === t), pr = kural('proje'), za = kural('zaman'), tu = kural('tur');
+  const y = new Map<string, Oge[]>(d.gruplar.map((g) => [g.id, []])), normal = d.gruplar.filter((g) => g.kural?.t !== 'klasor'), gizli = new Set(d.gizli), diger = normal.find((g) => g.kural?.t === 'tur' && g.kural.v === 'diger'), kural = (t: Kural['t']) => normal.filter((g) => g.kural?.t === t), pr = kural('proje'), za = kural('zaman'), tu = kural('tur');
   for (const o of l) {
     const a = anahtar(o); if (gizli.has(a)) continue; let id = d.oge[a]; if (!id || !normal.some((g) => g.id === id)) {
       const t = turBul(o), p = pr.length ? projesi(o, projeler) : null, z = o.tur === 'dosya' || o.tur === 'klasor' ? zamanBul(o.zaman, simdi) : null;
@@ -93,10 +95,10 @@ export function otur(x: number, y: number, en: number, digerleri: Yer[], masa: {
   const a = bul(x, [KEN, masa.en - KEN - en, ...digerleri.flatMap((d) => [d.x, d.x + d.en + ARA, d.x - ARA - en, d.x + d.en - en])]), b = bul(y, [KEN, ...digerleri.map((d) => d.y)]); return { x: Math.max(0, Math.min(masa.en - Math.min(en, 120), a)), y: Math.max(0, Math.min(masa.boy - 44, b)) };
 }
 
-export const ilkDuzen = (l: Oge[]): Duzen => ({ surum: 1, gruplar: tureGore(l), yerler: {}, oge: {}, gizli: [], gorulen: Object.fromEntries(l.map((o) => [anahtar(o), 0])), cam: false, sakin: false, basliklar: false });
+export const ilkDuzen = (l: Oge[]): Duzen => ({ surum: 1, gruplar: digerli(tureGore(l)), yerler: {}, oge: {}, gizli: [], gorulen: Object.fromEntries(l.map((o) => [anahtar(o), 0])), cam: false, sakin: false, basliklar: false });
 /** Dosyadan okunan düzen bozuksa baştan kurulur, masa hiç boş kalmaz */
 export function duzenOku(s: string | null, l: Oge[]): Duzen {
-  try { const d = JSON.parse(s ?? '') as Duzen; if (d.surum === 1 && Array.isArray(d.gruplar) && d.gruplar.every((g) => typeof g.id === 'string' && typeof g.ad === 'string') && d.oge && d.yerler && Array.isArray(d.gizli)) return { ...ilkDuzen([]), ...d, gruplar: d.gruplar.length ? d.gruplar : tureGore(l) }; } catch { /* aşağıda baştan kurulur */ } return ilkDuzen(l);
+  try { const d = JSON.parse(s ?? '') as Duzen; if (d.surum === 1 && Array.isArray(d.gruplar) && d.gruplar.every((g) => typeof g.id === 'string' && typeof g.ad === 'string') && d.oge && d.yerler && Array.isArray(d.gizli)) return { ...ilkDuzen([]), ...d, gruplar: digerli(d.gruplar.length ? d.gruplar : tureGore(l)) }; } catch { /* aşağıda baştan kurulur */ } return ilkDuzen(l);
 }
 /** İlk kez görülenler işaretlenir; silinen dosyanın izi kalır ki geri gelirse yerini bulsun */
 export function gorulenler(d: Duzen, l: Oge[], simdi: number): Duzen['gorulen'] | null {

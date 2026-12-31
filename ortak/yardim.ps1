@@ -1,7 +1,7 @@
 # Windows denemesinin elleri: satır satır komut okur, her yanıtı tek satır JSON verir
 $ErrorActionPreference = 'Stop'; [Console]::OutputEncoding = [Text.Encoding]::UTF8
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing, UIAutomationClient, UIAutomationTypes
-Add-Type -ReferencedAssemblies System.Drawing @'
+Add-Type -ReferencedAssemblies System.Drawing, Accessibility @'
 using System; using System.Text; using System.Collections.Generic; using System.Runtime.InteropServices;
 public static class U {
   [StructLayout(LayoutKind.Sequential)] public struct R { public int L, T, Sa, A; }
@@ -40,6 +40,16 @@ public static class U {
   public static int Simge() { IntPtr v = FindWindowEx(FindWindow("Progman", null), IntPtr.Zero, "SHELLDLL_DefView", null); if (v == IntPtr.Zero) EnumWindows((h, l) => { v = FindWindowEx(h, IntPtr.Zero, "SHELLDLL_DefView", null); return v == IntPtr.Zero; }, IntPtr.Zero); IntPtr s = FindWindowEx(v, IntPtr.Zero, "SysListView32", null); return v == IntPtr.Zero || s == IntPtr.Zero ? -1 : (GetWindowLong(s, -16) & 0x10000000) != 0 ? 1 : 0; }
   [DllImport("user32.dll")] static extern int GetWindowLong(IntPtr h, int i);
   public static IntPtr[] Menuler() { var l = new List<IntPtr>(); EnumWindows((h, x) => { var c = new StringBuilder(200); GetClassName(h, c, 200); string s = c.ToString(); if (IsWindowVisible(h) && (s == "#32768" || s.StartsWith("WindowsForms10.Window.808"))) l.Add(h); return true; }, IntPtr.Zero); return l.ToArray(); }
+  [DllImport("oleacc.dll")] static extern int AccessibleObjectFromWindow(IntPtr h, uint n, ref Guid g, [MarshalAs(UnmanagedType.IUnknown)] out object o);
+  [DllImport("oleacc.dll")] static extern int AccessibleChildren(Accessibility.IAccessible a, int ilk, int n, [Out, MarshalAs(UnmanagedType.LPArray, ArraySubType = UnmanagedType.Struct, SizeParamIndex = 2)] object[] c, out int alinan);
+  public class Mad { public string ad; public int x, y; }
+  public static Mad[] MenuMaddeleri() {
+    var l = new List<Mad>(); foreach (IntPtr h in Menuler()) { Guid g = new Guid("618736E0-3C3D-11CF-810C-00AA00389B71"); object o; if (AccessibleObjectFromWindow(h, 0xFFFFFFFC, ref g, out o) != 0) continue; Gez((Accessibility.IAccessible)o, l, 0); } return l.ToArray();
+  }
+  static void Gez(Accessibility.IAccessible a, List<Mad> l, int derin) {
+    int n = a.accChildCount, k; if (n < 1 || derin > 3) return; var c = new object[n]; if (AccessibleChildren(a, 0, n, c, out k) < 0) return;
+    for (int i = 0; i < k; i++) try { var alt = c[i] as Accessibility.IAccessible; object kim = alt == null ? c[i] : 0; var s = alt ?? a; string ad = s.get_accName(kim); int x, y, en, boy; s.accLocation(out x, out y, out en, out boy, kim); if (!string.IsNullOrEmpty(ad) && en > 0) l.Add(new Mad { ad = ad, x = x + en / 2, y = y + boy / 2 }); if (alt != null) Gez(alt, l, derin + 1); } catch (Exception) { }
+  }
   public static IntPtr Sinif(string on) { IntPtr s = IntPtr.Zero; EnumWindows((h, l) => { var c = new StringBuilder(200); GetClassName(h, c, 200); if (IsWindowVisible(h) && c.ToString().StartsWith(on)) { s = h; return false; } return true; }, IntPtr.Zero); return s; }
   // OneDrive'ın kullandığı Windows düzeneği (Cloud Files): klasörü eşitleme kökü yapar, içindekileri bulut dosyasına çevirir
   [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)] struct Kayit { public uint boy; [MarshalAs(UnmanagedType.LPWStr)] public string ad, surum; public IntPtr kok; public uint kokBoy; public IntPtr dosya; public uint dosyaBoy; public Guid kim; }
@@ -74,9 +84,8 @@ function Oge($ad, $tur, $pencere) {
 }
 # Açık menülerdeki madde: adı verilen, yoksa bütün adlar
 function MenuOge($ad) {
-  $A = [Windows.Automation.AutomationElement]; $k = New-Object Windows.Automation.PropertyCondition $A::ControlTypeProperty, ([Windows.Automation.ControlType]::MenuItem); $hepsi = @()
-  foreach ($h in [U]::Menuler()) { foreach ($o in $A::FromHandle($h).FindAll([Windows.Automation.TreeScope]::Descendants, $k)) { $n = $o.Current.Name; $hepsi += $n; if ($ad -and $n.StartsWith($ad)) { $r = $o.Current.BoundingRectangle; if ($r.Width -gt 0) { return @{ x = [int]($r.X + $r.Width / 2); y = [int]($r.Y + $r.Height / 2); ad = $n } } } } }
-  if ($ad) { $null } else { ,$hepsi }
+  $l = @([U]::MenuMaddeleri()); if (-not $ad) { return ,@($l | ForEach-Object { $_.ad }) }
+  $o = $l | Where-Object { $_.ad.StartsWith($ad) } | Select-Object -First 1; if ($o) { @{ x = $o.x; y = $o.y; ad = $o.ad } }
 }
 while ($null -ne ($s = [Console]::In.ReadLine())) {
   $k = $s | ConvertFrom-Json; $y = $null

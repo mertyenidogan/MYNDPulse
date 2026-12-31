@@ -89,7 +89,7 @@ namespace Mynd.Pulse {
     /* ---- duvar kâğıdı: yazı rengi arkasındaki resme göre ---- */
     object Ton() {
       Screen e = Screen.FromRectangle(Bounds); string z = Duvar.Imza(); if (duvar == null || z != duvarImza || duvarYeri != e.Bounds) { duvar?.Dispose(); duvar = Duvar.Ciz(e.Bounds, DuvarBol); duvarImza = z; duvarYeri = e.Bounds; }
-      var r = new Rectangle((Left - e.Bounds.X) / DuvarBol, (Top - e.Bounds.Y) / DuvarBol, Width / DuvarBol, Height / DuvarBol); var (isik, doku) = Duvar.Olc(duvar, r); string renk = Ayar.Oku("renk", "oto"); return new { yazi = renk != "oto" ? renk : isik < .25 ? "acik" : "koyu", doku = Math.Round(doku, 2) };
+      var r = new Rectangle((Left - e.Bounds.X) / DuvarBol, (Top - e.Bounds.Y) / DuvarBol, Width / DuvarBol, Height / DuvarBol); string renk = Ayar.Oku("renk", "oto"); var (yazi, doku, karisik) = Duvar.Olc(duvar, r, renk == "oto" ? null : renk); return new { yazi, doku = Math.Round(doku, 2), karisik };
     }
     void TonBildir() { if (!goruldu || IsDisposed || Stil != "yazi") return; object t = Ton(); string s = t.ToString(); if (s == sonTon) return; sonTon = s; Yolla(new { olay = "ton", ton = t }); }
     void TercihDegisti(object s, UserPreferenceChangedEventArgs e) { if (e.Category == UserPreferenceCategory.Desktop || e.Category == UserPreferenceCategory.General) try { BeginInvoke((Action)TonBildir); } catch (InvalidOperationException) { } }
