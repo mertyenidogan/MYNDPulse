@@ -37,6 +37,7 @@ public static class U {
   /// Masaüstü simge listesi görünüyor mu: 1, 0; bulunamazsa -1
   public static int Simge() { IntPtr v = FindWindowEx(FindWindow("Progman", null), IntPtr.Zero, "SHELLDLL_DefView", null); if (v == IntPtr.Zero) EnumWindows((h, l) => { v = FindWindowEx(h, IntPtr.Zero, "SHELLDLL_DefView", null); return v == IntPtr.Zero; }, IntPtr.Zero); IntPtr s = FindWindowEx(v, IntPtr.Zero, "SysListView32", null); return v == IntPtr.Zero || s == IntPtr.Zero ? -1 : (GetWindowLong(s, -16) & 0x10000000) != 0 ? 1 : 0; }
   [DllImport("user32.dll")] static extern int GetWindowLong(IntPtr h, int i);
+  public static IntPtr Sinif(string on) { IntPtr s = IntPtr.Zero; EnumWindows((h, l) => { var c = new StringBuilder(200); GetClassName(h, c, 200); if (IsWindowVisible(h) && c.ToString().StartsWith(on)) { s = h; return false; } return true; }, IntPtr.Zero); return s; }
   public static string Ust(int x, int y) { var h = GetAncestor(WindowFromPoint(new P { X = x, Y = y }), 2); var b = new StringBuilder(200); GetWindowText(h, b, 200); var c = new StringBuilder(200); GetClassName(h, c, 200); return b + "|" + c; }
 }
 '@
@@ -65,6 +66,7 @@ while ($null -ne ($s = [Console]::In.ReadLine())) {
       'masaustu' { (New-Object -ComObject Shell.Application).ToggleDesktop() }
       'tasi' { $h = [U]::Bul($k.ad); if ($h -ne [IntPtr]::Zero) { $y = [U]::MoveWindow($h, $k.x, $k.y, $k.en, $k.boy, $true) } }
       'oge' { $y = Oge $k.ad $k.tur $k.pencere }
+      'menu' { $h = [U]::Sinif('WindowsForms10.Window.808'); if ($h -ne [IntPtr]::Zero) { $y = Yer $h } }
       'simge' { $y = [U]::Simge() }
       'kutu' { $y = @((New-Object -ComObject Shell.Application).Namespace(10).Items() | ForEach-Object { $_.Name }) }
       'tut' { $tutulan[$k.yol] = [IO.File]::Open($k.yol, 'Open', 'ReadWrite', 'Read') }

@@ -104,10 +104,10 @@ Section
 SectionEnd
 
 Section "Uninstall"
-  Call un.Kapat
-  ; Masaüstü simgeleri gizli kaldıysa geri gelir
+  ; Masaüstü simgeleri gizli kaldıysa geri gelir; program silinmeden önce çağrılır
   nsExec::Exec '"$INSTDIR\${EXE}" --ikonlari-goster'
   Pop $0
+  Call un.Kapat
   RMDir /r "$INSTDIR\www"
   RMDir /r "$INSTDIR\runtimes"
   Delete "$INSTDIR\*.dll"
