@@ -9,13 +9,13 @@ const kisa = (o: Oneri) => (o.tur === 'proje' ? `${o.proje.kod} | ${o.hedef.ad}`
 const d = (ad: string, zaman = 0): Dosya => ({ ad, yol: ad, boy: 1, zaman });
 
 describe('adlar', () => {
-  it('Türkçe harf ve ayraç farkını yok sayar', () => { expect(duz('ŞİŞLİ Işık_Ğ-1')).toBe('sisliisikg1'); expect(parcala('107Ada_ZeminKat')).toEqual(['107', 'ada', 'zemin', 'kat']); });
+  it('Türkçe harf ve ayraç farkını yok sayar', () => { expect(duz('ŞİŞE Işık_Ğ-1')).toBe('siseisikg1'); expect(parcala('482Ada_ZeminKat')).toEqual(['482', 'ada', 'zemin', 'kat']); });
   it('tarihi her biçimde bulur, olmayanı uydurmaz', () => {
     for (const [a, b] of [['Plan_20270111.dwg', '20270111'], ['2027.01.11-Teslim', '20270111'], ['2027-1-9_x', '20270109'], ['Notlar 11.01.2027', '20270111'], ['x_11012027', '20270111'], ['20262026', ''], ['9999-99', ''], ['1234567890', '']] as const) expect(tarihBul(a)?.gun ?? '', a).toBe(b);
   });
   it('sürümü ve başlığı ayırır', () => {
     const c = (s: string) => { const a = adCoz(s); return [a.baslik, a.surumYazi, a.gun]; };
-    expect(c('201_SHL_A_M_20270111_Doğrama12_v21.dwg')).toEqual(['Doğrama12', 'v21', '20270111']); expect(c('Sahil_107Ada_Rev08_Leke_Plani.dxf')).toEqual(['Sahil 107Ada Leke Plani', 'Rev08', '']);
+    expect(c('201_SHL_A_M_20270111_Doğrama12_v21.dwg')).toEqual(['Doğrama12', 'v21', '20270111']); expect(c('Sahil_482Ada_Rev08_Leke_Plani.dxf')).toEqual(['Sahil 482Ada Leke Plani', 'Rev08', '']);
     expect(c('2027.01.07-4821 ADA ALAN TESLİMİ_R06.pdf')).toEqual(['4821 ADA ALAN TESLİMİ', 'R06', '20270107']); expect(c('201_SHL_A_M_20270117-2.dwg')).toEqual(['201_SHL_A_M', '', '20270117']);
     expect(c('Kapı.dxf')).toEqual(['Kapı', '', '']); expect(c('Kitap (1).xlsx')[0]).toBe('Kitap'); expect(c('12-34_V07_1_cetvel.xlsx')).toEqual(['12-34 cetvel', 'v7.1', '']);
   });

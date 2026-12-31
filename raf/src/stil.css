@@ -91,7 +91,7 @@ b { font-weight: inherit; }
 .eskiler { padding: 4px 0 8px 14px; border-bottom: 1px solid var(--cizgi); } .eskiler li { display: flex; align-items: baseline; gap: 14px; } .eskiler li > button:first-child { flex: 1; min-width: 0; padding: 5px 0; } .eskiler .mavi { font-size: 13px; }
 .proj footer { display: flex; align-items: center; justify-content: space-between; gap: 20px; padding-top: 14px; border-top: 1px solid var(--cizgi); font-size: 13.5px; line-height: 20px; }
 .proj footer span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: rtl; text-align: left; color: var(--soft); } .proj footer button { flex: none; font-weight: 600; }
-.inis { position: absolute; left: 26px; right: 26px; bottom: 20px; padding: 20px 22px; border-radius: 16px; background: #2563eb; color: #fff; pointer-events: none; }
+.inis { position: absolute; left: 14px; right: 14px; bottom: 12px; padding: 20px 24px; border-radius: 16px; background: #2563eb; color: #fff; pointer-events: none; }
 .inis h3 { font-size: 24px; line-height: 1.2; font-weight: 600; letter-spacing: -.025em; color: #fff; } .inis p { margin-top: 5px; font-size: 15.5px; } .inis small { display: block; margin-top: 12px; font-size: 13.5px; line-height: 18px; color: rgb(255 255 255 / .86); }
 
 /* toparla */

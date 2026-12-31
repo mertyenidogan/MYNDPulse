@@ -2,7 +2,7 @@
 export const kucuk = (s: string) => s.toLocaleLowerCase('tr').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ı/g, 'i');
 /** Karşılaştırma biçimi: küçük harf, Türkçe işaretsiz, yalnız harf ve rakam. Windows tarafındaki Dizin.Duz ile aynı sonucu verir. */
 export const duz = (s: string) => kucuk(s).replace(/[^\p{L}\d]/gu, '');
-/** Sözcükler: ayraçta, küçükten büyük harfe geçişte ve harf ile rakam arasında bölünür (107Ada → 107, ada) */
+/** Sözcükler: ayraçta, küçükten büyük harfe geçişte ve harf ile rakam arasında bölünür (482Ada → 482, ada) */
 export const parcala = (s: string) => s.replace(/(\p{Ll})(\p{Lu})/gu, '$1 $2').replace(/(\p{L})(\d)/gu, '$1 $2').replace(/(\d)(\p{L})/gu, '$1 $2').split(/[^\p{L}\d]+/u).filter(Boolean).map(kucuk);
 const iki = (n: number | string) => String(n).padStart(2, '0');
 
