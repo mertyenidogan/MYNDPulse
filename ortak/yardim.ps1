@@ -39,6 +39,7 @@ public static class U {
   /// Masaüstü simge listesi görünüyor mu: 1, 0; bulunamazsa -1
   public static int Simge() { IntPtr v = FindWindowEx(FindWindow("Progman", null), IntPtr.Zero, "SHELLDLL_DefView", null); if (v == IntPtr.Zero) EnumWindows((h, l) => { v = FindWindowEx(h, IntPtr.Zero, "SHELLDLL_DefView", null); return v == IntPtr.Zero; }, IntPtr.Zero); IntPtr s = FindWindowEx(v, IntPtr.Zero, "SysListView32", null); return v == IntPtr.Zero || s == IntPtr.Zero ? -1 : (GetWindowLong(s, -16) & 0x10000000) != 0 ? 1 : 0; }
   [DllImport("user32.dll")] static extern int GetWindowLong(IntPtr h, int i);
+  public static IntPtr[] Menuler() { var l = new List<IntPtr>(); EnumWindows((h, x) => { var c = new StringBuilder(200); GetClassName(h, c, 200); string s = c.ToString(); if (IsWindowVisible(h) && (s == "#32768" || s.StartsWith("WindowsForms10.Window.808"))) l.Add(h); return true; }, IntPtr.Zero); return l.ToArray(); }
   public static IntPtr Sinif(string on) { IntPtr s = IntPtr.Zero; EnumWindows((h, l) => { var c = new StringBuilder(200); GetClassName(h, c, 200); if (IsWindowVisible(h) && c.ToString().StartsWith(on)) { s = h; return false; } return true; }, IntPtr.Zero); return s; }
   // OneDrive'ın kullandığı Windows düzeneği (Cloud Files): klasörü eşitleme kökü yapar, içindekileri bulut dosyasına çevirir
   [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)] struct Kayit { public uint boy; [MarshalAs(UnmanagedType.LPWStr)] public string ad, surum; public IntPtr kok; public uint kokBoy; public IntPtr dosya; public uint dosyaBoy; public Guid kim; }
@@ -71,6 +72,12 @@ function Oge($ad, $tur, $pencere) {
   if ($tur) { $k = New-Object Windows.Automation.AndCondition $k, (New-Object Windows.Automation.PropertyCondition $A::ControlTypeProperty, ([Windows.Automation.ControlType]::$tur)) }
   $o = $kok.FindFirst([Windows.Automation.TreeScope]::Descendants, $k); if ($null -eq $o) { return $null }; $r = $o.Current.BoundingRectangle; @{ x = [int]$r.X; y = [int]$r.Y; en = [int]$r.Width; boy = [int]$r.Height }
 }
+# Açık menülerdeki madde: adı verilen, yoksa bütün adlar
+function MenuOge($ad) {
+  $A = [Windows.Automation.AutomationElement]; $k = New-Object Windows.Automation.PropertyCondition $A::ControlTypeProperty, ([Windows.Automation.ControlType]::MenuItem); $hepsi = @()
+  foreach ($h in [U]::Menuler()) { foreach ($o in $A::FromHandle($h).FindAll([Windows.Automation.TreeScope]::Descendants, $k)) { $n = $o.Current.Name; $hepsi += $n; if ($ad -and $n.StartsWith($ad)) { $r = $o.Current.BoundingRectangle; if ($r.Width -gt 0) { return @{ x = [int]($r.X + $r.Width / 2); y = [int]($r.Y + $r.Height / 2); ad = $n } } } } }
+  if ($ad) { $null } else { ,$hepsi }
+}
 while ($null -ne ($s = [Console]::In.ReadLine())) {
   $k = $s | ConvertFrom-Json; $y = $null
   try {
@@ -88,11 +95,13 @@ while ($null -ne ($s = [Console]::In.ReadLine())) {
       'duvar' { $b = [Windows.Forms.Screen]::PrimaryScreen.Bounds; $r = New-Object Drawing.Bitmap $b.Width, $b.Height; $g = [Drawing.Graphics]::FromImage($r); $g.Clear([Drawing.ColorTranslator]::FromHtml($k.renk)); if ($k.sag) { $g.FillRectangle((New-Object Drawing.SolidBrush ([Drawing.ColorTranslator]::FromHtml($k.sag))), [int]($b.Width / 2), 0, $b.Width, $b.Height) }; $r.Save($k.dosya); $g.Dispose(); $r.Dispose(); $y = [U]::Duvar($k.dosya) }
       'renk' { $r = New-Object Drawing.Bitmap ([int]$k.en), ([int]$k.boy); $g = [Drawing.Graphics]::FromImage($r); $g.CopyFromScreen([int]$k.x, [int]$k.y, 0, 0, $r.Size); $c = $r.GetPixel(0, 0); $mn = 255; $mx = 0; for ($i = 0; $i -lt $r.Width; $i++) { for ($j = 0; $j -lt $r.Height; $j++) { $p = $r.GetPixel($i, $j); $v = [int](($p.R + $p.G + $p.B) / 3); if ($v -lt $mn) { $mn = $v }; if ($v -gt $mx) { $mx = $v } } }; $y = @{ r = $c.R; g = $c.G; b = $c.B; koyu = $mn; acik = $mx }; $g.Dispose(); $r.Dispose() }
       'tikla' { [void][U]::SetCursorPos($k.x, $k.y); Start-Sleep -Milliseconds 120; [U]::mouse_event(2, 0, 0, 0, [IntPtr]::Zero); Start-Sleep -Milliseconds 60; [U]::mouse_event(4, 0, 0, 0, [IntPtr]::Zero) }
+      'ciftTikla' { [void][U]::SetCursorPos($k.x, $k.y); Start-Sleep -Milliseconds 100; foreach ($i in 1, 2) { [U]::mouse_event(2, 0, 0, 0, [IntPtr]::Zero); Start-Sleep -Milliseconds 40; [U]::mouse_event(4, 0, 0, 0, [IntPtr]::Zero); Start-Sleep -Milliseconds 90 } }
       'surukle' { [void][U]::SetCursorPos($k.x, $k.y); Start-Sleep -Milliseconds 300; [U]::mouse_event(2, 0, 0, 0, [IntPtr]::Zero); Start-Sleep -Milliseconds 250; for ($i = 1; $i -le 20; $i++) { [void][U]::SetCursorPos([int]($k.x + $k.dx * $i / 20), [int]($k.y + $k.dy * $i / 20)); Start-Sleep -Milliseconds 25 }; Start-Sleep -Milliseconds 200; [U]::mouse_event(4, 0, 0, 0, [IntPtr]::Zero) }
       'tus' { foreach ($t in $k.k) { [U]::keybd_event([byte]$t, 0, 0, [IntPtr]::Zero); Start-Sleep -Milliseconds 40 }; [array]::Reverse($k.k); foreach ($t in $k.k) { [U]::keybd_event([byte]$t, 0, 2, [IntPtr]::Zero) } }
       'masaustu' { (New-Object -ComObject Shell.Application).ToggleDesktop() }
       'tasi' { $h = [U]::Bul($k.ad); if ($h -ne [IntPtr]::Zero) { $y = [U]::MoveWindow($h, $k.x, $k.y, $k.en, $k.boy, $true) } }
       'oge' { $y = Oge $k.ad $k.tur $k.pencere }
+      'menuOge' { $y = MenuOge $k.ad }
       'menu' { $h = [U]::Sinif('WindowsForms10.Window.808'); if ($h -ne [IntPtr]::Zero) { $y = Yer $h } }
       'simge' { $y = [U]::Simge() }
       'kutu' { $y = @((New-Object -ComObject Shell.Application).Namespace(10).Items() | ForEach-Object { $_.Name }) }

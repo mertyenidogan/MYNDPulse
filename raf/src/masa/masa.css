@@ -1,0 +1,36 @@
+/* Masa düzeni: grupların adı ve içindekiler doğrudan duvar kâğıdının üstünde. Renk her grubun arkasına göre (data-ton). */
+html:has(.masam), html:has(.masam) body { background: transparent; }
+.masam { position: relative; overflow: hidden; transition: opacity .22s; }
+.masam.yok { opacity: 0; pointer-events: none; }
+.kume { --ink: #fff; --soft: rgb(255 255 255 / .74); --g: 0 0 0; --ust: rgb(255 255 255 / .13); --sec: rgb(255 255 255 / .22); --vurgu: #bcd4ff; --cam: rgb(14 17 20 / .34); position: absolute; display: flex; flex-direction: column; border-radius: 18px; color: var(--ink); text-shadow: 0 0 1px rgb(var(--g) / calc(var(--golge) * .6)), 0 1px 3px rgb(var(--g) / calc(var(--golge) * .55)), 0 0 18px rgb(var(--g) / calc(var(--golge) * .5)); }
+.kume[data-ton=koyu] { --ink: #101214; --soft: rgb(16 18 20 / .72); --g: 255 255 255; --ust: rgb(16 18 20 / .08); --sec: rgb(16 18 20 / .16); --vurgu: #0f3f9d; --cam: rgb(255 255 255 / .42); }
+.kume.soluk { opacity: .5; } .kume.one { z-index: 5; } .kume.tutulan { z-index: 6; }
+.kume header { flex: none; display: flex; align-items: center; height: 60px; padding: 8px 8px 0 16px; }
+.kume h2 { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 9px; margin: 0; font-size: 23px; font-weight: 620; line-height: 30px; letter-spacing: -.03em; white-space: nowrap; }
+.kume h2 button { font: inherit; overflow: hidden; text-overflow: ellipsis; letter-spacing: inherit; } .kume h2 small { font-size: 15px; font-weight: 400; letter-spacing: 0; color: var(--soft); } .kume h2 .yeni { color: var(--vurgu); font-weight: 500; }
+.kume .menu { width: 36px; height: 36px; margin: 0; color: inherit; opacity: 0; transition: opacity .12s; } .kume:hover .menu, .kume .menu:focus-visible { opacity: .85; } .kume .menu:hover { opacity: 1; }
+.kume .ic { flex: 1; min-height: 0; padding: 0 10px 14px; overflow: hidden auto; scrollbar-width: none; transition: opacity .14s; }
+.kume.kapali .ic { opacity: 0; visibility: hidden; }
+.kume ul { margin: 0; padding: 0; list-style: none; }
+.oge { position: relative; display: flex; align-items: center; width: 100%; height: 32px; padding: 0 6px; gap: 10px; border-radius: 9px; font: inherit; color: inherit; text-align: left; text-shadow: inherit; letter-spacing: 0; }
+.oge:hover { background: var(--ust); } .oge.sec { background: var(--sec); } .oge.soluk { opacity: .45; }
+.oge img { flex: none; object-fit: contain; filter: drop-shadow(0 1px 2px rgb(0 0 0 / .25)); transition: filter .16s, opacity .16s; }
+.oge b { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14.5px; font-weight: 500; letter-spacing: -.005em; }
+.oge > span { flex: none; font-size: 13px; color: var(--soft); } .oge em { font-style: normal; font-weight: 600; color: var(--vurgu); }
+.yazi .oge b { font-size: 16.5px; letter-spacing: -.015em; }
+.simge ul { display: grid; grid-template-columns: repeat(auto-fill, 84px); }
+.simge .oge { flex-direction: column; justify-content: flex-start; width: 84px; height: 96px; padding: 8px 4px 0; gap: 6px; border-radius: 12px; }
+.simge .oge b { flex: none; width: 100%; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; overflow-wrap: anywhere; text-align: center; font-size: 12.5px; line-height: 15px; }
+.oge .nokta { position: absolute; top: 8px; right: 14px; width: 9px; height: 9px; border-radius: 50%; background: var(--vurgu); }
+.simge .oge.once::before { content: ''; position: absolute; left: -1px; top: 10px; bottom: 16px; width: 2px; border-radius: 1px; background: var(--ink); }
+.sakin .oge img { filter: grayscale(1) contrast(.92); opacity: .72; } .sakin .kume:hover .oge img { filter: none; opacity: 1; }
+.kume.hedef { background: var(--ust); }
+.kume .soz { margin: 0; padding: 6px; font-size: 14.5px; line-height: 20px; color: var(--soft); } .kume .soz button { margin-left: 10px; font-weight: 600; color: var(--vurgu); }
+.adver { flex: 1; min-width: 0; width: 100%; height: 26px; padding: 0 6px; border: 0; border-radius: 7px; background: var(--ink); color: rgb(var(--g)); font: inherit; font-size: 14.5px; text-shadow: none; outline: none; user-select: text; } .kume header .adver { height: 34px; margin-left: -6px; font-size: 21px; font-weight: 620; letter-spacing: -.03em; }
+.simge .oge .adver { flex: none; font-size: 12px; text-align: center; padding: 0 2px; }
+.boyut { position: absolute; right: 0; bottom: 0; width: 20px; height: 20px; cursor: nwse-resize; } .boyut::after { content: ''; position: absolute; right: 6px; bottom: 6px; width: 8px; height: 8px; border: solid var(--soft); border-width: 0 1.5px 1.5px 0; border-radius: 0 0 4px; opacity: 0; transition: opacity .12s; } .kume:hover .boyut::after { opacity: 1; }
+/* cam: zemin, duvar kâğıdının aynı yerinin buğulu hâli */
+.cam .kume { text-shadow: none; } .cam .kume > * { position: relative; } .cam .kume > .boyut { position: absolute; }
+.cam .buz { position: absolute; inset: 0; border-radius: inherit; overflow: hidden; box-shadow: 0 10px 34px rgb(0 0 0 / .16); } .buz i { position: absolute; background-size: 100% 100%; filter: blur(26px) saturate(1.35); } .buz::after { content: ''; position: absolute; inset: 0; border-radius: inherit; background: var(--cam); box-shadow: inset 0 0 0 1px rgb(255 255 255 / .1); }
+.cam .kume.hedef .buz::after { background: var(--sec); }
+@media (prefers-reduced-motion: reduce) { .masam, .kume .ic, .oge img { transition: none; } }

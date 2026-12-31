@@ -24,8 +24,9 @@ namespace Mynd.Raf {
     public static bool Kalir(string y) { try { return Kisa.Contains(Path.GetExtension(y)) && !Directory.Exists(y) || (File.GetAttributes(y) & (FileAttributes.Hidden | FileAttributes.System)) != 0; } catch (Exception e) when (e is IOException || e is UnauthorizedAccessException) { return true; } }
     public bool Tasinabilir(string y) => Dizin.Altinda(y, Yer);
     public bool Icinde(string y) => Tasinabilir(y) || Dizin.Altinda(y, Ortak);
-    public object[] Ogeler() {
-      var l = new List<object>(); var var_ = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+    /// <summary>ozel: Geri Dönüşüm Kutusu gibi dosya olmayan simgeler de</summary>
+    public object[] Ogeler(bool ozel = false) {
+      var l = new List<object>(); if (ozel) foreach (var (ad, yol) in Kabuk.Ozel()) l.Add(new { ad, yol, tur = "ozel", boy = 0, zaman = 0 }); var var_ = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
       foreach (string k in new[] { Yer, Ortak }) if (!string.IsNullOrEmpty(k)) try {
             foreach (FileSystemInfo f in new DirectoryInfo(k).EnumerateFileSystemInfos()) {
               if ((f.Attributes & (FileAttributes.Hidden | FileAttributes.System)) != 0 || f.Name.StartsWith(Kopya.On, StringComparison.Ordinal)) continue; bool dizin = f is DirectoryInfo, kisa = !dizin && Kisa.Contains(f.Extension); if (k == Ortak && !kisa || !var_.Add(f.Name)) continue;
@@ -33,6 +34,12 @@ namespace Mynd.Raf {
             }
           } catch (Exception e) when (e is IOException || e is UnauthorizedAccessException) { Program.Gunluk(e); }
       return l.ToArray();
+    }
+    /// <summary>Masadaki dosyanın adını değiştirir. Aynı adda başka dosya varsa üstüne yazmaz</summary>
+    public void AdDegistir(string y, string ad) {
+      if (y == null || !string.Equals(Path.GetDirectoryName(y), Yer.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase)) throw new RafHatasi("Bu öğenin adı buradan değiştirilemez."); ad = (ad ?? "").Trim().TrimEnd('.', ' ');
+      if (ad.Length == 0 || ad.Length > 200 || ad.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0) throw new RafHatasi("Dosya adında \\ / : * ? \" < > | olamaz."); string h = Path.Combine(Yer, ad); bool d = Directory.Exists(y); if (!d && !File.Exists(y)) throw new RafHatasi("Dosya artık yerinde değil.");
+      if (!string.Equals(h, y, StringComparison.OrdinalIgnoreCase) && (File.Exists(h) || Directory.Exists(h))) throw new RafHatasi("Bu adda bir dosya zaten var."); if (d) Directory.Move(y, h); else File.Move(y, h);
     }
     public void Dispose() { bildir.Dispose(); foreach (var w in izci) w.Dispose(); }
 

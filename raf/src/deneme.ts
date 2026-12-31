@@ -1,7 +1,7 @@
 /** Tarayıcıda, Windows programı olmadan deneme: uydurma sunucu ve masa bellekte durur, hiçbir dosyaya dokunmaz. Adres: ?bugun=2027-01-11T14:00&en=1500&boy=900&acik=Kapı.dxf */
-import { duyur, type Acilis, type Gecmis, type Geri, type Is, type Izler, type Listeleme, type Sonuc } from './kabuk';
+import { duyur, type Acilis, type Gecmis, type Geri, type Is, type Izler, type Listeleme, type MasaAcilis, type Sonuc } from './kabuk';
 import { adCoz } from './ad';
-import { denemeBenzer, denemeDosyalari, denemeMasa, denemeProjeleri } from './veri';
+import { denemeBenzer, denemeDoluMasa, denemeDosyalari, denemeMasa, denemeProjeleri } from './veri';
 
 const s = new URLSearchParams(location.search), simdi = s.has('bugun') ? +new Date(s.get('bugun')!) : Date.now();
 let masa = s.has('temiz') ? denemeMasa(simdi).filter((o) => o.tur === 'kisayol') : denemeMasa(simdi), projeler = s.has('yok') ? [] : denemeProjeleri(simdi); const gecmis: Gecmis[] = [], eski = new Map<string, typeof masa>();
@@ -14,7 +14,10 @@ async function tasi(l: Is[], grup: string): Promise<Sonuc[]> {
 export async function yanitla(is: string, v: Record<string, unknown>, dosyalar?: File[]): Promise<unknown> {
   kayit.push({ is, v });
   switch (is) {
-    case 'basla': return { en: +(s.get('en') ?? innerWidth), boy: +(s.get('boy') ?? innerHeight), raf: raf(), masa, kisayol: 'Win+Alt+R', arsiv: 'F:\\_Masaüstü EX', simgeGizli: s.has('gizli') } satisfies Acilis;
+    case 'basla': return { en: +(s.get('en') ?? innerWidth), boy: +(s.get('boy') ?? innerHeight), raf: raf(), masa, kisayol: 'Win+Alt+R', arsiv: 'F:\\_Masaüstü EX', simgeGizli: s.has('gizli'), masaDuzeni: s.has('duzenli') } satisfies Acilis;
+    case 'masaBasla': return { en: +(s.get('en') ?? innerWidth), boy: +(s.get('boy') ?? innerHeight), ekran: 'deneme', engeller: s.has('engel') ? (JSON.parse(s.get('engel')!) as MasaAcilis['engeller']) : [], ogeler: s.has('dolu') ? denemeDoluMasa(simdi) : masa, raf: raf(), duzen: s.get('duzen'), duvar: s.get('duvar') ?? '', ikon: '' } satisfies MasaAcilis;
+    case 'secim': case 'sagTik': case 'klasorSec': { const c = (globalThis as { __cevap?: Record<string, unknown> }).__cevap; return c?.[is] ?? null; }
+    case 'adDegistir': { const y = v.yol as string, yeni = v.ad as string; if (masa.some((o) => o.ad === yeni)) throw new Error('Bu adda bir dosya zaten var.'); masa = masa.map((o) => (o.yol === y ? { ...o, ad: yeni, yol: y.slice(0, y.lastIndexOf('\\') + 1) + yeni } : o)); duyur({ olay: 'masa', masa }); return null; }
     case 'listele': { const d = denemeDosyalari(v.yol as string, simdi); return { klasorler: d.klasorler.map((k) => ({ ...k, yeni: /Autocad$/.test(k.yol) ? 2 : 0 })), dosyalar: d.dosyalar } satisfies Listeleme; }
     case 'baktim': projeler = projeler.map((p) => ({ ...p, klasorler: p.klasorler.map((k) => (k.yol === v.yol ? { ...k, yeni: 0 } : k)) })); duyur({ olay: 'raf', raf: raf() }); return null;
     case 'ara': { const m = (v.metin as string).toLocaleLowerCase('tr').split(' ').filter(Boolean); return projeler.slice(0, 3).flatMap((p) => p.klasorler.filter((k) => k.altlar?.length).flatMap((k) => denemeDosyalari(k.altlar![0]!.yol, simdi).dosyalar)).filter((d) => !adCoz(d.ad).yan && m.every((x) => d.ad.toLocaleLowerCase('tr').includes(x))); }

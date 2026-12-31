@@ -1,6 +1,7 @@
 /** Uydurma sunucu ve masa: tarayıcıda deneme, ekran görüntüsü ve denemeler için. Gerçek ad içermez. */
 import type { Dosya } from './ad';
 import type { Benzer, MasaOge } from './oner';
+import type { Oge } from './masa/duzen';
 import type { HamProje } from './sablon';
 
 const K = 'F:\\Ornek\\Projeler', SB = ['01_Alinan_Dosyalar', '02_Gönderilen_Dosyalar', '03_Bilgiler', '04_Fotograflar', '05_Avan_Proje', '06_Uygulama_Projesi', '07_Toplantı_Notları', '08_Teslim', '09_Raporlar', '010_Ornek_Dosyalar', '011_AI_WorkArea'];
@@ -28,3 +29,12 @@ export function denemeMasa(simdi: number): MasaOge[] {
   ];
 }
 export const denemeBenzer: Benzer[] = [{ ad: 'Sahil_Rev08_Leke_Plani.dxf', yol: `${K}\\101_SHL_Sahil_Konutları\\101_SHL_A_05_Avan_Proje\\01_Autocad\\Sahil_Rev08_Leke_Plani.dxf`, zaman: 1 }];
+/** Dolu bir masa: masa düzeni denemeleri ve görüntüleri için */
+export function denemeDoluMasa(simdi: number): Oge[] {
+  const M = 'C:\\Masa', o = (ad: string, saat: number, tur: Oge['tur'] = 'dosya'): Oge => ({ ad, yol: `${M}\\${ad}`, tur, boy: 2e6, zaman: simdi - saat * 36e5 });
+  return [{ ad: 'Geri Dönüşüm Kutusu', yol: '::{645FF040-5081-101B-9F08-00AA002F954E}', tur: 'ozel', boy: 0, zaman: 0 }, ...['AutoCAD 2027', 'SketchUp 2026', 'LayOut 2026', 'D5 Render', 'Lumion', 'Photoshop', '3ds Max 2027', 'Revit 2027', 'Chrome', 'Excel', 'MYND BIM', 'Spotify'].map((ad) => o(ad + '.lnk', 900, 'kisayol')),
+    o('SHL_Cephe_Son_V8.skp', 3), o('Sahil_Rev09_Leke_Plani.dxf', 2), o('Vaziyet Planı_R03.dwg', 26), o('Kapı.dxf', 27), o('Merdiven Kesiti.dwg', 74), o('Ağaç.skb', 120), o('4821 Ada Kütle.rvt', 150),
+    o('302_KTP_M_ALT_2_20270108 Model.pdf', 5), o('Atolye_4821_ZeminKat.pdf', 8), o('Mahal Listesi.xlsx', 28), o('Teklif Taslağı.docx', 50), o('Toplantı Notları.docx', 97), o('Zemin Etüdü.pdf', 190),
+    o('Ekran görüntüsü 2027-01-10 205239.png', 26), o('Cephe Taş Referans.jpg', 31), o('Giriş Saçağı.png', 55), o('Peyzaj Fikir.jpg', 140),
+    o('Eski Notlar', 400, 'klasor'), o('Render Çıktıları', 90, 'klasor'), o('Malzeme Örnekleri', 700, 'klasor'), o('KÜTÜPHANE KTP-MEKANİK TESİSAT.rar', 30), o('Yazı Tipleri.zip', 600)];
+}

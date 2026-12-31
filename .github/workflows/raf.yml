@@ -26,13 +26,14 @@ jobs:
     needs: derle
     runs-on: windows-latest
     timeout-minutes: 15
+    strategy: { fail-fast: false, matrix: { deneme: [raf, masa] } }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with: { name: raf, path: paket }
       - run: npm install --prefix raf/tests/windows --no-save --no-package-lock playwright-core@1
-      - run: node raf/tests/windows/raf.mjs paket/MYND-Raf-Kur.exe
+      - run: node raf/tests/windows/${{ matrix.deneme }}.mjs paket/MYND-Raf-Kur.exe
         env: { SS: ss }
       - if: always()
         uses: actions/upload-artifact@v4
-        with: { name: raf-goruntu, path: ss, retention-days: 3 }
+        with: { name: 'goruntu-${{ matrix.deneme }}', path: ss, retention-days: 3 }

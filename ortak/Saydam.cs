@@ -18,6 +18,8 @@ namespace Mynd {
     CoreWebView2CompositionController k; IDCompositionDevice aygit; IDCompositionTarget hedef; object gorsel; Rectangle[] dolu; bool gecirgen, odakta, izliyor; readonly Timer bak = new Timer { Interval = 45 };
     /// <summary>Fare dolu bir yere girdiyse pencereden çıkana dek bütün pencere tıklanır kalsın mı</summary>
     protected bool Yapiskan = true;
+    bool hepsi; /// <summary>Kendi sürüklemesi sürerken bütün pencere alıcıdır</summary>
+    protected bool HepsiDolu { set { hepsi = value; Bak(); } }
     protected CoreWebView2 Sayfa => k?.CoreWebView2;
     protected double Buyutme { get => k?.ZoomFactor ?? 1; set { if (k != null && Math.Abs(k.ZoomFactor - value) > .001) k.ZoomFactor = value; } }
 
@@ -50,10 +52,12 @@ namespace Mynd {
       EnumWindows((h, l) => { GetWindowThreadProcessId(h, out uint p); if (p != tarayici) return true; var s = new StringBuilder(40); GetClassName(h, s, 40); long ek = GetWindowLongPtr(h, -20).ToInt64(); if (s.ToString() == "Chrome_WidgetWin_1" && (ek & 0x80000) != 0) { SetWindowLongPtr(h, -20, (IntPtr)(ek | 0x20)); arka.Add(h); } return true; }, IntPtr.Zero);
     }
     void Bak() {
-      if (IsDisposed || !IsHandleCreated || Capture) return; bool ic = true; if (dolu != null) { Point p = Cursor.Position; ic = Bounds.Contains(p) && (Yapiskan && !gecirgen && izliyor || dolu.Any(r => r.Contains(p.X - Left, p.Y - Top))); } Arkadaki(); if (ic != gecirgen) return;
+      if (IsDisposed || !IsHandleCreated || Capture) return; bool ic = true; if (dolu != null && !hepsi) { Point p = Cursor.Position; ic = Bounds.Contains(p) && (Yapiskan && !gecirgen && izliyor || dolu.Any(r => r.Contains(p.X - Left, p.Y - Top))); } Arkadaki(); if (ic != gecirgen) return;
       gecirgen = !ic; long s = GetWindowLongPtr(Handle, -20).ToInt64(); SetWindowLongPtr(Handle, -20, (IntPtr)(gecirgen ? s | 0x20 : s & ~0x20L)); if (gecirgen) Cikti();
     }
     void Cikti() { izliyor = false; try { k?.SendMouseInput(CoreWebView2MouseEventKind.Leave, CoreWebView2MouseEventVirtualKeys.None, 0, Point.Empty); } catch (Exception e) when (e is COMException || e is ArgumentException || e is InvalidOperationException) { } }
+    /// <summary>Menü ya da Windows sürüklemesi fareyi devralmadan önce sayfaya tuşun bırakıldığını söyler</summary>
+    protected void FareBirak() { Capture = false; try { k?.SendMouseInput(CoreWebView2MouseEventKind.LeftButtonUp, CoreWebView2MouseEventVirtualKeys.None, 0, new Point(-1, -1)); } catch (Exception e) when (e is COMException || e is ArgumentException || e is InvalidOperationException) { } Cikti(); }
     /// <summary>Farenin sol tuşu ekranın herhangi bir yerinde basıldı</summary>
     protected virtual void SolBasildi() { }
     protected virtual void BaslikSagTik() { }
