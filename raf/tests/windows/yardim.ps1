@@ -37,8 +37,6 @@ public static class U {
   /// Masaüstü simge listesi görünüyor mu: 1, 0; bulunamazsa -1
   public static int Simge() { IntPtr v = FindWindowEx(FindWindow("Progman", null), IntPtr.Zero, "SHELLDLL_DefView", null); if (v == IntPtr.Zero) EnumWindows((h, l) => { v = FindWindowEx(h, IntPtr.Zero, "SHELLDLL_DefView", null); return v == IntPtr.Zero; }, IntPtr.Zero); IntPtr s = FindWindowEx(v, IntPtr.Zero, "SysListView32", null); return v == IntPtr.Zero || s == IntPtr.Zero ? -1 : (GetWindowLong(s, -16) & 0x10000000) != 0 ? 1 : 0; }
   [DllImport("user32.dll")] static extern int GetWindowLong(IntPtr h, int i);
-  [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr h, int n);
-  public static int Kucult(string sinif) { int n = 0; EnumWindows((h, x) => { var c = new StringBuilder(200); GetClassName(h, c, 200); if (IsWindowVisible(h) && c.ToString() == sinif) { ShowWindow(h, 6); n++; } return true; }, IntPtr.Zero); return n; }
   public static string Ust(int x, int y) { var h = GetAncestor(WindowFromPoint(new P { X = x, Y = y }), 2); var b = new StringBuilder(200); GetWindowText(h, b, 200); var c = new StringBuilder(200); GetClassName(h, c, 200); return b + "|" + c; }
 }
 '@
@@ -59,7 +57,6 @@ while ($null -ne ($s = [Console]::In.ReadLine())) {
       'yer' { $h = [U]::Bul($k.ad); if ($h -ne [IntPtr]::Zero) { $y = Yer $h; $y.on = ([U]::GetForegroundWindow() -eq $h) } }
       'ekran' { $a = [U]::Alan(); $y = @{ x = $a[0]; y = $a[1]; en = $a[2]; boy = $a[3]; tamEn = $a[4]; tamBoy = $a[5] } }
       'ekranYap' { $y = [U]::Ekran($k.en, $k.boy) }
-      'kucult' { $y = [U]::Kucult($k.sinif) }
       'sira' { $y = [U]::Sira() }
       'ust' { $y = [U]::Ust($k.x, $k.y) }
       'tikla' { [void][U]::SetCursorPos($k.x, $k.y); Start-Sleep -Milliseconds 120; [U]::mouse_event(2, 0, 0, 0, [IntPtr]::Zero); Start-Sleep -Milliseconds 60; [U]::mouse_event(4, 0, 0, 0, [IntPtr]::Zero) }
