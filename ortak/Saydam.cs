@@ -65,6 +65,7 @@ namespace Mynd {
         if (t == 0x84) { Point p = PointToClient(Nokta(m.LParam)); m.Result = (IntPtr)(k.GetNonClientRegionAtPoint(p) == CoreWebView2NonClientRegionKind.Caption ? 2 : 1); return; } // başlıktan tutup taşıma
         if (t == 7) { base.WndProc(ref m); odakta = false; Odakla(); return; }
         if (t == 0x20 && ((long)m.LParam & 0xFFFF) == 1) { SetCursor(k.Cursor); m.Result = (IntPtr)1; return; }
+        if (t == 0xA4) return; // Windows'un pencere menüsü çıkmasın
         if (t == 0xA5) { BaslikSagTik(); return; }
         if (t == 0xA0) { if (!izliyor) Izle_(0x12); try { k.SendMouseInput(CoreWebView2MouseEventKind.Move, CoreWebView2MouseEventVirtualKeys.None, 0, PointToClient(Nokta(m.LParam))); } catch (Exception e) when (e is COMException || e is ArgumentException) { } } // sayfa, taşıma yerinin üstünde de farenin geldiğini bilsin
         if (t == 0x2A2) { if (!Bounds.Contains(Cursor.Position)) Cikti(); else izliyor = false; }
