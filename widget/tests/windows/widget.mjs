@@ -34,7 +34,7 @@ try {
     assert.ok(yakin(bos.r, 0x1e, 4) && yakin(bos.g, 0x3a, 4) && yakin(bos.b, 0x5f, 4), 'boş yerde duvar kâğıdı yok'); assert.ok(yz.acik > 235, 'yazı açık renk değil');
   });
   await dene('boş yerine tıklayınca masaüstü tıklanır; yazının üstünde widget', async () => {
-    const y = await yer(), bos = { x: y.x + 10, y: y.y + Math.round(y.boy / 2) }, is = await nerede('li .is', .2); await el('git', bos); const b1 = await el('ust', bos); await el('git', is); await bekle('yazıda widget', async () => /MYND Pulse/.test(await el('ust', is)), 3000); await el('git', { x: a.x + 200, y: a.y + 300 }); await bek(200); const b2 = await el('ust', is); console.log('   ', b1, '/', b2); assert.doesNotMatch(b1, /MYND Pulse/); assert.doesNotMatch(b2, /MYND Pulse/);
+    console.log((await el('dokum', { ad: AD })).join('\n')); const y = await yer(), bos = { x: y.x + 10, y: y.y + Math.round(y.boy / 2) }, is = await nerede('li .is', .2); await el('git', bos); const b1 = await el('ust', bos); await el('git', is); await bekle('yazıda widget', async () => /MYND Pulse/.test(await el('ust', is)), 3000); await el('git', { x: a.x + 200, y: a.y + 300 }); await bek(200); const b2 = await el('ust', is); console.log('   ', b1, '/', b2); assert.doesNotMatch(b1, /MYND Pulse/); assert.doesNotMatch(b2, /MYND Pulse/);
   });
   await dene('gerçek fareyle iş biter, gerçek klavyeyle yazılır', async () => {
     const t = await nerede('li .tik'); await el('git', await nerede('li .is', .1)); await el('tikla', t); await bekle('bitme', () => p.locator('li.bitti').count()); await el('tikla', await nerede('.bildirim button, .bildirim')); await bekle('geri alma', async () => !(await p.locator('li.bitti').count()), 6000).catch(() => console.log('    geri al bekleniyor'));

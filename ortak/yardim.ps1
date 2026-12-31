@@ -52,6 +52,12 @@ public static class U {
   public static void BulutKok(string kok) { var k = new Kayit { ad = "RafDeneme", surum = "1", kim = new Guid("5f0b7c1e-6a0e-4b52-9a55-0f6b1c2d3e4f") }; k.boy = (uint)Marshal.SizeOf(typeof(Kayit)); var r = new Kural { indir = 2, doldur = 3 }; r.boy = (uint)Marshal.SizeOf(typeof(Kural)); Bak(CfRegisterSyncRoot(kok, ref k, ref r, 0), "kök"); }
   public static void Bulut(string y) { IntPtr h = CreateFileW(y, 0xC0000000, 7, IntPtr.Zero, 3, 0x02000000, IntPtr.Zero); if (h == (IntPtr)(-1)) throw new Exception("açılmadı " + Marshal.GetLastWin32Error()); try { Bak(CfConvertToPlaceholder(h, new byte[] { 1, 2, 3 }, 3, 1, IntPtr.Zero, IntPtr.Zero), y); } finally { CloseHandle(h); } }
   public static void BulutBirak(string kok) { Bak(CfUnregisterSyncRoot(kok), "bırakma"); }
+  [DllImport("user32.dll")] static extern IntPtr GetWindow(IntPtr h, uint n);
+  [DllImport("user32.dll")] static extern IntPtr GetParent(IntPtr h);
+  [DllImport("user32.dll")] static extern bool EnumChildWindows(IntPtr u, Say f, IntPtr l);
+  static string Tanim(IntPtr h) { var b = new StringBuilder(200); GetWindowText(h, b, 200); var c = new StringBuilder(200); GetClassName(h, c, 200); R r; GetWindowRect(h, out r); uint p; GetWindowThreadProcessId(h, out p); string s = "?"; try { s = System.Diagnostics.Process.GetProcessById((int)p).ProcessName; } catch { } return h.ToInt64().ToString("x") + " " + s + " [" + b + "|" + c + "] stil " + GetWindowLong(h, -16).ToString("x8") + " ek " + GetWindowLong(h, -20).ToString("x8") + " sahip " + GetWindow(h, 4).ToInt64().ToString("x") + " ust " + GetParent(h).ToInt64().ToString("x") + " " + r.L + "," + r.T + "," + (r.Sa - r.L) + "x" + (r.A - r.T) + (IsWindowVisible(h) ? "" : " gizli"); }
+  /// Adında süreç adı geçen bütün pencereler ve çocukları
+  public static string[] Dokum(string surec) { var l = new List<string>(); EnumWindows((h, x) => { string t = Tanim(h); if (t.IndexOf(surec) >= 0 || t.IndexOf("msedgewebview2") >= 0) { l.Add(t); EnumChildWindows(h, (c, z) => { l.Add("    " + Tanim(c)); return true; }, IntPtr.Zero); } return true; }, IntPtr.Zero); return l.ToArray(); }
   public static string Ust(int x, int y) { var h = GetAncestor(WindowFromPoint(new P { X = x, Y = y }), 2); var b = new StringBuilder(200); GetWindowText(h, b, 200); var c = new StringBuilder(200); GetClassName(h, c, 200); return b + "|" + c; }
 }
 '@
@@ -75,6 +81,7 @@ while ($null -ne ($s = [Console]::In.ReadLine())) {
       'bulut' { if ($k.kok) { [U]::BulutKok($k.kok) }; $y = @(@(Get-Item -LiteralPath $k.yol) + @(Get-ChildItem -LiteralPath $k.yol -Recurse -ErrorAction SilentlyContinue) | ForEach-Object { $_.FullName } | Select-Object -Unique | ForEach-Object { [U]::Bulut($_); $_.Substring($k.yol.Length) + '=' + [IO.File]::GetAttributes($_) }) }
       'bulutBirak' { [U]::BulutBirak($k.kok) }
       'sira' { $y = [U]::Sira() }
+      'dokum' { $y = [U]::Dokum($k.ad) }
       'ust' { $y = [U]::Ust($k.x, $k.y) }
       'git' { [void][U]::SetCursorPos($k.x, $k.y); [U]::mouse_event(1, 1, 0, 0, [IntPtr]::Zero); Start-Sleep -Milliseconds 40; [U]::mouse_event(1, -1, 0, 0, [IntPtr]::Zero); Start-Sleep -Milliseconds 200 }
       'sagTikla' { [void][U]::SetCursorPos($k.x, $k.y); Start-Sleep -Milliseconds 200; [U]::mouse_event(8, 0, 0, 0, [IntPtr]::Zero); Start-Sleep -Milliseconds 60; [U]::mouse_event(16, 0, 0, 0, [IntPtr]::Zero) }
