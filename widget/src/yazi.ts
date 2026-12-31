@@ -7,6 +7,12 @@ const buyuk = (s: string) => s.charAt(0).toLocaleUpperCase('tr') + s.slice(1);
 export function isSoz(n: number, kendi: boolean, gec = false): { duz: string; parca: string[] } {
   const parca = gec ? ['', buyuk(sayi(n)), ` ${kendi ? 'işin' : 'iş'} gecikti.`] : n ? ['Bugün ', kendi ? `${sayi(n)} işin` : `ekipte ${sayi(n)} iş`, ' var.'] : ['Bugün ', kendi ? 'işin yok' : 'ekipte iş yok', '.']; return { duz: parca.join(''), parca };
 }
+/** Akşam: başlıkta bitenler, altında yarına kalanlar. Hiç iş bitmediyse başlık gündüzki gibi kalır */
+export function aksamSoz(biten: number, kalan: number, yarin: number, kendi: boolean): { baslik: { duz: string; parca: string[] } | null; kapanis: { duz: string; ek: string } | null } {
+  const parca = kendi ? ['Bugün ', `${sayi(biten)} iş`, ' bitirdin.'] : ['Ekip bugün ', `${sayi(biten)} iş`, ' bitirdi.'];
+  const duz = kalan ? `${buyuk(sayi(kalan))} iş yarına kaldı` : biten ? 'Bugünün işleri tamam' : '', ek = yarin ? (duz ? `yarın ${sayi(yarin)} iş${kalan ? ' daha' : ''} var` : `Yarın ${sayi(yarin)} ${kendi ? 'işin' : 'iş'} var`) : '';
+  return { baslik: biten ? { duz: parca.join(''), parca } : null, kapanis: duz || ek ? { duz, ek } : null };
+}
 /** Süren ya da bugün sıradaki toplantı */
 export function toplantiSoz(l: Toplanti[], simdi: number): { ad: string; ne: string } | null {
   const s = l.map((t) => ({ t, bas: +new Date(`${t.gun}T${t.saat || '00:00'}`) })).filter((x) => x.t.saat && x.t.bitis > simdi).sort((a, b) => a.bas - b.bas)[0]; if (!s) return null; const dk = Math.ceil((s.bas - simdi) / 6e4);

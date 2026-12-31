@@ -15,10 +15,10 @@ export function denemeVerisi(bugun: Gun): Hal['veri'] {
       p('p2', '102_BGE', 'Bağ Evleri', 'schematic', 11, [g('Yerleşim seçeneği 3', 0), g('Mahal listesi', 8), g('Zemin raporunu iste', -1, 'Can Örnek'), g('Peyzaj notları', null), ...bitti(3)]),
       p('p3', '103_ATL', 'Atölye Dönüşümü', 'design-dev', 18, [g('Cephe', 3, 'Ece Örnek', { subTasks: [g('Cephe malzeme paftası', 3), g('Görünüş çizimleri', 5, 'Ece Örnek')] }), g('Teknik tabloyu güncelle', 7), ...bitti(4)], { meetings: [{ id: 'm2', title: 'Ekip değerlendirmesi', startAt: `${bugun}T15:00:00`, durationMins: 45, participants: 'Deniz Örnek, Ece Örnek' }] }),
       p('p4', '104_KTP', 'Kütüphane', 'pre-design', 25, [g('Islak hacim detayları', 4), g('Örnek yapı araştırması', 14, 'Can Örnek'), ...bitti(1)]),
-      p('p5', '105_KRM', 'Kreş', 'closeout', 32, [g('Görsel seçimi', 9), ...bitti(8)]),
+      p('p5', '105_KRM', 'Kreş', 'closeout', 32, [g('Görsel seçimi', 9), ...bitti(8), g('Giriş holü perspektifi', 0, 'Mira Örnek'), g('Malzeme panosu', 0, 'Mira Örnek')]),
     ],
     kisisel: { todos: [{ id: '900', text: 'Belediyeye evrak listesi', isCompleted: false, remindAt: '14:30', plannedDate: bugun, createdAt: 0 }], notes: '', plan: { 'd|900': { d: bugun, h: 14 } } },
-    ayar: null, ekip: [{ name: BEN.ad, email: BEN.eposta, role: 'admin' }, { name: 'Ece Örnek', email: 'ece@ornek.example', role: 'editor' }, { name: 'Can Örnek', email: 'can@ornek.example', role: 'editor' }],
+    ayar: null, ekip: [{ name: BEN.ad, email: BEN.eposta, role: 'admin' }, { name: 'Ece Örnek', email: 'ece@ornek.example', role: 'editor' }, { name: 'Can Örnek', email: 'can@ornek.example', role: 'editor' }, { name: 'Mira Örnek', email: 'mira@ornek.example', role: 'editor' }, { name: 'Arda Örnek', email: 'arda@ornek.example', role: 'editor' }],
   };
 }
 

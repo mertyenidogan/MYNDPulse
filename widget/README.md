@@ -6,6 +6,10 @@ Pulse'taki işleri Windows masaüstünde gösterir. Üç görünümü var: **Öz
 - Projelerin ilerlemesi ve teslimleri, işler, bugünkü toplantılar, sunucudaki yeni dosyalar.
 - Görev ekler, tamamlar, yarına ya da seçilen güne alır, siler. Her değişiklik geri alınabilir.
 - Tek satırdan ekler: `Elektrik projesini sor #SHL yarın 15:00`. `#` yazılmazsa iş kişisel listeye gider.
+- **Ekip bugün:** kim hangi işte, kişi başına bir satır. Bugünkü iş öne alınır, yoksa geciken, o da yoksa sıradaki gösterilir.
+- **Akşam özeti:** 17.30'dan sonra başlık bugün bitenleri, altındaki cümle yarına kalanları söyler; bitenler listede ayrıca durur.
+- **Windows bildirimi:** kendi toplantılarına 10 dakika kala ve proje teslim gününün sabahı (08.30'dan sonra ilk açılışta), her olay için bir kez. Bildirime tıklayınca widget öne gelir.
+- Bildirimler ve bölümler sağ tık menüsünden ayrı ayrı kapatılır.
 - Masaüstünde, öbür pencerelerin arkasında durur. `Win+Alt+P` öne getirir. Yerini takılı ekranlara göre ayrı ayrı hatırlar.
 
 ## Pulse ile ilişkisi
@@ -22,6 +26,7 @@ Pulse v7.05'in Firestore kayıtlarını okur ve aynı biçimde yazar:
 - Ajandada bugüne alınan görev widget'ta da bugün görünür. Böyle bir işi yarına almak yalnız ajandayı değiştirir, projedeki son tarih kalır.
 - Başkasının görevini Pulse'taki gibi yalnız yönetici tamamlayabilir.
 - Widget kaydı Firestore işlemi içinde yeniden okur ve yalnız ilgili satırı değiştirir. Sitede aynı anda yapılan değişikliği ezmez.
+- Pulse, proje görevinin ne zaman bittiğini saklamaz. "Bugün biten" listesi bu yüzden widget açıkken biten işlerden oluşur ve yalnız o bilgisayarda tutulur. Widget kapalıyken başka yerde biten proje görevi sayılmaz; kişisel işler Pulse'taki bitiş zamanıyla sayılır.
 - **Bilinen sınır:** site, görev değişince projenin bütün görev listesini yazar. Sitede bir projenin düzenleme penceresi açıkken widget o projeyi değiştirirse, sitedeki kaydetme widget'ın değişikliğini eski hâline döndürebilir.
 
 ## Pulse bağlantısı

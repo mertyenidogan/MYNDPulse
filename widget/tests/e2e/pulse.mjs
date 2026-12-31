@@ -34,7 +34,7 @@ let kisiselYol = ''; const kisisel = async () => { kisiselYol ||= 'personal_data
 const bekle = async (ne, f, sure = 8000) => { const t = Date.now(); let son; for (;;) { try { son = await f(); if (son) return son; } catch (e) { son = e; } if (Date.now() - t > sure) throw new Error(`${ne} olmadı: ${son}`); await new Promise((r) => setTimeout(r, 60)); } };
 let n = 0; const dene = async (ad, f) => { await f(); console.log(`  ✓ ${ad}`); n++; };
 try {
-  const c = await b.newContext({ viewport: { width: 380, height: 1000 } }); c.setDefaultTimeout(9000); const p = await ac(c, kimlik('u1', 'Deniz Örnek', 'deniz@ornek.example')), is = (t) => p.locator('li', { hasText: t }), tik = (t) => is(t).getByRole('button', { name: /^(Tamamla|Yeniden)/ });
+  const c = await b.newContext({ viewport: { width: 380, height: 1000 } }); c.setDefaultTimeout(9000); const p = await ac(c, kimlik('u1', 'Deniz Örnek', 'deniz@ornek.example')), is = (t) => p.locator('.liste li', { hasText: t }), tik = (t) => is(t).getByRole('button', { name: /^(Tamamla|Yeniden)/ });
   await dene('giriş: kimlik gelince işler dolar, yalnız benim işlerim', async () => { await p.getByRole('button', { name: 'Google ile giriş yap' }).click(); await is('Kat planlarını yayınla').waitFor(); assert.equal(await is('Ece’nin işi').count(), 0); assert.equal(await is('Cephe malzemesi').count(), 1); assert.match(await p.locator('.w').innerText(), /Görüşme/); });
   await dene('ekle: Pulse’ın görev biçiminde yazılır, öbür alanlar kalır', async () => {
     await p.locator('#yeni').fill('Mahal listesi #shl yarın 15:00'); await p.keyboard.press('Enter');
@@ -63,9 +63,10 @@ try {
   });
   await dene('Pulse’ta bugüne alınan görev bugün görünür; yarına almak son tarihi değiştirmez', async () => {
     const d = await oku(); d.objectives.push(g('u', 'Uzak teslim', 40)); await koy('projects/a', d); const k = await kisisel(); await koy(kisiselYol, { ...k, plan: { ...k.plan, 't|a|u': { d: gun(0), h: 11 } } });
-    const bugun = p.locator('.grup', { has: p.getByRole('heading', { name: 'Bugün' }) }); await bugun.locator('li', { hasText: 'Uzak teslim' }).filter({ hasText: '11:00' }).waitFor(); await is('Uzak teslim').locator('.is').click(); await p.getByRole('button', { name: 'Yarına al' }).click();
+    const bugun = p.locator('.grup', { has: p.getByRole('heading', { name: 'Bugün', exact: true }) }); await bugun.locator('li', { hasText: 'Uzak teslim' }).filter({ hasText: '11:00' }).waitFor(); await is('Uzak teslim').locator('.is').click(); await p.getByRole('button', { name: 'Yarına al' }).click();
     await bekle('ajanda', async () => (await kisisel()).plan['t|a|u'].d === gun(1)); assert.equal((await oku()).objectives.find((o) => o.id === 'u').deadline, gun(40));
   });
+  await dene('ekip bugün: Pulse’taki ekipten, kendi işlerim dışında', async () => { const e = p.locator('.ekipte li'); assert.equal(await e.count(), 1); assert.match(await e.innerText(), /^Ece\s/); });
   await dene('başkasının görevi tamamlanamaz (Pulse’taki kural)', async () => { await p.evaluate(() => window.__olay({ olay: 'kapsam', kapsam: 'ekip' })); const t = is('Ece 1').first().getByRole('button', { name: /^Tamamla/ }); await t.waitFor(); assert.ok(await t.isDisabled()); await p.evaluate(() => window.__olay({ olay: 'kapsam', kapsam: 'ben' })); });
   await dene('internet kesilince değişiklik kabul edilmez, liste durur', async () => { await c.setOffline(true); await tik('Evrak listesi').click(); await p.getByText('İnternet yok, değişiklik kaydedilmedi.').waitFor(); assert.equal(await is('Evrak listesi').count(), 1); await c.setOffline(false); });
   await dene('yeniden açılınca giriş istemez', async () => { await p.reload(); await is('Mahal listesi').waitFor(); assert.equal(await p.getByRole('button', { name: 'Google ile giriş yap' }).count(), 0); assert.equal(await p.getByText('İnternet yok').count(), 0); await p.screenshot({ path: join(SS, 'pulse-normal.png') }); });

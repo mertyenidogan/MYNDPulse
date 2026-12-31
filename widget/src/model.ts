@@ -6,8 +6,8 @@ export type Ham = Record<string, unknown>;
 export interface Yer { proje: string | null; id: string; ust?: string }
 /** Ajanda kaydı (personal_data.plan): d gün, h saat (15.5 = 15:30) ya da null */
 export interface Plan { d: Gun; h: number | null }
-/** gun: listede durduğu gün. planli ise bu gün Ajanda'dan gelir, değilse teslim (son) tarihidir */
-export interface Is { anahtar: string; yer: Yer; ad: string; ustAd: string; kisi: string; bitti: boolean; gun: Gun; teslim: Gun; planli: boolean; saat: string; kod: string; altVar: boolean }
+/** basla: başlangıç günü. bittigi: Pulse biliyorsa bittiği gün (yalnız kişisel işlerde). gun: listede durduğu gün. planli ise bu gün Ajanda'dan gelir, değilse teslim (son) tarihidir */
+export interface Is { anahtar: string; yer: Yer; ad: string; ustAd: string; kisi: string; bitti: boolean; gun: Gun; teslim: Gun; planli: boolean; saat: string; kod: string; altVar: boolean; basla: Gun; bittigi: Gun }
 export interface Proje { id: string; ad: string; kod: string; no: string; tamKod: string; asama: string; teslim: Gun; ilerleme: number; acikIs: number }
 export interface Toplanti { id: string; proje: string; kod: string; ad: string; gun: Gun; saat: string; bitis: number; benim: boolean }
 /** adlar: görevlerde bu kişi için kullanılabilen adlar (Google adı ve Pulse ekip listesindeki ad) */
@@ -72,7 +72,7 @@ export function gorunum(v: HamVeri, ben: Kisi, bugun: Gun): Gorunum {
     const id = kimlik(o, i), yer: Yer = ust ? { proje, id, ust: ust.id } : { proje, id }, s = proje === null ? { gun: '', saat: '' } : sonTarih(o), p = plan[planAnahtari(yer)];
     const gun = proje === null ? (o.plannedDate === undefined || o.plannedDate === null ? bugun : coz(o.plannedDate).gun) : planGunu(p, s.gun, bugun), planli = proje === null || (!!p && gun === p.d && gun !== s.gun);
     const hat = /^(\d{1,2}):(\d{2})/.exec(yazi(o.remindAt)), saat = hat ? `${hat[1]!.padStart(2, '0')}:${hat[2]}` : p && p.d === gun && p.h !== null ? saatYaz(p.h) : gun === s.gun ? s.saat : '';
-    return { anahtar: [proje ?? '', ust?.id ?? '', id].join('/'), yer, ad: yazi(o.text ?? o.title) || 'Adsız görev', ustAd: ust?.ad ?? '', kisi: yazi(o.assignee ?? o.assignedTo), bitti: !!o.isCompleted, gun, teslim: s.gun, planli, saat, kod, altVar: dizi(o.subTasks).length > 0 };
+    return { anahtar: [proje ?? '', ust?.id ?? '', id].join('/'), yer, ad: yazi(o.text ?? o.title) || 'Adsız görev', ustAd: ust?.ad ?? '', kisi: yazi(o.assignee ?? o.assignedTo), bitti: !!o.isCompleted, gun, teslim: s.gun, planli, saat, kod, altVar: dizi(o.subTasks).length > 0, basla: coz(o.startDate).gun, bittigi: o.isCompleted ? coz(o.completedAt).gun : '' };
   };
   for (const p of v.projeler) {
     if (p.isFinished === true) continue; // Pulse'taki "Proje Tamamlandı" (arşiv)

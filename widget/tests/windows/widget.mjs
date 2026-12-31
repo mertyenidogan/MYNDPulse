@@ -46,6 +46,16 @@ try {
     const sec = async (ad) => { await el('git', await nerede('h2', .3)); await el('sagTikla', await nerede('h2', .3)); await secMenu(ad); }; await sec('Kart'); await p.waitForSelector('.w.kart', { timeout: 5000 }); await bek(700); await goster('1d-kart'); const y = await yer(), k = await el('renk', { x: y.x + 30, y: y.y + Math.round(y.boy / 2), en: 1, boy: 1 }); assert.ok(!yakin(k.b, 0x5f, 4), 'kartın zemini yok');
     await el('sagTikla', { x: y.x + 150, y: y.y + 20 }); await secMenu('Masaüstüne yazılmış'); await p.waitForSelector('.w.yazi', { timeout: 5000 });
   });
+  await dene('menüden bildirim kapatılıp açılır', async () => {
+    const ayar = () => JSON.parse(readFileSync(join(VERI, 'ayar.json'), 'utf8')).bildirToplanti, sec = async () => { await el('git', await nerede('h2', .3)); await el('sagTikla', await nerede('h2', .3)); await secMenu('Bildirimler'); await secMenu('Toplantıya 10 dakika kala'); };
+    await sec(); await bekle('kapanma', () => ayar() === '0', 4000); await sec(); await bekle('açılma', () => ayar() === undefined, 4000);
+  });
+  await dene('hatırlatma Windows bildirimi olarak çıkar', async () => {
+    const y = await p.evaluate(() => new Promise((ok) => { window.chrome.webview.addEventListener('message', (e) => e.data.n === 5003 && ok(e.data)); window.chrome.webview.postMessage(JSON.stringify({ n: 5003, is: 'bildir', baslik: 'Yerleşim görüşmesi', metin: '10 dakika sonra, saat 10:30\nSahil Konutları' })); })); assert.equal(y.hata, undefined); await bek(2500); await goster('1e-bildirim'); console.log('    sıra:', await el('sira'));
+  });
+  await dene('akşam özeti ve ekip bugün masaüstünde', async () => {
+    await p.goto('https://mynd-pulse.example/index.html?saat=18:10'); await p.waitForSelector('.ekipte li'); await p.locator('.tik').nth(1).click({ force: true }); await bekle('başlık', async () => /Bugün bir iş bitirdin/.test(await p.locator('h2').innerText())); await p.waitForSelector('.tamam li', { timeout: 9000 }); await bek(5000); await goster('1f-aksam'); await p.goto('https://mynd-pulse.example/index.html'); await p.waitForSelector('.w');
+  });
   await dene('sunucu taraması: projeler ve yeni dosyalar gelir, yedek dosya sayılmaz', async () => { await git('Detaylı'); await bekle('dosyalar', async () => (await p.locator('.dosya').count()) === 3); const t = await p.locator('.k3').innerText(); assert.match(t, /Kat Planları\.dwg/); assert.doesNotMatch(t, /bak/); await goster('2-detay'); });
   await dene('Detaylı ekrana sığar, sağ kenarı yerinde kalır', async () => { const y = await yer(); console.log('   ', JSON.stringify(y)); assert.ok(y.en > 1200 && yakin(y.x + y.en, a.x + a.en - 24) && y.y >= a.y && y.y + y.boy <= a.y + a.boy); });
   await dene('yeni gelen dosya birkaç saniyede görünür', async () => { proje('102_BGE_Bag/102_BGE_A_03_Cizim/Vaziyet Planı.dwg'); await bekle('yeni dosya', async () => /Vaziyet Planı\.dwg/.test(await p.locator('.k3').innerText()), 12000); });

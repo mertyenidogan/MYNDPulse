@@ -29,13 +29,15 @@ namespace Mynd.Pulse {
     /// <summary>"yazi": zeminsiz, duvar kâğıdına yazılmış gibi; "kart": zeminli</summary>
     string Stil { get => Ayar.Oku("stil", "yazi"); set => Ayar.Yaz("stil", value); }
     static double YaziBoyu => double.TryParse(Ayar.Oku("yaziBoyu", "1"), NumberStyles.Float, CultureInfo.InvariantCulture, out double d) ? Math.Max(.7, Math.Min(2, d)) : 1;
+    /// <summary>Menüden açılıp kapananlar: iki bildirim, widget'taki iki bölüm. Hepsi baştan açıktır</summary>
+    static bool Acik(string k) => Ayar.Oku(k, "1") == "1"; static object Secim => new { toplanti = Acik("bildirToplanti"), teslim = Acik("bildirTeslim"), ekip = Acik("ekipBugun"), aksam = Acik("aksamOzeti") };
     bool Ustte { get => Ayar.Oku("ustte") == "1"; set => Ayar.Yaz("ustte", value ? "1" : null); }
 
     public Pencere() {
       mod = Ayar.Oku("mod", "normal"); kapsam = Ayar.Oku("kapsam", "ben"); Text = Ad; Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); Bounds = Hesapla();
       sunucu = new Sunucu(Ayar.Oku("sunucu", Sunucu.Varsayilan), () => { try { BeginInvoke((Action)(() => Yolla(new { olay = "sunucu", sunucu = sunucu.Ozet() }))); } catch (InvalidOperationException) { } });
       menu.Font = new Font("Segoe UI", 10f); menu.ShowImageMargin = false; menu.ShowCheckMargin = true; menu.Opening += (s, e) => { MenuKur(); e.Cancel = false; };
-      tepsi.Icon = Icon; tepsi.Text = Ad; tepsi.ContextMenuStrip = menu; tepsi.MouseClick += (s, e) => { if (e.Button == MouseButtons.Left) OneGetir(); }; tepsi.Visible = true;
+      tepsi.Icon = Icon; tepsi.Text = Ad; tepsi.ContextMenuStrip = menu; tepsi.MouseClick += (s, e) => { if (e.Button == MouseButtons.Left) OneGetir(); }; tepsi.BalloonTipClicked += (s, e) => OneGetir(); tepsi.Visible = true;
       duzen.Tick += (s, e) => { duzen.Stop(); Yerles(); EkranBildir(); }; SystemEvents.DisplaySettingsChanged += EkranDegisti; SystemEvents.UserPreferenceChanged += TercihDegisti; duvarBak.Tick += (s, e) => TonBildir(); duvarBak.Start(); Load += async (s, e) => { Tutun(); RegisterHotKey(Handle, Kisayol, 0x4000 | 0x8 | 0x1, (int)Keys.P); await Basla(); };
     }
     async Task Basla() {
@@ -135,6 +137,8 @@ namespace Mynd.Pulse {
       Action<string, string, string, string[][], Action> alt = (ad, k, yoksa, l, f) => { var u = new ToolStripMenuItem(ad); foreach (var x in l) u.DropDownItems.Add(new ToolStripMenuItem(x[1], null, (s, e) => { Ayar.Yaz(k, x[0]); f(); }) { Checked = Ayar.Oku(k, yoksa) == x[0] }); menu.Items.Add(u); };
       alt("Yazı boyu", "yaziBoyu", "1", new[] { new[] { "0.88", "Küçük" }, new[] { "1", "Orta" }, new[] { "1.2", "Büyük" }, new[] { "1.45", "Çok büyük" } }, () => { Buyutme = YaziBoyu; EkranBildir(); Yerles(); });
       if (Stil == "yazi") alt("Yazı rengi", "renk", "oto", new[] { new[] { "oto", "Duvar kâğıdına göre" }, new[] { "acik", "Açık" }, new[] { "koyu", "Koyu" } }, () => { sonTon = null; TonBildir(); }); cizgi();
+      Action<string, string[][]> coklu = (ad, l) => { var u = new ToolStripMenuItem(ad); foreach (var x in l) u.DropDownItems.Add(new ToolStripMenuItem(x[1], null, (s, e) => { Ayar.Yaz(x[0], Acik(x[0]) ? "0" : null); Yolla(new { olay = "secim", secim = Secim }); }) { Checked = Acik(x[0]) }); menu.Items.Add(u); };
+      coklu("Bildirimler", new[] { new[] { "bildirToplanti", "Toplantıya 10 dakika kala" }, new[] { "bildirTeslim", "Teslim günü sabahı" } }); coklu("Bölümler", new[] { new[] { "ekipBugun", "Ekip bugün" }, new[] { "aksamOzeti", "Akşam özeti" } }); cizgi();
       ekle("Hep üstte dur", Ustte, () => { Ustte = !Ustte; onde = false; Tutun(); }); ekle("Windows ile başlat", AcilistaVar, () => AcilistaVar = !AcilistaVar); cizgi();
       ekle("Pulse sitesini aç", false, () => Ac(PulseSite)); ekle("Sunucu klasörünü seç…", false, KlasorSec); ekle("Google hesabından çık", false, () => Yolla(new { olay = "cikis" })); cizgi(); ekle("MYND Pulse’ı kapat", false, Kapat);
     }
@@ -153,11 +157,12 @@ namespace Mynd.Pulse {
     }
     object Yap(Veri v) {
       switch (Giris.Al(v, "is")) {
-        case "basla": { Size e = EkranAl(); return new { mod, kapsam, en = e.Width, boy = e.Height, sunucu = sunucu.Ozet(), stil = Stil, ton = Ton(), onde = onde || Ustte }; }
+        case "basla": { Size e = EkranAl(); return new { mod, kapsam, en = e.Width, boy = e.Height, sunucu = sunucu.Ozet(), stil = Stil, ton = Ton(), onde = onde || Ustte, secim = Secim }; }
         case "boy": boy = new Size(Sinirla(Convert.ToInt32(v["en"]), 200, 4000), Sinirla(Convert.ToInt32(v["boy"]), 60, 4000)); Yerles(); Goster(); return null;
         case "dolu": DoluYerler(v.TryGetValue("yerler", out object l) && l is System.Collections.IEnumerable d2 ? d2.OfType<System.Collections.IEnumerable>().Select(x => x.Cast<object>().Select(Convert.ToInt32).ToArray()).Where(x => x.Length == 4).Select(x => new Rectangle(x[0], x[1], x[2], x[3])).ToArray() : null); return null;
         case "mod": mod = Secenek(v, "mod", "ozet", "normal", "detay"); Ayar.Yaz("mod", mod); return null;
         case "kapsam": kapsam = Secenek(v, "kapsam", "ben", "ekip"); Ayar.Yaz("kapsam", kapsam); return null;
+        case "bildir": tepsi.ShowBalloonTip(10000, Kisalt(Giris.Al(v, "baslik"), 60), Kisalt(Giris.Al(v, "metin"), 240), ToolTipIcon.None); return null; // Windows 10 ve 11 bunu kendi bildirimi olarak gösterir ve bildirim merkezinde saklar
         case "menu": SetForegroundWindow(Handle); menu.Show(Cursor.Position); return null;
         case "giris": GirisBaslat(); return null;
         case "girisVazgec": giris?.Dispose(); giris = null; return null;
@@ -167,6 +172,7 @@ namespace Mynd.Pulse {
         default: throw new InvalidOperationException("Bilinmeyen istek.");
       }
     }
+    static string Kisalt(string s, int n) => string.IsNullOrWhiteSpace(s) ? Ad : s.Length <= n ? s : s.Substring(0, n - 1) + "…";
     static string Secenek(Veri v, string k, params string[] l) { string x = Giris.Al(v, k); if (!l.Contains(x)) throw new InvalidOperationException("Bilinmeyen değer."); return x; }
     async void GirisBaslat() {
       giris?.Dispose(); Giris g; try { g = giris = new Giris(Www); } catch (Exception e) when (e is System.Net.HttpListenerException || e is System.Net.Sockets.SocketException) { Program.Gunluk(e); Yolla(new { olay = "girisBitti", hata = "Giriş sayfası açılamadı. Bilgisayarı yeniden başlatıp dene." }); return; }

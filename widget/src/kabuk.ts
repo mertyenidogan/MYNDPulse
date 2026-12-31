@@ -5,10 +5,12 @@ export interface Sunucu { kok: string; durum: 'yok' | 'taraniyor' | 'hazir'; dos
 export type Stil = 'yazi' | 'kart';
 /** Duvar kâğıdına göre yazı rengi; doku: arkası ne kadar karışık (0-1), gölge ona göre güçlenir. karisik: yarısı açık yarısı koyu, altına yumuşak gölge gerekir */
 export interface Ton { yazi: 'acik' | 'koyu'; doku: number; karisik?: boolean }
-export interface Acilis { mod: Mod; kapsam: Kapsam; en: number; boy: number; sunucu: Sunucu | null; stil?: Stil; ton?: Ton; onde?: boolean }
+/** Sağ tık menüsünden açılıp kapananlar: iki bildirim, iki bölüm */
+export interface Secim { toplanti: boolean; teslim: boolean; ekip: boolean; aksam: boolean }
+export interface Acilis { mod: Mod; kapsam: Kapsam; en: number; boy: number; sunucu: Sunucu | null; stil?: Stil; ton?: Ton; onde?: boolean; secim?: Secim }
 export type Mod = 'ozet' | 'normal' | 'detay';
 export type Kapsam = 'ben' | 'ekip';
-export type Olay = { olay: 'ekran'; en: number; boy: number } | { olay: 'mod'; mod: Mod } | { olay: 'kapsam'; kapsam: Kapsam } | { olay: 'odak' } | { olay: 'stil'; stil: Stil } | { olay: 'ton'; ton: Ton } | { olay: 'onde'; onde: boolean } | { olay: 'cikis' } | { olay: 'sunucu'; sunucu: Sunucu } | { olay: 'kimlik'; idToken?: string; accessToken?: string } | { olay: 'girisBitti'; hata?: string };
+export type Olay = { olay: 'ekran'; en: number; boy: number } | { olay: 'mod'; mod: Mod } | { olay: 'kapsam'; kapsam: Kapsam } | { olay: 'odak' } | { olay: 'stil'; stil: Stil } | { olay: 'ton'; ton: Ton } | { olay: 'onde'; onde: boolean } | { olay: 'secim'; secim: Secim } | { olay: 'cikis' } | { olay: 'sunucu'; sunucu: Sunucu } | { olay: 'kimlik'; idToken?: string; accessToken?: string } | { olay: 'girisBitti'; hata?: string };
 
 interface Webview { postMessage(s: unknown): void; addEventListener(t: 'message', f: (e: { data: unknown }) => void): void }
 const w = (globalThis as { chrome?: { webview?: Webview } }).chrome?.webview;
