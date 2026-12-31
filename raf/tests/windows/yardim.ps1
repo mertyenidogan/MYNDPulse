@@ -70,7 +70,7 @@ while ($null -ne ($s = [Console]::In.ReadLine())) {
       'yer' { $h = [U]::Bul($k.ad); if ($h -ne [IntPtr]::Zero) { $y = Yer $h; $y.on = ([U]::GetForegroundWindow() -eq $h) } }
       'ekran' { $a = [U]::Alan(); $y = @{ x = $a[0]; y = $a[1]; en = $a[2]; boy = $a[3]; tamEn = $a[4]; tamBoy = $a[5] } }
       'ekranYap' { $y = [U]::Ekran($k.en, $k.boy) }
-      'bulut' { if ($k.kok) { [U]::BulutKok($k.kok) }; $y = @(@(Get-Item -LiteralPath $k.yol) + @(Get-ChildItem -LiteralPath $k.yol -Recurse -ErrorAction SilentlyContinue) | ForEach-Object { $_.FullName } | ForEach-Object { [U]::Bulut($_); $_.Substring($k.yol.Length) + '=' + [IO.File]::GetAttributes($_) }) }
+      'bulut' { if ($k.kok) { [U]::BulutKok($k.kok) }; $y = @(@(Get-Item -LiteralPath $k.yol) + @(Get-ChildItem -LiteralPath $k.yol -Recurse -ErrorAction SilentlyContinue) | ForEach-Object { $_.FullName } | Select-Object -Unique | ForEach-Object { [U]::Bulut($_); $_.Substring($k.yol.Length) + '=' + [IO.File]::GetAttributes($_) }) }
       'bulutBirak' { [U]::BulutBirak($k.kok) }
       'sira' { $y = [U]::Sira() }
       'ust' { $y = [U]::Ust($k.x, $k.y) }
