@@ -35,7 +35,7 @@ describe('klasör şablonu', () => {
     const l = ['Teslim', '011_SHL_A_012_AI_Codex', '011_SHL_A_011_AI_Claude', 'Model', '000_AAA_A_01_Alinan_Dosyalar', 'ALINAN eski'].map((ad) => ({ ad, yol: ad }));
     expect(klasorleriEsle(l).map((k) => [k.k, k.ad])).toEqual([['alinan', 'Alınan Dosyalar'], ['teslim', 'Teslim'], ['ai', 'AI WorkArea'], ['', 'AI Claude'], ['', 'ALINAN eski'], ['', 'Model']]);
   });
-  it('proje adı', () => { const o = (ad: string) => { const p = projeOku({ ad, yol: ad, son: 0, klasorler: [], izler: [] }); return [p.no, p.kod, p.ad]; }; expect(o('101_SHL_Sahil_Konutları')).toEqual(['101', 'SHL', 'Sahil Konutları']); expect(o('109_İSK_ESKİ_55_2_İSKELE')).toEqual(['109', 'İSK', 'Eski 55 2 İskele']); expect(o('110_KÖV')).toEqual(['110', 'KÖV', 'KÖV']); });
+  it('proje adı', () => { const o = (ad: string) => { const p = projeOku({ ad, yol: ad, son: 0, klasorler: [], izler: [] }); return [p.no, p.kod, p.ad]; }; expect(o('101_SHL_Sahil_Konutları')).toEqual(['101', 'SHL', 'Sahil Konutları']); expect(o('109_İSK_ESKİ_55_2_İSKELE')).toEqual(['109', 'İSK', 'Eski 55 2 İskele']); expect(o('110_ÇİĞ')).toEqual(['110', 'ÇİĞ', 'ÇİĞ']); });
 });
 
 describe('Toparla önerisi', () => {
