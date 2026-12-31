@@ -117,6 +117,7 @@ while ($null -ne ($s = [Console]::In.ReadLine())) {
       'tut' { $tutulan[$k.yol] = [IO.File]::Open($k.yol, 'Open', 'ReadWrite', 'Read') }
       'birak' { $tutulan[$k.yol].Dispose(); $tutulan.Remove($k.yol) }
       'kucuk' { $b = [Windows.Forms.Screen]::PrimaryScreen.Bounds; $r = New-Object Drawing.Bitmap 1920, 1080; $g = [Drawing.Graphics]::FromImage($r); $g.CopyFromScreen($b.Location, [Drawing.Point]::Empty, $r.Size); $q = New-Object Drawing.Bitmap $r, 960, 540; $m = New-Object IO.MemoryStream; $q.Save($m, [Drawing.Imaging.ImageFormat]::Jpeg); $y = [Convert]::ToBase64String($m.ToArray()); $g.Dispose(); $r.Dispose(); $q.Dispose() }
+      'kesit' { $r = New-Object Drawing.Bitmap ([int]$k.en), ([int]$k.boy); $g = [Drawing.Graphics]::FromImage($r); $g.CopyFromScreen([int]$k.x, [int]$k.y, 0, 0, $r.Size); $m = New-Object IO.MemoryStream; $r.Save($m, [Drawing.Imaging.ImageFormat]::Jpeg); $y = [Convert]::ToBase64String($m.ToArray()); $g.Dispose(); $r.Dispose() }
       'kucult' { $y = [U]::Kucult($k.sinif) }
       'cek' { $b = [Windows.Forms.Screen]::PrimaryScreen.Bounds; $r = New-Object Drawing.Bitmap $b.Width, $b.Height; $g = [Drawing.Graphics]::FromImage($r); $g.CopyFromScreen($b.Location, [Drawing.Point]::Empty, $b.Size); $r.Save($k.dosya); $g.Dispose(); $r.Dispose() }
     }
