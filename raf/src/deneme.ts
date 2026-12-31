@@ -14,13 +14,14 @@ async function tasi(l: Is[], grup: string): Promise<Sonuc[]> {
 export async function yanitla(is: string, v: Record<string, unknown>, dosyalar?: File[]): Promise<unknown> {
   kayit.push({ is, v });
   switch (is) {
-    case 'basla': return { en: +(s.get('en') ?? innerWidth), boy: +(s.get('boy') ?? innerHeight), raf: raf(), masa, kisayol: 'Win+Alt+R', arsiv: 'F:\\_Masaüstü EX' } satisfies Acilis;
+    case 'basla': return { en: +(s.get('en') ?? innerWidth), boy: +(s.get('boy') ?? innerHeight), raf: raf(), masa, kisayol: 'Win+Alt+R', arsiv: 'F:\\_Masaüstü EX', simgeGizli: s.has('gizli') } satisfies Acilis;
     case 'listele': { const d = denemeDosyalari(v.yol as string, simdi); return { klasorler: d.klasorler.map((k) => ({ ...k, yeni: /Autocad$/.test(k.yol) ? 2 : 0 })), dosyalar: d.dosyalar } satisfies Listeleme; }
     case 'baktim': projeler = projeler.map((p) => ({ ...p, klasorler: p.klasorler.map((k) => (k.yol === v.yol ? { ...k, yeni: 0 } : k)) })); duyur({ olay: 'raf', raf: raf() }); return null;
     case 'ara': { const m = (v.metin as string).toLocaleLowerCase('tr').split(' ').filter(Boolean); return projeler.slice(0, 3).flatMap((p) => p.klasorler.filter((k) => k.altlar?.length).flatMap((k) => denemeDosyalari(k.altlar![0]!.yol, simdi).dosyalar)).filter((d) => !adCoz(d.ad).yan && m.every((x) => d.ad.toLocaleLowerCase('tr').includes(x))); }
     case 'iz': return { benzer: denemeBenzer, izler: [{ sozcuk: '7315', proje: projeler[2]?.yol ?? '' }] } satisfies Izler;
     case 'tasi': return tasi(v.isler as Is[], v.grup as string);
     case 'birak': return tasi((dosyalar ?? []).map((d) => ({ yol: `C:\\Masa\\${d.name}`, klasor: v.klasor as string, ...(v.tarih ? { tarih: v.tarih as string } : {}) })), v.grup as string);
+    case 'ikon': duyur({ olay: 'simge', gizli: v.goster === false }); return null;
     case 'gecmis': return gecmis;
     case 'geriAl': { const g = gecmis.find((x) => x.grup === v.grup)!, l = g.ogeler.filter((o) => !o.geri && (!v.id || o.id === v.id)); l.forEach((o) => { o.geri = true; }); masa = [...(eski.get(g.grup) ?? []).filter((o) => l.some((x) => x.ad === o.ad)), ...masa]; duyur({ olay: 'masa', masa }); return l.map((o) => ({ id: o.id, ad: o.ad, oldu: true, mesaj: null })) satisfies Geri[]; }
     default: return null;

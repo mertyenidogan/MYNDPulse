@@ -37,6 +37,8 @@ public static class U {
   /// Masaüstü simge listesi görünüyor mu: 1, 0; bulunamazsa -1
   public static int Simge() { IntPtr v = FindWindowEx(FindWindow("Progman", null), IntPtr.Zero, "SHELLDLL_DefView", null); if (v == IntPtr.Zero) EnumWindows((h, l) => { v = FindWindowEx(h, IntPtr.Zero, "SHELLDLL_DefView", null); return v == IntPtr.Zero; }, IntPtr.Zero); IntPtr s = FindWindowEx(v, IntPtr.Zero, "SysListView32", null); return v == IntPtr.Zero || s == IntPtr.Zero ? -1 : (GetWindowLong(s, -16) & 0x10000000) != 0 ? 1 : 0; }
   [DllImport("user32.dll")] static extern int GetWindowLong(IntPtr h, int i);
+  [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr h, int n);
+  public static int Kucult(string sinif) { int n = 0; EnumWindows((h, x) => { var c = new StringBuilder(200); GetClassName(h, c, 200); if (IsWindowVisible(h) && c.ToString() == sinif) { ShowWindow(h, 6); n++; } return true; }, IntPtr.Zero); return n; }
   public static string Ust(int x, int y) { var h = GetAncestor(WindowFromPoint(new P { X = x, Y = y }), 2); var b = new StringBuilder(200); GetWindowText(h, b, 200); var c = new StringBuilder(200); GetClassName(h, c, 200); return b + "|" + c; }
 }
 '@
@@ -71,6 +73,7 @@ while ($null -ne ($s = [Console]::In.ReadLine())) {
       'tut' { $tutulan[$k.yol] = [IO.File]::Open($k.yol, 'Open', 'ReadWrite', 'Read') }
       'birak' { $tutulan[$k.yol].Dispose(); $tutulan.Remove($k.yol) }
       'kucuk' { $b = [Windows.Forms.Screen]::PrimaryScreen.Bounds; $r = New-Object Drawing.Bitmap 1920, 1080; $g = [Drawing.Graphics]::FromImage($r); $g.CopyFromScreen($b.Location, [Drawing.Point]::Empty, $r.Size); $q = New-Object Drawing.Bitmap $r, 960, 540; $m = New-Object IO.MemoryStream; $q.Save($m, [Drawing.Imaging.ImageFormat]::Jpeg); $y = [Convert]::ToBase64String($m.ToArray()); $g.Dispose(); $r.Dispose(); $q.Dispose() }
+      'kucult' { $y = [U]::Kucult($k.sinif) }
       'cek' { $b = [Windows.Forms.Screen]::PrimaryScreen.Bounds; $r = New-Object Drawing.Bitmap $b.Width, $b.Height; $g = [Drawing.Graphics]::FromImage($r); $g.CopyFromScreen($b.Location, [Drawing.Point]::Empty, $b.Size); $r.Save($k.dosya); $g.Dispose(); $r.Dispose() }
     }
     [Console]::Out.WriteLine((@{ n = $k.n; ok = $y } | ConvertTo-Json -Compress -Depth 5))

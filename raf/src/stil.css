@@ -72,6 +72,8 @@ b { font-weight: inherit; }
 .bos { padding: 18px 0; }
 .orta { padding: 26px 0 8px; } .orta h2 { font-size: 26px; line-height: 1.15; font-weight: 600; letter-spacing: -.03em; } .orta p { margin-top: 10px; line-height: 1.45; color: var(--soft); }
 
+.gizle { display: block; margin: 12px 0 0 42px; font-size: 13.5px; }
+
 /* proje */
 .proj { flex: 1 1 auto !important; min-height: 0; display: flex; flex-direction: column; }
 .kunye { padding: 8px 0 4px; } .kunye i { display: block; font-size: 13.5px; line-height: 18px; color: var(--soft); }

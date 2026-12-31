@@ -27,7 +27,7 @@ namespace Mynd.Raf {
     readonly int gorevCubugu = RegisterWindowMessage("TaskbarCreated"); Size boy = new Size(400, 600); bool goruldu, kapaniyor, onde, tasiniyor, kendim, diyalog; string kisayolAdi = "";
     /// <summary>Pencereyi Windows kapattıysa (Gezgin yeniden başlayınca olur) program kendini yeniden açar</summary>
     public bool BastanAc => !kapaniyor;
-    bool SimgeGizli { get => Ayar.Oku("simgeGizli") == "1"; set { Ayar.Yaz("simgeGizli", value ? "1" : null); Masa.Simgeler(!value); } }
+    bool SimgeGizli { get => Ayar.Oku("simgeGizli") == "1"; set { Ayar.Yaz("simgeGizli", value ? "1" : null); Masa.Simgeler(!value); Yolla(new { olay = "simge", gizli = value }); } }
     static string Arsiv => Ayar.Oku("arsiv", VarsayilanArsiv);
     bool Ustte { get => Ayar.Oku("ustte") == "1"; set => Ayar.Yaz("ustte", value ? "1" : null); }
 
@@ -147,7 +147,7 @@ namespace Mynd.Raf {
     static string[] Dizi(Veri v, string k) => v.TryGetValue(k, out object x) && x is System.Collections.IEnumerable l && !(x is string) ? l.OfType<string>().ToArray() : new string[0];
     async Task<object> Yap(Veri v, string[] birakilan) {
       switch (Al(v, "is")) {
-        case "basla": { Size e = EkranAl(); return new { en = e.Width, boy = e.Height, raf = await Task.Run(() => dizin.Ozet()), masa = masa.Ogeler(), kisayol = kisayolAdi, arsiv = Arsiv }; }
+        case "basla": { Size e = EkranAl(); return new { en = e.Width, boy = e.Height, raf = await Task.Run(() => dizin.Ozet()), masa = masa.Ogeler(), kisayol = kisayolAdi, arsiv = Arsiv, simgeGizli = SimgeGizli }; }
         case "boy": boy = new Size(Sinirla(Convert.ToInt32(v["en"]), 200, 4000), Sinirla(Convert.ToInt32(v["boy"]), 60, 4000)); Yerles(); Goster(); return null;
         case "one": OneGetir(); return null;
         case "menu": SetForegroundWindow(Handle); menu.Show(Cursor.Position); return null;
@@ -157,6 +157,7 @@ namespace Mynd.Raf {
         case "iz": { string[] k = Dizi(v, "kokler"), z = Dizi(v, "sozcukler"); return await Task.Run(() => dizin.Iz(k, z)); }
         case "tasi": return await tasima.Tasi(Isler(v), Al(v, "grup") ?? Guid.NewGuid().ToString("N"));
         case "birak": { string k = Al(v, "klasor"), t = Al(v, "tarih"); return await tasima.Tasi((birakilan ?? new string[0]).Select(y => new Tasima.Is { Yol = y, Klasor = k, Tarih = t }).ToList(), Al(v, "grup") ?? Guid.NewGuid().ToString("N")); }
+        case "ikon": SimgeGizli = v.TryGetValue("goster", out object g) && g is false; return null;
         case "durdur": tasima.Dur(); return null;
         case "geriAl": return await tasima.GeriAl(Al(v, "grup"), Al(v, "id"));
         case "gecmis": return await Task.Run(() => tasima.Gecmis());
