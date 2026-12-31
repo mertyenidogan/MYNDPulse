@@ -6,6 +6,7 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
+using System.Text;
 using System.Threading.Tasks;
 using System.Windows.Forms;
 using Microsoft.Web.WebView2.Core;
@@ -23,7 +24,7 @@ namespace Mynd.Pulse {
     public static readonly CultureInfo Tr = new CultureInfo("tr-TR");
     const string Host = "mynd-pulse.example", Adres = "https://" + Host + "/index.html", Baslat = @"Software\Microsoft\Windows\CurrentVersion\Run", Ad = "MYND Pulse", PulseSite = "https://www.mynd.com.tr/pulse"; const int Pay = 12, Yapis = 28, Kisayol = 1;
     readonly WebView2 w; readonly NotifyIcon tepsi = new NotifyIcon(); readonly ContextMenuStrip menu = new ContextMenuStrip(); readonly Sunucu sunucu; readonly Timer duzen = new Timer { Interval = 900 };
-    readonly int gorevCubugu = RegisterWindowMessage("TaskbarCreated"); Size boy = new Size(380, 170); bool goruldu, kapaniyor, onde, tasiniyor; string mod, kapsam; Giris giris;
+    readonly int gorevCubugu = RegisterWindowMessage("TaskbarCreated"); Size boy = new Size(380, 170); bool goruldu, kapaniyor, onde, tasiniyor, kendim; string mod, kapsam; Giris giris;
     /// <summary>Pencereyi Windows kapattıysa (Gezgin yeniden başlayınca olur) program kendini yeniden açar</summary>
     public bool BastanAc => !kapaniyor;
     bool Ustte { get => Ayar.Oku("ustte") == "1"; set => Ayar.Yaz("ustte", value ? "1" : null); }
@@ -92,14 +93,21 @@ namespace Mynd.Pulse {
     /* ---- katman ---- */
     void Tutun() {
       IntPtr sahip = Ustte ? IntPtr.Zero : FindWindow("Progman", null); SetWindowLongPtr(Handle, -8, sahip); // sahibi masaüstü olan pencere "Masaüstünü göster"de gizlenmez
-      SetWindowPos(Handle, (IntPtr)(Ustte ? -1 : -2), 0, 0, 0, 0, 0x13); if (!Ustte && !onde) SetWindowPos(Handle, (IntPtr)1, 0, 0, 0, 0, 0x13);
+      Sirala((IntPtr)(Ustte ? -1 : -2)); if (!Ustte && !onde) Alta();
     }
-    public void OneGetir() { Goster(); onde = true; SetWindowPos(Handle, (IntPtr)(-1), 0, 0, 0, 0, 0x43); SetForegroundWindow(Handle); Activate(); w.Focus(); }
-    protected override void OnActivated(EventArgs e) { base.OnActivated(e); if (!onde && !Ustte && goruldu) BeginInvoke((Action)(() => { if (!onde && !Ustte) SetWindowPos(Handle, (IntPtr)1, 0, 0, 0, 0, 0x13); })); }
+    void Sirala(IntPtr sonra, uint ek = 0x10) { kendim = true; try { SetWindowPos(Handle, sonra, 0, 0, 0, 0, 0x203 | ek); } finally { kendim = false; } } // NOSIZE | NOMOVE | NOOWNERZORDER | NOACTIVATE
+    /// <summary>Masaüstünün hemen üstüne iner. Sahibi masaüstü olan pencerede HWND_BOTTOM işe yaramadığı için en alttaki programın altına konur</summary>
+    void Alta() {
+      IntPtr masa = FindWindow("Progman", null); if (masa == IntPtr.Zero) { Sirala((IntPtr)1); return; }
+      IntPtr u = masa; for (int i = 0; i < 2000; i++) { u = GetWindow(u, 3); if (u == IntPtr.Zero) break; var s = new StringBuilder(64); GetClassName(u, s, 64); if (u != Handle && s.ToString() != "WorkerW" && IsWindowVisible(u)) break; }
+      Sirala(u);
+    }
+    public void OneGetir() { Goster(); onde = true; Sirala((IntPtr)(-1), 0x40); SetForegroundWindow(Handle); Activate(); w.Focus(); }
+    protected override void OnActivated(EventArgs e) { base.OnActivated(e); if (!onde && !Ustte && goruldu) BeginInvoke((Action)(() => { if (!onde && !Ustte) Alta(); })); }
     protected override void OnDeactivate(EventArgs e) { base.OnDeactivate(e); if (!onde || menu.Visible) return; onde = false; if (!Ustte) BeginInvoke((Action)Tutun); }
     [StructLayout(LayoutKind.Sequential)] struct WindowPos { public IntPtr hwnd, sonra; public int x, y, cx, cy; public uint bayrak; }
     protected override void WndProc(ref Message m) {
-      if (m.Msg == 0x46 && !onde && IsHandleCreated && !Ustte) { var p = Marshal.PtrToStructure<WindowPos>(m.LParam); if ((p.bayrak & 0x4) == 0 && p.sonra != (IntPtr)(-2) && p.sonra != (IntPtr)1) { p.bayrak |= 0x4; Marshal.StructureToPtr(p, m.LParam, false); } } // WM_WINDOWPOSCHANGING: tıklanınca da sırası değişmez
+      if (m.Msg == 0x46 && !kendim && !onde && goruldu && !Ustte) { var p = Marshal.PtrToStructure<WindowPos>(m.LParam); if ((p.bayrak & 0x4) == 0) { p.bayrak |= 0x4; Marshal.StructureToPtr(p, m.LParam, false); } } // WM_WINDOWPOSCHANGING: tıklanınca da sırası değişmez
       else if (m.Msg == 0x231) tasiniyor = true; else if (m.Msg == 0x232) { tasiniyor = false; BeginInvoke((Action)YerSakla); }
       else if (m.Msg == 0x2E0) { float o = (m.WParam.ToInt32() & 0xFFFF) / 96f; Size = new Size((int)Math.Round(boy.Width * o), (int)Math.Round(boy.Height * o)); m.Result = IntPtr.Zero; if (!tasiniyor) EkranDegisti(null, null); return; } // WM_DPICHANGED
       else if (m.Msg == 0x312 && (int)m.WParam == Kisayol) { OneGetir(); Yolla(new { olay = "odak" }); }
@@ -156,6 +164,9 @@ namespace Mynd.Pulse {
     [DllImport("user32.dll", EntryPoint = "SetWindowLongPtrW")] static extern IntPtr SetWindowLongPtr(IntPtr h, int i, IntPtr v);
     [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr h, IntPtr sonra, int x, int y, int cx, int cy, uint b);
     [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr h);
+    [DllImport("user32.dll")] static extern IntPtr GetWindow(IntPtr h, uint yon);
+    [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr h, StringBuilder s, int n);
     [DllImport("user32.dll")] static extern bool RegisterHotKey(IntPtr h, int id, uint d, int tus);
     [DllImport("user32.dll")] static extern int GetDpiForWindow(IntPtr h);
     [DllImport("user32.dll")] static extern IntPtr MonitorFromPoint(Point p, uint b);

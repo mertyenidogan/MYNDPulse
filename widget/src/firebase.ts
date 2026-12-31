@@ -31,16 +31,17 @@ export function pulseKaynagi(ayar: PulseAyar): Kaynak {
       const m = ekip.find((x) => (typeof x === 'string' ? x : yazi((x as Ham | null)?.email)).toLowerCase() === temel.eposta.toLowerCase()), k = m && typeof m === 'object' ? (m as Ham) : null, ad = yazi(k?.name);
       return { ...temel, rol: yonetici.has(temel.eposta.toLowerCase()) ? 'admin' : m ? yazi(k?.role) || 'editor' : 'guest', adlar: [...new Set([...temel.adlar, ...(ad ? [ad] : [])])] };
     };
-    const al = (k: string, d: Partial<Hal['veri']>, onbellek: boolean, ek: Partial<Hal> = {}) => { geldi.add(k); const tam = geldi.has('projeler') && geldi.has('ekip'); degis({ ...ek, veri: { ...hal.veri, ...d }, ...(k === 'projeler' ? { cevrimdisi: onbellek } : {}), ...(tam ? { durum: 'hazir', hata: '' } : {}) }); };
+    const baglanti = (onbellek: boolean) => { clearTimeout(kopuk); if (!onbellek) degis({ cevrimdisi: false }); else if (!navigator.onLine) degis({ cevrimdisi: true }); else kopuk = setTimeout(() => degis({ cevrimdisi: true }), 7000); }; let kopuk: ReturnType<typeof setTimeout> | undefined; birak.push(() => clearTimeout(kopuk)); // açılışta önce önbellek gelir, bu kopukluk değildir
+    const al = (k: string, d: Partial<Hal['veri']>, ek: Partial<Hal> = {}) => { geldi.add(k); const tam = geldi.has('projeler') && geldi.has('ekip'); degis({ ...ek, veri: { ...hal.veri, ...d }, ...(tam ? { durum: 'hazir', hata: '' } : {}) }); };
     const hata = (ne: string) => (e: { code?: string }) => { console.warn(ne, e.code); degis({ hata: e.code === 'permission-denied' ? `Bu hesabın Pulse’taki ${ne} görme yetkisi yok.` : `Pulse’taki ${ne} okunamadı.`, durum: 'hazir' }); };
     degis({ ben: temel, durum: 'aciliyor', veri: BOS, hata: '' });
     const sure = setTimeout(() => { if (hal.durum === 'aciliyor') degis({ hata: 'Pulse’a ulaşılamıyor. İnternet bağlantını denetle; bağlanınca kendiliğinden açılır.' }); }, 12000); birak.push(() => clearTimeout(sure));
     const s = { includeMetadataChanges: true };
     birak.push(
-      onSnapshot(collection(db, 'projects'), s, (q) => { if (q.metadata.fromCache && q.empty && navigator.onLine) return; al('projeler', { projeler: q.docs.map((d) => ({ ...d.data(), id: d.id })) }, q.metadata.fromCache); }, hata('projeleri')),
-      onSnapshot(doc(db, 'settings', 'team'), (d) => { const ekip = (d.data()?.members as unknown[] | undefined) ?? []; al('ekip', { ekip }, d.metadata.fromCache, { ben: kisi(ekip) }); }, hata('ekip listesini')),
-      onSnapshot(doc(db, 'settings', 'config'), (d) => al('ayar', { ayar: d.data() ?? null }, d.metadata.fromCache), () => {}),
-      onSnapshot(doc(db, 'personal_data', u.uid), (d) => al('kisisel', { kisisel: d.data() ?? null }, d.metadata.fromCache), () => {}),
+      onSnapshot(collection(db, 'projects'), s, (q) => { if (q.metadata.fromCache && q.empty && navigator.onLine) return; al('projeler', { projeler: q.docs.map((d) => ({ ...d.data(), id: d.id })) }); baglanti(q.metadata.fromCache); }, hata('projeleri')),
+      onSnapshot(doc(db, 'settings', 'team'), (d) => { const ekip = (d.data()?.members as unknown[] | undefined) ?? []; al('ekip', { ekip }, { ben: kisi(ekip) }); }, hata('ekip listesini')),
+      onSnapshot(doc(db, 'settings', 'config'), (d) => al('ayar', { ayar: d.data() ?? null }), () => {}),
+      onSnapshot(doc(db, 'personal_data', u.uid), (d) => al('kisisel', { kisisel: d.data() ?? null }), () => {}),
     );
   });
 
