@@ -1,10 +1,14 @@
 /** Windows programıyla (windows/Program.cs) konuşur. Tarayıcıda açılınca program yoktur; istekler sessizce geçilir. */
 export interface Dosya { ad: string; yer: string; kod: string; zaman: number; sayi: number; yol: string }
 export interface Sunucu { kok: string; durum: 'yok' | 'taraniyor' | 'hazir'; dosyalar: Dosya[]; klasorler: { kod: string; no: string; yol: string }[] }
-export interface Acilis { mod: Mod; kapsam: Kapsam; en: number; boy: number; sunucu: Sunucu | null }
+/** yazi: zeminsiz, duvar kâğıdının üstüne yazılmış gibi. kart: eski, zeminli görünüm */
+export type Stil = 'yazi' | 'kart';
+/** Duvar kâğıdına göre yazı rengi; doku: arkası ne kadar karışık (0-1), gölge ona göre güçlenir */
+export interface Ton { yazi: 'acik' | 'koyu'; doku: number }
+export interface Acilis { mod: Mod; kapsam: Kapsam; en: number; boy: number; sunucu: Sunucu | null; stil?: Stil; ton?: Ton; onde?: boolean }
 export type Mod = 'ozet' | 'normal' | 'detay';
 export type Kapsam = 'ben' | 'ekip';
-export type Olay = { olay: 'ekran'; en: number; boy: number } | { olay: 'mod'; mod: Mod } | { olay: 'kapsam'; kapsam: Kapsam } | { olay: 'odak' } | { olay: 'cikis' } | { olay: 'sunucu'; sunucu: Sunucu } | { olay: 'kimlik'; idToken?: string; accessToken?: string } | { olay: 'girisBitti'; hata?: string };
+export type Olay = { olay: 'ekran'; en: number; boy: number } | { olay: 'mod'; mod: Mod } | { olay: 'kapsam'; kapsam: Kapsam } | { olay: 'odak' } | { olay: 'stil'; stil: Stil } | { olay: 'ton'; ton: Ton } | { olay: 'onde'; onde: boolean } | { olay: 'cikis' } | { olay: 'sunucu'; sunucu: Sunucu } | { olay: 'kimlik'; idToken?: string; accessToken?: string } | { olay: 'girisBitti'; hata?: string };
 
 interface Webview { postMessage(s: unknown): void; addEventListener(t: 'message', f: (e: { data: unknown }) => void): void }
 const w = (globalThis as { chrome?: { webview?: Webview } }).chrome?.webview;

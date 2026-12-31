@@ -2,14 +2,14 @@ import { render } from 'preact';
 import './stil.css';
 import { Widget } from './Widget';
 import { denemeKaynagi } from './deneme';
-import { iste, kabukVar, type Acilis, type Kapsam, type Mod } from './kabuk';
+import { iste, kabukVar, type Acilis, type Kapsam, type Mod, type Stil, type Ton } from './kabuk';
 import type { PulseAyar } from './firebase';
 import type { Kaynak } from './kaynak';
 import { gunYap } from './tarih';
 
 const s = new URLSearchParams(location.search), kok = document.getElementById('kok')!;
 async function basla() {
-  const acilis: Acilis = (await iste<Acilis | null>('basla')) ?? { mod: (s.get('mod') as Mod) || 'normal', kapsam: (s.get('kapsam') as Kapsam) || 'ben', en: +(s.get('en') ?? innerWidth), boy: +(s.get('boy') ?? innerHeight), sunucu: null };
+  const acilis: Acilis = (await iste<Acilis | null>('basla')) ?? { mod: (s.get('mod') as Mod) || 'normal', kapsam: (s.get('kapsam') as Kapsam) || 'ben', en: +(s.get('en') ?? innerWidth), boy: +(s.get('boy') ?? innerHeight), sunucu: null, stil: (s.get('stil') as Stil) || 'kart', ton: { yazi: (s.get('ton') as Ton['yazi']) || 'acik', doku: .1 }, onde: s.has('onde') };
   const ayar = s.has('deneme') ? null : await fetch('pulse-ayar.json').then((y) => (y.ok ? (y.json() as Promise<PulseAyar>) : null)).catch(() => null);
   let kaynak: Kaynak, bugunVer: (() => string) | undefined;
   if (ayar?.firebase) kaynak = (await import('./firebase')).pulseKaynagi(ayar);

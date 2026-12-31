@@ -28,6 +28,8 @@ public static class U {
   public static int Ekran(int en, int yuk) { var d = new DM(); d.boy = (short)Marshal.SizeOf(typeof(DM)); EnumDisplaySettingsW(null, -1, ref d); d.en = en; d.yuk = yuk; d.alan = 0x180000; return ChangeDisplaySettingsW(ref d, 0); }
   [DllImport("user32.dll")] static extern bool SystemParametersInfo(uint a, uint b, out R r, uint c);
   [DllImport("user32.dll")] static extern int GetSystemMetrics(int i);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern bool SystemParametersInfoW(uint a, uint b, string y, uint c);
+  public static bool Duvar(string y) { return SystemParametersInfoW(20, 0, y, 3); }
   public static int[] Alan() { R r; SystemParametersInfo(0x30, 0, out r, 0); return new[] { r.L, r.T, r.Sa - r.L, r.A - r.T, GetSystemMetrics(0), GetSystemMetrics(1) }; }
   public static string Sira() { var l = new List<string>(); EnumWindows((h, x) => { if (IsWindowVisible(h)) { var b = new StringBuilder(200); GetWindowText(h, b, 200); var c = new StringBuilder(200); GetClassName(h, c, 200); R r; GetWindowRect(h, out r); l.Add(b + "|" + c + "|" + r.L + "," + r.T + "," + (r.Sa - r.L) + "x" + (r.A - r.T)); } return true; }, IntPtr.Zero); return string.Join(" > ", l); }
   [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr h, int n);
@@ -74,6 +76,10 @@ while ($null -ne ($s = [Console]::In.ReadLine())) {
       'bulutBirak' { [U]::BulutBirak($k.kok) }
       'sira' { $y = [U]::Sira() }
       'ust' { $y = [U]::Ust($k.x, $k.y) }
+      'git' { [void][U]::SetCursorPos($k.x, $k.y); [U]::mouse_event(1, 1, 0, 0, [IntPtr]::Zero); Start-Sleep -Milliseconds 40; [U]::mouse_event(1, -1, 0, 0, [IntPtr]::Zero); Start-Sleep -Milliseconds 200 }
+      'sagTikla' { [void][U]::SetCursorPos($k.x, $k.y); Start-Sleep -Milliseconds 200; [U]::mouse_event(8, 0, 0, 0, [IntPtr]::Zero); Start-Sleep -Milliseconds 60; [U]::mouse_event(16, 0, 0, 0, [IntPtr]::Zero) }
+      'duvar' { $b = [Windows.Forms.Screen]::PrimaryScreen.Bounds; $r = New-Object Drawing.Bitmap $b.Width, $b.Height; $g = [Drawing.Graphics]::FromImage($r); $g.Clear([Drawing.ColorTranslator]::FromHtml($k.renk)); if ($k.sag) { $g.FillRectangle((New-Object Drawing.SolidBrush ([Drawing.ColorTranslator]::FromHtml($k.sag))), [int]($b.Width / 2), 0, $b.Width, $b.Height) }; $r.Save($k.dosya); $g.Dispose(); $r.Dispose(); $y = [U]::Duvar($k.dosya) }
+      'renk' { $r = New-Object Drawing.Bitmap ([int]$k.en), ([int]$k.boy); $g = [Drawing.Graphics]::FromImage($r); $g.CopyFromScreen([int]$k.x, [int]$k.y, 0, 0, $r.Size); $c = $r.GetPixel(0, 0); $mn = 255; $mx = 0; for ($i = 0; $i -lt $r.Width; $i++) { for ($j = 0; $j -lt $r.Height; $j++) { $p = $r.GetPixel($i, $j); $v = [int](($p.R + $p.G + $p.B) / 3); if ($v -lt $mn) { $mn = $v }; if ($v -gt $mx) { $mx = $v } } }; $y = @{ r = $c.R; g = $c.G; b = $c.B; koyu = $mn; acik = $mx }; $g.Dispose(); $r.Dispose() }
       'tikla' { [void][U]::SetCursorPos($k.x, $k.y); Start-Sleep -Milliseconds 120; [U]::mouse_event(2, 0, 0, 0, [IntPtr]::Zero); Start-Sleep -Milliseconds 60; [U]::mouse_event(4, 0, 0, 0, [IntPtr]::Zero) }
       'surukle' { [void][U]::SetCursorPos($k.x, $k.y); Start-Sleep -Milliseconds 300; [U]::mouse_event(2, 0, 0, 0, [IntPtr]::Zero); Start-Sleep -Milliseconds 250; for ($i = 1; $i -le 20; $i++) { [void][U]::SetCursorPos([int]($k.x + $k.dx * $i / 20), [int]($k.y + $k.dy * $i / 20)); Start-Sleep -Milliseconds 25 }; Start-Sleep -Milliseconds 200; [U]::mouse_event(4, 0, 0, 0, [IntPtr]::Zero) }
       'tus' { foreach ($t in $k.k) { [U]::keybd_event([byte]$t, 0, 0, [IntPtr]::Zero); Start-Sleep -Milliseconds 40 }; [array]::Reverse($k.k); foreach ($t in $k.k) { [U]::keybd_event([byte]$t, 0, 2, [IntPtr]::Zero) } }

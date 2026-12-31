@@ -3,7 +3,7 @@
 :root { --zemin: #fff; --ink: #121416; --soft: #595f63; --halka: #81878b; --cizgi: rgb(18 20 22 / .11); --yol: #dfe2e4; --dugme: #eef0f1; --mavi: #2563eb; --kirmizi: #c0261c; --ters: #fff; color-scheme: light; }
 @media (prefers-color-scheme: dark) { :root { --zemin: #16181a; --ink: #f1f3f4; --soft: #a3a9ad; --halka: #7f868b; --cizgi: rgb(255 255 255 / .13); --yol: #34383b; --dugme: #2a2e31; --mavi: #7ba7ff; --kirmizi: #ff8a80; --ters: #16181a; color-scheme: dark; } }
 * { box-sizing: border-box; }
-html, body { margin: 0; height: 100%; overflow: hidden; background: var(--zemin); }
+html, body { margin: 0; height: 100%; overflow: hidden; background: transparent; }
 body, button, input { font-family: Geist, 'Segoe UI', system-ui, sans-serif; }
 body { color: var(--ink); font-size: 15px; font-variant-numeric: tabular-nums; user-select: none; -webkit-user-select: none; cursor: default; }
 button { border: 0; background: none; padding: 0; color: inherit; cursor: pointer; text-align: left; }
@@ -17,6 +17,7 @@ h3.gec { color: var(--kirmizi); }
 .not { font-size: 14px; line-height: 20px; color: var(--soft); }
 
 .w { position: relative; display: flex; flex-direction: column; overflow: hidden; background: var(--zemin); padding: 16px 26px 20px; }
+.kart, .onde { border-radius: 14px; box-shadow: inset 0 0 0 1px var(--cizgi); }
 .w > * { flex: none; }
 /* Sürükleme yeri: başlık şeridi ve sayının çevresi */
 .ust, .baslik, .tek { app-region: drag; }
@@ -125,3 +126,37 @@ h2 span { color: var(--soft); font-weight: 400; }
 .bildirim span { flex: 1; min-width: 0; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 .bildirim button { height: 30px; padding: 0 13px; border-radius: 15px; background: var(--zemin); color: var(--ink); font-size: 13.5px; font-weight: 600; white-space: nowrap; } .bildirim button:disabled { opacity: .55; }
 .ozet .bildirim { bottom: 8px; }
+
+/* ---- yazı görünümü: zemin, kutu ve çizgi yok. Renk duvar kâğıdına göre (data-ton), denetimler üstüne gelince ---- */
+:root[data-ton=acik] { --ink: #fff; --soft: rgb(255 255 255 / .78); --halka: rgb(255 255 255 / .8); --yol: rgb(255 255 255 / .35); --dugme: rgb(12 14 16 / .55); --mavi: #cfe0ff; --kirmizi: #ffb4a8; --ters: #121416; --zemin: #121416; --g: 0 0 0; color-scheme: dark; }
+:root[data-ton=koyu] { --ink: #101214; --soft: rgb(16 18 20 / .74); --halka: rgb(16 18 20 / .7); --yol: rgb(16 18 20 / .3); --dugme: rgb(255 255 255 / .6); --mavi: #123f9e; --kirmizi: #98190d; --ters: #fff; --zemin: #fff; --g: 255 255 255; color-scheme: light; }
+.yazi { padding: 14px 34px 20px 40px; }
+.yazi:not(.onde) { background: none; text-shadow: 0 0 1px rgb(var(--g) / calc(var(--golge) * .55)), 0 1px 3px rgb(var(--g) / calc(var(--golge) * .5)), 0 0 22px rgb(var(--g) / calc(var(--golge) * .55)); }
+.yazi .ust { margin: 0 -34px 0 -40px; padding: 0 34px 0 40px; opacity: 0; transition: opacity .18s; }
+.yazi:hover .ust, .yazi:focus-within .ust, .yazi.onde .ust, .yazi.sade .ust { opacity: 1; }
+.soz { app-region: drag; }
+.gun { font-size: 17px; line-height: 24px; color: var(--soft); }
+.yazi h2 { margin-top: 4px; font-size: 52px; line-height: 1.04; font-weight: 400; letter-spacing: -.045em; text-wrap: balance; } .yazi h2 b { font-weight: 640; }
+.yazi.sade h2 { font-size: 34px; }
+.cumleler { margin-top: 14px; }
+.cumle { position: relative; font-size: 20px; line-height: 1.42; font-weight: 500; letter-spacing: -.012em; } .cumle span { font-weight: 400; color: var(--soft); } .cumle.gec { color: var(--kirmizi); }
+.yazi .cumle .tik { position: absolute; left: -31px; top: -5px; margin: 0; }
+.yazi .grup { padding-top: 24px; } .yazi h3 { font-size: 15px; font-weight: 400; line-height: 22px; } .yazi .kapsam, .yazi .sonra { font-size: 15px; font-weight: 500; line-height: 22px; }
+.yazi .satir { position: relative; min-height: 0; align-items: baseline; }
+.zaman { flex: none; width: 78px; font-size: 15px; color: var(--soft); white-space: nowrap; } .gecti > .satir .zaman { color: var(--kirmizi); }
+.yazi .is { padding: 5px 0; font-size: 19px; font-weight: 500; line-height: 1.32; letter-spacing: -.012em; } .yazi .is small { font-size: 14px; font-weight: 400; letter-spacing: 0; }
+.yazi .sag { padding-left: 14px; font-size: 14px; }
+.yazi .tik { position: absolute; left: -33px; top: -2px; margin: 0; opacity: 0; transition: opacity .12s; } .yazi li:hover .tik, .yazi .sirada:hover .tik, .yazi .tik:focus-visible, .yazi .tik.bitti { opacity: 1; }
+.yazi .tik svg { stroke: var(--ters); }
+.yazi > .kay, .yazi .kolon .kay { margin-left: -40px; padding-left: 40px; padding-bottom: 24px; mask-image: linear-gradient(#000 calc(100% - 26px), transparent); } .yazi .ekle { margin-top: 4px; }
+.yazi .islemler { padding: 3px 0 10px 78px; } .yazi .islemler button, .yazi .gunsec { text-shadow: none; backdrop-filter: none; }
+.yazi .ekle form { border: 0; } .yazi .ekle input { height: 34px; font-size: 19px; letter-spacing: -.012em; caret-color: var(--ink); text-shadow: inherit; } .yazi .ekle form button { opacity: 0; } .yazi .ekle form:focus-within button { opacity: 1; } .yazi .ekle p { margin-top: 2px; font-size: 15px; }
+.yazi .dipnot { font-size: 14px; }
+.yazi .bildirim { text-shadow: none; }
+.yazi.detay { padding: 14px 40px 24px; } .yazi.detay h2 { font-size: 76px; } .yazi.detay .soz { padding-top: 6px; } .yazi.detay .ust { margin: 0 -40px; padding: 0 40px; }
+.yazi.detay .kolon { gap: clamp(36px, 5vw, 76px); margin-top: 30px; } .yazi .k1, .yazi .k3 { border: 0; } .yazi .k1 { width: 25%; } .yazi .k2 .grup:first-child { padding-top: 0; }
+.yazi .k3 h3 { padding: 0; margin: 0 0 6px; } .yazi .k3 .toplanti { padding-bottom: 26px; } .yazi .k1 > h3 { margin-bottom: 4px; }
+.pj { display: block; width: 100%; padding: 7px 0; } .pj b { display: block; font-size: 23px; font-weight: 600; line-height: 1.2; letter-spacing: -.025em; } .pj small { display: block; margin-top: 2px; font-size: 14.5px; color: var(--soft); } .gecti .pj small { color: var(--kirmizi); } .yazi .soluk { opacity: .5; }
+.yazi .toplanti li { font-size: 17px; font-weight: 500; } .yazi .toplanti b { font-weight: 400; color: var(--soft); } .yazi .toplanti small { font-weight: 400; }
+.yazi .dosya { padding: 5px 0; border: 0; } .yazi .dosya b { font-size: 17px; font-weight: 500; letter-spacing: -.01em; } .yazi .dosya > span { margin-top: 0; font-size: 14px; }
+.yazi .klasor { padding: 0 0 8px; font-size: 15px; }

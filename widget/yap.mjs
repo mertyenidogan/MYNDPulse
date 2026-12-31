@@ -14,7 +14,7 @@ rmSync(IS, { recursive: true, force: true }); mkdirSync(IS, { recursive: true })
 kos('npm', ['run', 'build'], { cwd: K, shell: process.platform === 'win32' });
 kos('python3', ['-I', '-c', 'import sys;from PIL import Image;Image.open(sys.argv[1]).convert("RGBA").save(sys.argv[2],sizes=[(n,n) for n in (16,20,24,32,40,48,64,128,256)])', join(K, 'windows', 'ikon.png'), ico]);
 kos('dotnet', ['build', join(K, 'windows', 'MyndPulse.csproj'), '-c', 'Release', `-p:Simge=${ico}`, `-p:Version=${version}`, `-p:BaseIntermediateOutputPath=${join(IS, 'obj')}/`, '-o', win], { env: { ...process.env, DOTNET_CLI_TELEMETRY_OPTOUT: '1', DOTNET_NOLOGO: '1' } });
-rmSync(join(win, 'Microsoft.Web.WebView2.Wpf.dll'), { force: true }); cpSync(join(K, 'dist'), join(win, 'www'), { recursive: true });
+for (const x of ['Wpf', 'WinForms']) rmSync(join(win, `Microsoft.Web.WebView2.${x}.dll`), { force: true }); cpSync(join(K, 'dist'), join(win, 'www'), { recursive: true });
 if (!deneme) { const a = JSON.parse(readFileSync(ayar, 'utf8')); if (!a.firebase?.apiKey || !a.firebase.projectId || !Array.isArray(a.yoneticiler) || a.emulator) throw new Error('pulse-ayar.json eksik ya da deneme ayarı içeriyor.'); cpSync(ayar, join(win, 'www', 'pulse-ayar.json')); }
 kos('makensis', ['-V2', `-DSURUM=${version}`, `-DSIMGE=${ico}`, `-DKAYNAK=${win}`, `-DCIKTI=${exe}`, join(K, 'windows', 'kur.nsi')]);
 console.log(`${exe.slice(K.length + 1)}: ${(statSync(exe).size / 1e6).toFixed(1)} MB${deneme ? ' (deneme verili, Pulse’a bağlanmaz)' : ''}`);

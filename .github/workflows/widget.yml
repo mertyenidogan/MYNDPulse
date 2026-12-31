@@ -3,7 +3,7 @@ name: Widget
 on:
   workflow_dispatch:
   push:
-    paths: ['widget/**', '.github/workflows/widget.yml']
+    paths: ['widget/**', 'ortak/**', '.github/workflows/widget.yml']
 permissions: { contents: read }
 concurrency: { group: 'widget-${{ github.ref }}', cancel-in-progress: true }
 jobs:

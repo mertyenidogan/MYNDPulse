@@ -3,7 +3,7 @@ name: Raf
 on:
   workflow_dispatch:
   push:
-    paths: ['raf/**', '.github/workflows/raf.yml']
+    paths: ['raf/**', 'ortak/**', '.github/workflows/raf.yml']
 permissions: { contents: read }
 concurrency: { group: 'raf-${{ github.ref }}', cancel-in-progress: true }
 jobs:
